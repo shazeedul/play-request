@@ -1,6 +1,7 @@
 # Play Request
 
-Open-source, local-first API client (Tauri + Rust + React). See [SCOPE.md](SCOPE.md) for the feature plan.
+Open-source, local-first API client (Tauri + Rust + React). See [SCOPE.md](SCOPE.md) for the feature plan, and
+[DEVELOPING.md](DEVELOPING.md) for how to set up, run, build and test it.
 
 ## Run
 

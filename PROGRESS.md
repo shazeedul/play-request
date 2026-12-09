@@ -3,14 +3,14 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-09, after the web alpha.
+**Last updated:** 2026-12-09, after the developer guide.
 
 ## Now
 
 | Status | Task | Notes |
 |---|---|---|
 | In progress | — | Nothing is being worked on. |
-| Running | — | No dev app, build, test run or background job is running. |
+| Running | Release build of the desktop app | `pnpm tauri build --no-bundle`, started to check the build steps in `DEVELOPING.md`. It stops by itself; the program lands at `src-tauri/target/release/play-request.exe`. To stop it early, end the `cargo` process. |
 
 *In progress* = work started and not finished. *Running* = a process that is executing right now (dev app, long build,
 background job); name it and say how to stop it.
@@ -33,9 +33,10 @@ background job); name it and say how to stop it.
 | Mock server | Local server answering from saved examples, match rules, delay, CORS switch, request log | Rust tests and app run |
 | Request building in TypeScript | `src/request.ts`: variables, auth, body and defaults, with the Rust tests' cases. The CLI and later the web app use it; the desktop app still sends through Rust | Tests |
 | Host interface | `src/host.ts`: the UI reaches the platform (send, collection files, OAuth, mock, folder picker) only through it; `src/hostTauri.ts` is the desktop implementation, and a test holds every call to the Rust command signatures. A web build adds its own implementation | 3 tests; 10 app smoke runs |
+| Developer guide | `DEVELOPING.md`: setup, a cheat sheet of commands, run, build, test (all of it, and each piece), how to check the real app, rules of the codebase, troubleshooting. Linked from the README | Commands in it were run; tests also pass on Node 22.23, 24.23 and 26.14 |
 | Web alpha | `pnpm build:web` makes a static site: browser `fetch` for requests (a plain message when CORS or the network blocks one), collections in IndexedDB under the same rules as the desktop folders, Export to one file and Import of it, no Mock button, OAuth code grant says it needs the desktop app. Imports a Postman collection, runs it in the runner, and keeps it after a reload | 14 tests; run in a real browser against a CORS and a non-CORS server |
 | Command-line runner | `pnpm cli run <folder or Postman .json>`: environment, data file, iterations, delay, `--bail`, `--folder`, cli/json/junit reports, exit codes, OAuth client credentials, scripts in worker threads | 13 tests, including real runs against a local server |
-| Git | Repo on `master`, `.gitignore`, no remote | `git log` |
+| Git | Repo on `master`, `.gitignore`, remote `origin` set to `git@github.com:shazeedul/play-request.git` (nothing pushed yet) | `git log`, `git remote -v` |
 | Postman update review | Postman v12 release notes (Mar–Dec 2026), product posts (Sep 2025–Jan 2026, Aug–Dec 2026) and a release tracker compared with `SCOPE.md`. Gaps added to `SCOPE.md`: inventory, MVP/v1/v2, out of scope, matrix, risks | Sources read; new terms checked in the file |
 
 Last checks: 17 Rust tests and 136 TypeScript tests pass, and `pnpm build` and `pnpm build:web` are clean. The web build was run in a real browser (add collection, import, send with and without CORS, runner, export and re-import, reload, save/rename/delete). The desktop app smoke tests for collections, import, mock, runner, examples and code pass after the web changes. Not covered: the desktop folder-picker dialog (a native window the smoke tests can't drive), and the web build in Firefox or Safari.
