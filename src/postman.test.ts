@@ -1,0 +1,190 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fileSafe, parsePostman, type Imported } from "./postman.ts";
+
+const collection = (c: object) => {
+  const r = parsePostman(JSON.stringify({ info: { name: "API" }, ...c }));
+  assert.equal(r.kind, "collection");
+  return r as Extract<Imported, { kind: "collection" }>;
+};
+const bearer = (token: string) => ({ type: "bearer", bearer: [{ key: "token", value: token, type: "string" }] });
+
+test("fileSafe makes names the collection folder accepts", () => {
+  assert.equal(fileSafe("Get /users: all?"), "Get -users- all-");
+  assert.equal(fileSafe("  ..hidden.. "), "hidden");
+  assert.equal(fileSafe("???"), "---");
+  assert.equal(fileSafe(""), "Untitled");
+  assert.equal(fileSafe("CON"), "CON_");
+  assert.equal(fileSafe("nul.txt"), "nul.txt_");
+  assert.equal(fileSafe("console"), "console");
+  assert.equal(fileSafe("x".repeat(200)).length, 80);
+});
+
+test("folders, names, methods, urls, headers and variables", () => {
+  const r = collection({
+    variable: [{ key: "baseUrl", value: "https://x.io" }, { key: "off", value: "1", disabled: true }],
+    item: [
+      { name: "Users", item: [
+        { name: "Get user", request: { method: "get", url: { raw: "{{baseUrl}}/users/:id?a=1", variable: [{ key: "id", value: "42" }] },
+          header: [{ key: "Accept", value: "application/json" }, { key: "X-Off", value: "1", disabled: true }] } },
+        { name: "Get user", request: { method: "GET", url: "{{baseUrl}}/dup" } },
+        { name: "Deep", item: [{ name: "a/b", request: { method: "DELETE", url: "{{baseUrl}}/x" } }] },
+      ] },
+      { name: "CON", request: { url: { protocol: "https", host: ["api", "x", "io"], port: "8443", path: ["v1", { value: "items" }],
+        query: [{ key: "q", value: "1" }, { key: "skip", value: "2", disabled: true }] } } },
+      { name: "String request", request: "http://old.example/x" },
+    ],
+  });
+  assert.deepEqual(r.requests.map((q) => q.path), ["Users/Get user", "Users/Get user (2)", "Users/Deep/a-b", "CON_", "String request"]);
+  const [get, dup, del, built, str] = r.requests.map((q) => q.file);
+  assert.deepEqual([get.method, get.url], ["GET", "{{baseUrl}}/users/42?a=1"]);
+  assert.equal(get.headers, "Accept: application/json\n// X-Off: 1");
+  assert.equal(dup.url, "{{baseUrl}}/dup");
+  assert.equal(del.method, "DELETE");
+  assert.deepEqual([built.method, built.url], ["GET", "https://api.x.io:8443/v1/items?q=1"]);
+  assert.equal(str.url, "http://old.example/x");
+  assert.deepEqual(r.env, { name: "API (variables)", vars: "baseUrl: https://x.io\n// off: 1" });
+  assert.deepEqual(r.notes, []);
+});
+
+test("auth: inherited from folder and collection, own wins, v2.0 object form, unsupported reported", () => {
+  const r = collection({
+    auth: bearer("root"),
+    item: [
+      { name: "inherits", request: { url: "x" } },
+      { name: "F", auth: { type: "basic", basic: { username: "u", password: "p" } }, item: [
+        { name: "folder basic", request: { url: "x" } },
+        { name: "own key", request: { url: "x", auth: { type: "apikey", apikey: [{ key: "key", value: "k" }, { key: "value", value: "v" }, { key: "in", value: "query" }] } } },
+        { name: "explicit none", request: { url: "x", auth: { type: "noauth" } } },
+        { name: "oauth", request: { url: "x", auth: { type: "oauth2", oauth2: [{ key: "grant_type", value: "password_credentials" }] } } },
+        { name: "digest", request: { url: "x", auth: { type: "digest" } } },
+      ] },
+    ],
+  });
+  const auth = Object.fromEntries(r.requests.map((q) => [q.path, q.file.auth]));
+  assert.deepEqual(auth["inherits"], { type: "bearer", token: "root" });
+  assert.deepEqual(auth["F/folder basic"], { type: "basic", username: "u", password: "p" });
+  assert.deepEqual(auth["F/own key"], { type: "apiKey", key: "k", value: "v", in: "query" });
+  assert.deepEqual(auth["F/explicit none"], { type: "none" });
+  assert.deepEqual(auth["F/oauth"], { type: "none" });
+  assert.deepEqual(r.notes, ['1 request(s) use "oauth2 (password_credentials)" auth, which is not supported yet, so they have no auth.', '1 request(s) use "digest" auth, which is not supported yet, so they have no auth.']);
+});
+
+test("OAuth 2.0 settings are imported for client credentials and authorization code", () => {
+  const oauth2 = (attrs: Record<string, string>) => ({ type: "oauth2", oauth2: Object.entries(attrs).map(([key, value]) => ({ key, value })) });
+  const r = collection({
+    item: [
+      { name: "cc", request: { url: "x", auth: oauth2({ grant_type: "client_credentials", accessTokenUrl: "https://a.io/token", clientId: "id", clientSecret: "{{secret}}", scope: "read", client_authentication: "body" }) } },
+      { name: "code", request: { url: "x", auth: oauth2({ grant_type: "authorization_code", authUrl: "https://a.io/auth", accessTokenUrl: "https://a.io/token", clientId: "id", redirect_uri: "https://oauth.pstmn.io/v1/callback", client_authentication: "header", addTokenTo: "queryParams" }) } },
+      { name: "pkce", request: { url: "x", auth: oauth2({ grant_type: "authorization_code_with_pkce", authUrl: "https://a.io/auth", accessTokenUrl: "https://a.io/token", clientId: "id" }) } },
+      { name: "pasted", request: { url: "x", auth: oauth2({ accessToken: "tok-1", addTokenTo: "header" }) } },
+      { name: "implicit", request: { url: "x", auth: oauth2({ grant_type: "implicit" }) } },
+    ],
+  });
+  const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file.auth]));
+  assert.deepEqual(f["cc"], {
+    type: "oauth2", grant: "client_credentials", tokenUrl: "https://a.io/token", authUrl: "", clientId: "id", clientSecret: "{{secret}}", scope: "read",
+    clientAuth: "body", pkce: false, redirectUri: "http://127.0.0.1:8765/callback",
+  });
+  assert.deepEqual([f["code"].type === "oauth2" && f["code"].grant, f["code"].type === "oauth2" && f["code"].pkce, f["code"].type === "oauth2" && f["code"].clientAuth], ["authorization_code", false, "basic"]);
+  assert.equal(f["code"].type === "oauth2" && f["code"].redirectUri, "http://127.0.0.1:8765/callback"); // Postman's hosted callback is replaced
+  assert.equal(f["pkce"].type === "oauth2" && f["pkce"].pkce, true);
+  assert.deepEqual(f["pasted"], { type: "bearer", token: "tok-1" });
+  assert.deepEqual(f["implicit"], { type: "none" });
+  assert.deepEqual(r.notes, [
+    '1 request(s) use "oauth2 (implicit)" auth, which is not supported yet, so they have no auth.',
+    "OAuth 2.0 requests that add the token to the query string send it as an Authorization header instead.",
+    "The OAuth 2.0 callback URL was set to http://127.0.0.1:8765/callback; register that with your provider.",
+  ]);
+});
+
+test("bodies: raw json/text/xml, urlencoded keeps variables, unsupported modes reported, scripts counted", () => {
+  const raw = (body: string, language?: string) => ({ mode: "raw", raw: body, ...(language ? { options: { raw: { language } } } : {}) });
+  const r = collection({
+    event: [{ listen: "test", script: { exec: ["pm.test('x')"] } }],
+    item: [
+      { name: "json", request: { url: "x", body: raw('{"a":1}', "json") } },
+      { name: "text", request: { url: "x", body: raw("hello") } },
+      { name: "xml", request: { url: "x", body: raw("<a/>", "xml") } },
+      { name: "xml typed header", request: { url: "x", header: [{ key: "content-type", value: "text/xml" }], body: raw("<a/>", "xml") } },
+      { name: "empty", request: { url: "x", body: raw("") } },
+      { name: "form", request: { url: "x", body: { mode: "urlencoded", urlencoded: [{ key: "a b", value: "{{v}}&x" }, { key: "off", value: "1", disabled: true }] } } },
+      { name: "multipart", event: [{ listen: "prerequest", script: { exec: ["", "  "] } }], request: { url: "x", body: { mode: "formdata", formdata: [] } } },
+      { name: "gql", request: { url: "x", body: { mode: "graphql", graphql: { query: "{a}" } } } },
+      { name: "gql2", event: [{ listen: "test", script: { exec: ["x"] } }], request: { url: "x", body: { mode: "graphql" } } },
+    ],
+  });
+  const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
+  assert.deepEqual([f["json"].bodyType, f["json"].body, f["json"].headers], ["json", '{"a":1}', ""]);
+  assert.deepEqual([f["text"].bodyType, f["text"].headers], ["text", ""]);
+  assert.equal(f["xml"].headers, "Content-Type: application/xml");
+  assert.equal(f["xml typed header"].headers, "content-type: text/xml");
+  assert.equal(f["empty"].bodyType, "none");
+  assert.deepEqual([f["form"].bodyType, f["form"].body, f["form"].headers], ["text", "a%20b={{v}}%26x", "Content-Type: application/x-www-form-urlencoded"]);
+  assert.deepEqual([f["multipart"].bodyType, f["gql"].body], ["none", ""]);
+  assert.deepEqual([f["gql2"].testScript, f["multipart"].preScript], ["x", ""]); // blank lines are no script
+  assert.deepEqual(r.notes, [
+    "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
+    "1 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
+    '1 request(s) have a "formdata" body, which is not supported yet, so the body was left empty.',
+    '2 request(s) have a "graphql" body, which is not supported yet, so the body was left empty.',
+  ]);
+});
+
+test("request-level scripts are imported, folder- and collection-level ones are reported", () => {
+  const script = (listen: string, exec: string[] | string) => ({ listen, script: { type: "text/javascript", exec } });
+  const r = collection({
+    event: [script("test", ["// collection level"])],
+    item: [
+      { name: "F", event: [script("prerequest", ["// folder level"])], item: [
+        { name: "both", event: [script("prerequest", ["const a = 1;", "pm.environment.set('a', a);"]), script("test", "pm.test('x', () => {});")], request: { url: "x" } },
+      ] },
+      { name: "plain", request: { url: "x" } },
+    ],
+  });
+  const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
+  assert.deepEqual([f["F/both"].preScript, f["F/both"].testScript], ["const a = 1;\npm.environment.set('a', a);", "pm.test('x', () => {});"]);
+  assert.deepEqual([f["plain"].preScript, f["plain"].testScript], ["", ""]);
+  assert.deepEqual(r.notes, [
+    "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
+    "2 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
+  ]);
+});
+
+test("saved examples are imported with their request and response", () => {
+  const r = collection({
+    item: [
+      { name: "Get user", request: { method: "GET", url: "{{base}}/users/1" }, response: [
+        { name: "Found", originalRequest: { method: "get", url: { raw: "{{base}}/users/1" } }, code: 200, status: "OK",
+          header: [{ key: "Content-Type", value: "application/json" }, { key: "X-Multi", value: "a\nb" }, { key: "", value: "dropped" }], body: '{"id":1}' },
+        { name: "Missing", originalRequest: { method: "POST", url: "{{base}}/users", body: { mode: "raw", raw: '{"n":1}', options: { raw: { language: "json" } } } }, code: 404, status: "Not Found", body: "nope" },
+        { originalRequest: {}, status: "OK" },
+        "junk",
+      ] },
+      { name: "Plain", request: { url: "x" } },
+    ],
+  });
+  const [withExamples, plain] = r.requests.map((q) => q.file);
+  assert.deepEqual(withExamples.examples, [
+    { name: "Found", savedAt: "", request: { method: "GET", url: "{{base}}/users/1", bodyType: "none", body: "" },
+      response: { status: 200, statusText: "OK", headers: [["Content-Type", "application/json"], ["X-Multi", "a b"]], body: '{"id":1}' } },
+    { name: "Missing", savedAt: "", request: { method: "POST", url: "{{base}}/users", bodyType: "json", body: '{"n":1}' },
+      response: { status: 404, statusText: "Not Found", headers: [], body: "nope" } },
+    { name: "Example", savedAt: "", request: { method: "GET", url: "", bodyType: "none", body: "" }, response: { status: 200, statusText: "OK", headers: [], body: "" } },
+  ]);
+  assert.deepEqual(plain.examples, []);
+  assert.deepEqual(r.notes, ["3 saved example(s) were imported with their requests (Examples tab)."]);
+});
+
+test("environment files, API wrapper, and clear errors", () => {
+  const env = parsePostman(JSON.stringify({ id: "1", name: "Prod", values: [{ key: "host", value: "a:b", enabled: true }, { key: "old", value: "x", enabled: false }, { key: "", value: "skip" }] }));
+  assert.deepEqual(env, { kind: "environment", env: { name: "Prod", vars: "host: a:b\n// old: x" } });
+
+  const wrapped = parsePostman(JSON.stringify({ collection: { info: { name: "W" }, item: [{ name: "r", request: { url: "x" } }] } }));
+  assert.equal(wrapped.kind === "collection" && wrapped.name, "W");
+
+  assert.throws(() => parsePostman("{nope"), /not a JSON file/);
+  assert.throws(() => parsePostman('{"name":"v1","order":[],"requests":[]}'), /v1 collection/);
+  assert.throws(() => parsePostman('{"hello":1}'), /not a Postman/);
+  assert.throws(() => parsePostman("[]"), /not a Postman/);
+});

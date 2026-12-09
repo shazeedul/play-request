@@ -1,0 +1,27 @@
+mod collections;
+mod http;
+mod mock;
+mod oauth;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            http::send,
+            http::prepare_request,
+            mock::mock_start,
+            mock::mock_stop,
+            mock::mock_log,
+            oauth::oauth_listen,
+            oauth::oauth_wait,
+            oauth::oauth_cancel,
+            collections::list_requests,
+            collections::load_request,
+            collections::save_request,
+            collections::delete_request,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

@@ -1,0 +1,585 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  display: flex;
+  height: 100vh;
+}
+
+aside {
+  box-sizing: border-box;
+  width: 260px;
+  flex-shrink: 0;
+  overflow: auto;
+  padding: 12px;
+  border-right: 1px solid #8884;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.notes {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 28px 6px 8px;
+  border: 1px solid #8884;
+  font-size: 12px;
+}
+
+.notes button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 0 6px;
+}
+
+aside .notes ul {
+  list-style: disc;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.collection {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.collection strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collection button {
+  padding: 0 8px;
+}
+
+aside ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+aside li button {
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+aside li button[aria-current="true"] {
+  background: #8883;
+  font-weight: 600;
+}
+
+main {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  padding: 6px 8px;
+}
+
+.bar {
+  display: flex;
+  gap: 8px;
+}
+
+.bar input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+}
+
+.bar label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 6px 0 0;
+  opacity: 0.7;
+}
+
+.oauth {
+  margin-top: 6px;
+}
+
+/* {{variable}} fields: a transparent field over a copy of its text with the variables marked (see VarField.tsx). The
+   copy must match the field's box, font and wrapping exactly, so they share one rule. */
+main[hidden] {
+  display: none;
+}
+
+/* the collection runner and the mock server panel */
+.runner,
+.mock {
+  overflow: auto;
+}
+
+.mock h3 {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+
+.mock .bar h3 {
+  margin: 0;
+}
+
+table.routes {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.routes th,
+table.routes td {
+  padding: 3px 12px 3px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+table.routes tr.bad td {
+  color: light-dark(#cf222e, #f85149);
+}
+
+.runner h2,
+.mock h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+}
+
+.run-list {
+  max-height: 220px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid #8884;
+}
+
+.run-list label,
+.options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.options {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.options input[type="number"] {
+  width: 90px;
+  flex: none;
+}
+
+.runner .bar {
+  margin-top: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.summary {
+  margin: 8px 0;
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  border-bottom: 1px solid #8883;
+}
+
+.step-head {
+  display: flex;
+  width: 100%;
+  gap: 16px;
+  align-items: baseline;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.step-head .name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.steps li.ok .step-head strong {
+  color: light-dark(#1a7f37, #3fb950);
+}
+
+.steps li.bad .step-head strong {
+  color: light-dark(#cf222e, #f85149);
+}
+
+.step-body {
+  padding: 4px 8px 10px;
+}
+
+.varbox {
+  position: relative;
+}
+
+.bar > .varbox {
+  flex: 1;
+  min-width: 0;
+}
+
+.varbox.area {
+  margin-top: 6px;
+}
+
+/* In a bar the wrapper is stretched to the height of the buttons beside it; the input must fill it, or the copy
+   (which fills the wrapper) would be taller than the field. */
+.varbox:not(.area) input {
+  height: 100%;
+}
+
+.varbox input,
+.varbox textarea,
+.varbox .backdrop {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #767676;
+  border-radius: 2px;
+  font: inherit;
+}
+
+.varbox input,
+.varbox textarea {
+  /* block, so the wrapper is exactly as tall as the field (an inline input adds a descender gap under it) */
+  display: block;
+  position: relative;
+  background: transparent;
+  color: transparent;
+  caret-color: CanvasText;
+}
+
+.varbox input::selection,
+.varbox textarea::selection {
+  color: transparent;
+  background: #3b82f655;
+}
+
+.varbox .backdrop {
+  position: absolute;
+  inset: 0;
+  border-color: transparent;
+  background: Field;
+  color: FieldText;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  scrollbar-gutter: stable;
+}
+
+.varbox .backdrop.line {
+  display: flex;
+  align-items: center;
+  white-space: pre;
+}
+
+.varbox .backdrop.line span {
+  flex: none;
+}
+
+.varbox.area textarea,
+.varbox.area .backdrop {
+  font-family: ui-monospace, monospace;
+}
+
+.varbox.area textarea {
+  display: block;
+  min-height: 120px;
+  resize: vertical;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* the {{ suggestion list, placed under the caret by VarField.tsx */
+.suggest {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  min-width: 220px;
+  max-width: 100%;
+  max-height: 220px;
+  margin: 0;
+  padding: 2px;
+  overflow-x: hidden; /* the scrollbar's own width must not make a horizontal one appear */
+  overflow-y: auto;
+  list-style: none;
+  background: Field;
+  color: FieldText;
+  border: 1px solid #767676;
+  border-radius: 3px;
+  box-shadow: 0 4px 14px #0004;
+}
+
+.suggest li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 8px 3px 6px;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.suggest li small {
+  opacity: 0.7;
+}
+
+.suggest li.kind-env {
+  border-left-color: #e08a00;
+}
+
+.suggest li.kind-dynamic {
+  border-left-color: #8b5cf6;
+}
+
+.suggest li.kind-script {
+  border-left-color: #3b82f6;
+}
+
+.suggest li[aria-selected="true"] {
+  background: Highlight;
+  color: HighlightText;
+}
+
+mark.var {
+  padding: 0;
+  color: inherit;
+  border-radius: 2px;
+}
+
+mark.env {
+  background: light-dark(#ffe9cc, #4d3a1a);
+  box-shadow: inset 0 -2px 0 #e08a00;
+}
+
+mark.dynamic {
+  background: light-dark(#ece1ff, #3b2a5c);
+  box-shadow: inset 0 -2px 0 #8b5cf6;
+}
+
+mark.script {
+  background: light-dark(#dcecff, #1f3a5c);
+  box-shadow: inset 0 -2px 0 #3b82f6;
+}
+
+mark.unknown {
+  background: light-dark(#ffdede, #5c2323);
+  box-shadow: inset 0 -2px 0 #e5484d;
+}
+
+/* Scoped to the <details>: the marks in the fields also have a "dynamic" class, and must not pick any of this up. */
+details.dynamic {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+details.dynamic summary {
+  cursor: pointer;
+}
+
+details.dynamic code {
+  display: inline-block;
+  margin: 0 8px 2px 0;
+  user-select: all;
+}
+
+.oauth .bar + .bar {
+  margin-top: 6px;
+}
+
+.link {
+  word-break: break-all;
+  user-select: all;
+}
+
+textarea.script {
+  min-height: 200px;
+  white-space: pre;
+  overflow: auto;
+}
+
+.tests {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.tests li {
+  padding: 2px 0;
+}
+
+.out .error,
+.results .error {
+  margin: 0 0 8px;
+}
+
+.console {
+  padding-top: 8px;
+  border-top: 1px solid #8884;
+}
+
+.code pre {
+  max-height: 30vh;
+  margin-top: 6px;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid #8884;
+  white-space: pre;
+  word-break: normal;
+}
+
+.bar + .bar {
+  margin-top: 6px;
+}
+
+textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  margin-top: 6px;
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+}
+
+nav {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+nav button[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.response {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 6px;
+}
+
+.inline-form {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.inline-form input {
+  min-width: 220px;
+}
+
+.examples {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.examples li + li {
+  margin-top: 6px;
+}
+
+.examples .bar input {
+  flex: 1;
+}
+
+.example-view {
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #8884;
+}
+
+.example-view .out {
+  max-height: 320px;
+}
+
+.ok {
+  color: light-dark(#1a7f37, #3fb950);
+}
+
+.bad,
+.error {
+  color: light-dark(#cf222e, #f85149);
+}
+
+.error,
+.warn {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+
+.warn {
+  color: light-dark(#9a6700, #d29922);
+}
+
+.out {
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #8884;
+}
+
+pre {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+th,
+td {
+  padding: 2px 16px 2px 0;
+  text-align: left;
+  vertical-align: top;
+}

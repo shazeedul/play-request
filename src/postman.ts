@@ -1,0 +1,299 @@
+import type { Auth } from "./Auth";
+import { DEFAULT_REDIRECT } from "./oauth.ts";
+import type { Example } from "./examples.ts";
+
+/** Same shape as `Draft` in App.tsx: what is saved in a `.req.json` file. */
+export type RequestFile = {
+  method: string;
+  url: string;
+  headers: string;
+  bodyType: string;
+  body: string;
+  auth: Auth;
+  /** Absent for a request that has no script (and for cURL imports). */
+  preScript?: string;
+  testScript?: string;
+  examples?: Example[];
+};
+export type ImportedEnv = { name: string; vars: string };
+export type Imported =
+  | {
+      kind: "collection";
+      name: string;
+      /** `path` uses / for folders, already safe to use as a request name. */
+      requests: { path: string; file: RequestFile }[];
+      /** The collection's own variables, as an environment. */
+      env: ImportedEnv | null;
+      /** Things in the file this app can't import yet, one sentence each. */
+      notes: string[];
+    }
+  | { kind: "environment"; env: ImportedEnv };
+
+type J = Record<string, unknown>;
+const isObj = (v: unknown): v is J => typeof v === "object" && v !== null && !Array.isArray(v);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const text = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ");
+const bump = (m: Map<string, number>, key: string) => m.set(key, (m.get(key) ?? 0) + 1);
+
+/** Windows treats these names (with any extension) as devices, not files. */
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+/** One folder or request name that the collection folder can store (mirrors `request_path` in collections.rs). */
+export function fileSafe(name: string): string {
+  let s = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").slice(0, 80);
+  s = s.replace(/^[\s.]+|[\s.]+$/g, "") || "Untitled";
+  return RESERVED.test(s.split(".")[0]) ? s + "_" : s;
+}
+
+export function parsePostman(source: string): Imported {
+  let json: unknown;
+  try {
+    json = JSON.parse(source);
+  } catch {
+    throw new Error("not a JSON file");
+  }
+  // The Postman API wraps a collection as { collection: {...} }.
+  const root = isObj(json) && isObj(json.collection) ? json.collection : json;
+  if (isObj(root)) {
+    if (Array.isArray(root.values)) {
+      return { kind: "environment", env: { name: text(root.name) || "Imported environment", vars: varLines(root.values) } };
+    }
+    if (isObj(root.info) && Array.isArray(root.item)) return convertCollection(root);
+    if (Array.isArray(root.requests)) throw new Error("this is an old Postman v1 collection; export it again as v2.1");
+  }
+  throw new Error("not a Postman collection or environment file");
+}
+
+/** Environment/variable list as `key: value` lines; disabled ones become `//` comment lines, which this app skips. */
+function varLines(values: unknown[]): string {
+  return values
+    .filter(isObj)
+    .filter((v) => text(v.key))
+    .map((v) => {
+      const line = `${text(v.key)}: ${oneLine(text(v.value))}`;
+      return v.disabled === true || v.enabled === false ? `// ${line}` : line;
+    })
+    .join("\n");
+}
+
+function convertCollection(c: J): Imported {
+  const info = c.info as J;
+  const name = text(info.name) || "Imported collection";
+  const unsupportedAuth = new Map<string, number>();
+  const authNotes = new Set<string>();
+  const unsupportedBody = new Map<string, number>();
+  let skippedScripts = 0; // folder- and collection-level: this app only has request-level scripts
+  let importedScripts = 0;
+  let importedExamples = 0;
+  const requests: { path: string; file: RequestFile }[] = [];
+  const used = new Set<string>(); // lowercase "folder/name", since Windows ignores case
+
+  // Postman allows two requests with one name; here each is a file, so the second becomes "Name (2)".
+  const claim = (folder: string, wanted: string) => {
+    const base = fileSafe(wanted);
+    let leaf = base;
+    for (let n = 2; used.has(`${folder}/${leaf}`.toLowerCase()); n++) leaf = `${base} (${n})`;
+    used.add(`${folder}/${leaf}`.toLowerCase());
+    return leaf;
+  };
+
+  // Postman auth is inherited folder -> request. Each file here is standalone, so the inherited value is copied in.
+  const walk = (items: unknown[], folder: string, inherited: unknown) => {
+    for (const item of items) {
+      if (!isObj(item)) continue;
+      // v2.0 allows `request` to be just a URL string.
+      const r: J = isObj(item.request) ? item.request : {};
+      // A folder keeps its auth on the item; a request keeps it inside `request`.
+      const set = Array.isArray(item.item) ? item.auth : r.auth;
+      const own = isObj(set) && set.type !== "inherit" ? set : inherited;
+      if (Array.isArray(item.item)) {
+        if (hasScript(item.event)) skippedScripts++;
+        const sub = fileSafe(text(item.name) || "Untitled folder");
+        walk(item.item, folder ? `${folder}/${sub}` : sub, own);
+        continue;
+      }
+      const preScript = scriptOf(item.event, "prerequest");
+      const testScript = scriptOf(item.event, "test");
+      if (preScript || testScript) importedScripts++;
+      const examples = list(item.response).filter(isObj).map(convertExample);
+      importedExamples += examples.length;
+      const body = convertBody(r.body, unsupportedBody);
+      const headers = headerLines(r.header);
+      if (body.contentType && !headers.some((l) => /^content-type\s*:/i.test(l))) {
+        headers.push(`Content-Type: ${body.contentType}`);
+      }
+      const leaf = claim(folder, text(item.name) || "Untitled request");
+      requests.push({
+        path: folder ? `${folder}/${leaf}` : leaf,
+        file: {
+          method: text(r.method).toUpperCase() || "GET",
+          url: urlOf(typeof item.request === "string" ? item.request : r.url),
+          headers: headers.join("\n"),
+          bodyType: body.bodyType,
+          body: body.body,
+          auth: convertAuth(own, unsupportedAuth, authNotes),
+          preScript,
+          testScript,
+          examples,
+        },
+      });
+    }
+  };
+  if (hasScript(c.event)) skippedScripts++;
+  walk(c.item as unknown[], "", c.auth);
+
+  const notes: string[] = [];
+  if (importedScripts) notes.push(`${importedScripts} request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.`);
+  if (skippedScripts) notes.push(`${skippedScripts} folder or collection script(s) were not imported; only request-level scripts are supported yet.`);
+  for (const [type, n] of unsupportedAuth) notes.push(`${n} request(s) use "${type}" auth, which is not supported yet, so they have no auth.`);
+  notes.push(...authNotes);
+  if (importedExamples) notes.push(`${importedExamples} saved example(s) were imported with their requests (Examples tab).`);
+  for (const [mode, n] of unsupportedBody) notes.push(`${n} request(s) have a "${mode}" body, which is not supported yet, so the body was left empty.`);
+
+  const vars = varLines(list(c.variable));
+  return { kind: "collection", name, requests, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
+}
+
+/** A response saved under a request in Postman (`response: [{ name, originalRequest, code, status, header, body }]`). */
+function convertExample(r: J): Example {
+  const o = isObj(r.originalRequest) ? r.originalRequest : {};
+  const body = convertBody(o.body, new Map()); // a body kind this app can't hold just comes out empty here
+  return {
+    name: text(r.name) || "Example",
+    savedAt: "", // Postman doesn't record when
+    request: { method: text(o.method).toUpperCase() || "GET", url: urlOf(o.url), bodyType: body.bodyType, body: body.body },
+    response: {
+      status: Number(r.code) > 0 ? Number(r.code) : 200,
+      statusText: text(r.status),
+      headers: list(r.header).filter((h): h is J => isObj(h) && !!text(h.key)).map((h) => [text(h.key), oneLine(text(h.value))] as [string, string]),
+      body: text(r.body),
+    },
+  };
+}
+
+const hasScript = (events: unknown) =>
+  list(events).some((e) => isObj(e) && isObj(e.script) && list(e.script.exec).some((line) => text(line).trim()));
+
+/** The script of one kind ("prerequest" or "test") from an item's events; exec is a list of lines or one string. */
+function scriptOf(events: unknown, listen: string): string {
+  const code = list(events)
+    .filter((e): e is J => isObj(e) && e.listen === listen && isObj(e.script))
+    .map((e) => {
+      const exec = (e.script as J).exec;
+      return Array.isArray(exec) ? exec.map(text).join("\n") : text(exec);
+    })
+    .join("\n");
+  return code.trim() ? code : "";
+}
+
+/** Postman stores auth settings as [{key, value}] (v2.1) or a plain object (v2.0). */
+function attrs(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (Array.isArray(v)) {
+    for (const a of v) if (isObj(a) && typeof a.key === "string") out[a.key] = text(a.value);
+  } else if (isObj(v)) {
+    for (const [k, val] of Object.entries(v)) out[k] = text(val);
+  }
+  return out;
+}
+
+function convertAuth(pm: unknown, unsupported: Map<string, number>, notes: Set<string>): Auth {
+  if (!isObj(pm)) return { type: "none" };
+  const type = text(pm.type);
+  const a = attrs(pm[type]);
+  switch (type) {
+    case "oauth2": {
+      // A token pasted into Postman's "Current token" box, with no token URL to get another from, is just a Bearer token.
+      if (a.accessToken && !a.accessTokenUrl) return { type: "bearer", token: a.accessToken };
+      const grant = a.grant_type || "authorization_code";
+      const code = grant === "authorization_code" || grant === "authorization_code_with_pkce";
+      if (!code && grant !== "client_credentials") {
+        bump(unsupported, `oauth2 (${grant})`); // password and implicit grants
+        return { type: "none" };
+      }
+      if (a.addTokenTo === "queryParams") notes.add("OAuth 2.0 requests that add the token to the query string send it as an Authorization header instead.");
+      if (code) notes.add(`The OAuth 2.0 callback URL was set to ${DEFAULT_REDIRECT}; register that with your provider.`);
+      return {
+        type: "oauth2",
+        grant: code ? "authorization_code" : "client_credentials",
+        tokenUrl: a.accessTokenUrl ?? "",
+        authUrl: code ? (a.authUrl ?? "") : "",
+        clientId: a.clientId ?? "",
+        clientSecret: a.clientSecret ?? "",
+        scope: a.scope ?? "",
+        clientAuth: a.client_authentication === "body" ? "body" : "basic",
+        pkce: grant === "authorization_code_with_pkce",
+        redirectUri: DEFAULT_REDIRECT, // Postman's own callback page can't be used here
+      };
+    }
+    case "bearer":
+      return { type: "bearer", token: a.token ?? "" };
+    case "basic":
+      return { type: "basic", username: a.username ?? "", password: a.password ?? "" };
+    case "apikey":
+      return { type: "apiKey", key: a.key ?? "", value: a.value ?? "", in: a.in === "query" ? "query" : "header" };
+    case "noauth":
+    case "":
+      return { type: "none" };
+    default:
+      bump(unsupported, type);
+      return { type: "none" };
+  }
+}
+
+function urlOf(u: unknown): string {
+  if (typeof u === "string") return u;
+  if (!isObj(u)) return "";
+  let url = text(u.raw);
+  if (!url) {
+    const host = Array.isArray(u.host) ? u.host.map(text).join(".") : text(u.host);
+    const path = (Array.isArray(u.path) ? u.path : [u.path]).map((p) => (isObj(p) ? text(p.value) : text(p))).filter(Boolean).join("/");
+    const query = list(u.query)
+      .filter((q): q is J => isObj(q) && !!text(q.key) && q.disabled !== true)
+      .map((q) => `${text(q.key)}=${text(q.value)}`)
+      .join("&");
+    url = `${u.protocol ? text(u.protocol) + "://" : ""}${host}${u.port ? ":" + text(u.port) : ""}${path ? "/" + path : ""}${query ? "?" + query : ""}`;
+  }
+  // Path variables (`/users/:id`) have no field of their own here, so fill in the value Postman had.
+  for (const v of list(u.variable)) {
+    if (isObj(v) && text(v.key) && text(v.value)) {
+      url = url.replace(new RegExp(`(?<=/):${text(v.key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[/?#]|$)`, "g"), () => text(v.value));
+    }
+  }
+  return url;
+}
+
+function headerLines(h: unknown): string[] {
+  if (typeof h === "string") return h.split(/\r?\n/).filter((l) => l.trim());
+  return list(h)
+    .filter(isObj)
+    .filter((x) => text(x.key))
+    .map((x) => {
+      const line = `${text(x.key)}: ${oneLine(text(x.value))}`;
+      return x.disabled === true ? `// ${line}` : line;
+    });
+}
+
+// Percent-encode, but leave {{variables}} alone so they still resolve when the request is sent.
+export const encodeKeepVars = (s: string) => s.split(/(\{\{[^}]*\}\})/).map((p, i) => (i % 2 ? p : encodeURIComponent(p))).join("");
+const RAW_TYPES: Record<string, string> = { xml: "application/xml", html: "text/html", javascript: "application/javascript" };
+
+function convertBody(b: unknown, unsupported: Map<string, number>): { bodyType: string; body: string; contentType?: string } {
+  const none = { bodyType: "none", body: "" };
+  if (!isObj(b) || b.disabled === true || typeof b.mode !== "string") return none;
+  if (b.mode === "raw") {
+    const raw = text(b.raw);
+    const lang = isObj(b.options) && isObj(b.options.raw) ? text(b.options.raw.language) : "";
+    if (!raw) return none;
+    return lang === "json" ? { bodyType: "json", body: raw } : { bodyType: "text", body: raw, contentType: RAW_TYPES[lang] };
+  }
+  if (b.mode === "urlencoded") {
+    const pairs = list(b.urlencoded)
+      .filter((p): p is J => isObj(p) && !!text(p.key) && p.disabled !== true)
+      .map((p) => `${encodeKeepVars(text(p.key))}=${encodeKeepVars(text(p.value))}`);
+    return pairs.length ? { bodyType: "text", body: pairs.join("&"), contentType: "application/x-www-form-urlencoded" } : none;
+  }
+  bump(unsupported, b.mode); // formdata, file, graphql
+  return none;
+}

@@ -1,0 +1,63 @@
+import type { ScriptContext, ScriptResponseData, ScriptResult, TestResult, LogLine } from "./scriptCore.ts";
+import { fillAll } from "./dynamic.ts";
+import { applyVarChanges, withLocals } from "./vars.ts";
+
+export type ScriptOutput = { tests: TestResult[]; logs: LogLine[]; error: string };
+export type RunScript = (source: string, ctx: ScriptContext) => Promise<ScriptResult>;
+type Fields = { method: string; url: string; headers: string; bodyType: string; body: string };
+
+/**
+ * Send with scripts: the pre-request script may change this send's request and the environment, the response then goes
+ * to the test script. Returns the environment text as it should be saved afterwards.
+ */
+export async function sendWithScripts(a: {
+  name: string;
+  request: Fields & { auth: unknown };
+  preScript: string;
+  testScript: string;
+  /** The active environment's text. */
+  vars: string;
+  /** In a collection run: this iteration's data row and position. */
+  data?: Record<string, string>;
+  iteration?: number;
+  iterationCount?: number;
+  send: (payload: Fields & { auth: unknown; vars: string }) => Promise<ScriptResponseData>;
+  run: RunScript;
+}): Promise<{ res: ScriptResponseData | null; error: string; out: ScriptOutput; vars: string; next?: string | null }> {
+  const out: ScriptOutput = { tests: [], logs: [], error: "" };
+  const { auth, ...first } = a.request;
+  let fields: Fields = first;
+  let vars = a.vars;
+  let local: Record<string, string> = {};
+  let next: string | null | undefined;
+  const data = a.data ?? {};
+
+  const runScript = async (kind: ScriptContext["kind"], source: string, label: string, response?: ScriptResponseData) => {
+    const r = await a.run(source, { kind, requestName: a.name, request: fields, vars, local, response, data, iteration: a.iteration, iterationCount: a.iterationCount });
+    out.tests.push(...r.tests);
+    out.logs.push(...r.logs);
+    vars = applyVarChanges(vars, r.env); // kept even if the script failed afterwards
+    local = r.local;
+    if (r.next !== undefined) next = r.next;
+    if (r.error) out.error ||= `${label}: ${r.error}`;
+    return r;
+  };
+
+  if (a.preScript.trim()) {
+    const r = await runScript("prerequest", a.preScript, "Pre-request script");
+    if (r.error) return { res: null, error: "", out, vars, next }; // a broken pre-request script means nothing is sent
+    fields = r.request;
+  }
+
+  let res: ScriptResponseData;
+  try {
+    // {{$guid}} and the like are filled in last, so scripts see them as typed; the environment text is filled too, so a
+    // variable whose value is {{$randomUUID}} works.
+    res = await a.send(fillAll({ ...fields, auth, vars: withLocals(vars, { ...data, ...local }) }));
+  } catch (err) {
+    return { res: null, error: String(err), out, vars, next };
+  }
+
+  if (a.testScript.trim()) await runScript("test", a.testScript, "Test script", res);
+  return { res, error: "", out, vars, next };
+}
