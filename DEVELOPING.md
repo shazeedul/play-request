@@ -87,8 +87,9 @@ send anything. For quick UI work in a browser use the web mode: `pnpm exec vite 
 | `pnpm tauri build --debug --no-bundle` | A faster debug build that still has the production security policy | `src-tauri/target/debug/play-request.exe` |
 
 `pnpm tauri build` runs `pnpm build` first (see `beforeBuildCommand` in `tauri.conf.json`). The release profile uses full
-optimization and link-time optimization, so it is slow. Building the installers needs extra tooling that Tauri fetches
-on first use; that step has not been tried on this project.
+optimization and link-time optimization, so it is slow: the first build here compiled every dependency and took about
+15 minutes (while the machine was also busy), and produced a program of about 8 MB. Building the installers needs
+extra tooling that Tauri fetches on first use; that step has not been tried on this project.
 
 ## Test
 
