@@ -115,7 +115,7 @@ function App() {
   }
 
   async function save() {
-    if (!saveRoot) return setFileMsg("Open a collection folder to save requests.");
+    if (!saveRoot) return setFileMsg(host.platform.web ? "Add a collection to save requests." : "Open a collection folder to save requests.");
     const target = name.trim();
     try {
       await host.saveRequest({ root: saveRoot, old: current.saved, name: target, content: fileText(draft) });

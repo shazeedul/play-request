@@ -11,7 +11,10 @@ export type MockLogEntry = { id: number; time: number; method: string; path: str
 export type MockLogPage = { entries: MockLogEntry[]; next: number; running: boolean; port: number };
 
 export type Host = {
-  /** Sends a request: variables, auth and defaults applied, any server, no CORS limits. */
+  /** What differs between platforms for the screens: the web app keeps collections in the browser and has no mock server. */
+  platform: { web: boolean };
+
+  /** Sends a request: variables, auth and defaults applied. The desktop app reaches any server; the web app only those that allow CORS. */
   send(req: Payload): Promise<Res>;
   /** What `send` would transmit, as plain data (for code snippets). */
   prepareRequest(req: Payload): Promise<Prepared>;
@@ -40,5 +43,5 @@ export type Host = {
   mockLog(since: number): Promise<MockLogPage>;
 };
 
-// The one place that picks the platform. A web build points this at its own implementation.
+// The one place that picks the platform. The web build (vite --mode web) swaps this import for ./hostWeb.
 export { host } from "./hostTauri";

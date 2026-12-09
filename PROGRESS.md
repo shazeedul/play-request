@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-09, after the host interface.
+**Last updated:** 2026-12-09, after the web alpha.
 
 ## Now
 
@@ -33,11 +33,12 @@ background job); name it and say how to stop it.
 | Mock server | Local server answering from saved examples, match rules, delay, CORS switch, request log | Rust tests and app run |
 | Request building in TypeScript | `src/request.ts`: variables, auth, body and defaults, with the Rust tests' cases. The CLI and later the web app use it; the desktop app still sends through Rust | Tests |
 | Host interface | `src/host.ts`: the UI reaches the platform (send, collection files, OAuth, mock, folder picker) only through it; `src/hostTauri.ts` is the desktop implementation, and a test holds every call to the Rust command signatures. A web build adds its own implementation | 3 tests; 10 app smoke runs |
+| Web alpha | `pnpm build:web` makes a static site: browser `fetch` for requests (a plain message when CORS or the network blocks one), collections in IndexedDB under the same rules as the desktop folders, Export to one file and Import of it, no Mock button, OAuth code grant says it needs the desktop app. Imports a Postman collection, runs it in the runner, and keeps it after a reload | 14 tests; run in a real browser against a CORS and a non-CORS server |
 | Command-line runner | `pnpm cli run <folder or Postman .json>`: environment, data file, iterations, delay, `--bail`, `--folder`, cli/json/junit reports, exit codes, OAuth client credentials, scripts in worker threads | 13 tests, including real runs against a local server |
 | Git | Repo on `master`, `.gitignore`, no remote | `git log` |
 | Postman update review | Postman v12 release notes (Mar–Dec 2026), product posts (Sep 2025–Jan 2026, Aug–Dec 2026) and a release tracker compared with `SCOPE.md`. Gaps added to `SCOPE.md`: inventory, MVP/v1/v2, out of scope, matrix, risks | Sources read; new terms checked in the file |
 
-Last checks: 17 Rust tests and 122 TypeScript tests pass, `pnpm build` is clean, and the app smoke tests (basic send, collections, import, code snippets, auth, scripts, OAuth, runner, mock, examples) pass in the real app after the host refactor. Not covered: the folder-picker dialog (a native window the smoke tests can't drive).
+Last checks: 17 Rust tests and 136 TypeScript tests pass, and `pnpm build` and `pnpm build:web` are clean. The web build was run in a real browser (add collection, import, send with and without CORS, runner, export and re-import, reload, save/rename/delete). The desktop app smoke tests for collections, import, mock, runner, examples and code pass after the web changes. Not covered: the desktop folder-picker dialog (a native window the smoke tests can't drive), and the web build in Firefox or Safari.
 
 ## Map against the MVP table in SCOPE.md
 
@@ -51,7 +52,7 @@ Last checks: 17 Rust tests and 122 TypeScript tests pass, `pnpm build` is clean,
 | G Scripting | Partial | Request-level scripts, core `pm.*`, runner flow control | Folder- and collection-level scripts, more libraries |
 | M Codegen | Done | cURL import, 7 snippet targets | — |
 | N Import/Export | Partial | Postman v2.1 import, cURL import | Collection 3.0 (YAML) and `.env` import; export (native and Postman) |
-| R Platform | Partial | Desktop app, light/dark follow the system, Ctrl+S | Command palette, more shortcuts, a global console log; **web app not started** |
+| R Platform | Partial | Desktop app, web app (alpha), light/dark follow the system, Ctrl+S | Command palette, more shortcuts, a global console log |
 
 Built ahead of plan: the collection runner and the command-line runner (v1) and the mock server (v2).
 
@@ -59,8 +60,8 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 
 | Order | Task | From |
 |---|---|---|
-| 1 | Web alpha: a web implementation of the host (fetch, browser storage), a static build, a message when CORS blocks a call | Web |
-| 2 | MVP gaps above, starting with the other body types and request settings, then Collection 3.0 import | MVP |
+| 1 | MVP gaps above, starting with the other body types and request settings, then Collection 3.0 import | MVP |
+| 2 | Web v1: the local agent that gets around CORS (with pairing), File System Access folders, an OAuth callback page, PWA install | Web v1 |
 | 3 | CLI follow-ups: `request` and `lint` commands, a GitHub Action example, publishing to npm | v1 |
 
 The order is a suggestion; change it when priorities change.

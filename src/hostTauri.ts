@@ -15,6 +15,7 @@ type Deps = {
  */
 export function createTauriHost({ invoke, pickFolder, openUrl }: Deps): Host {
   return {
+    platform: { web: false },
     send: (req) => invoke("send", { req }),
     prepareRequest: (req) => invoke("prepare_request", { req }),
     listRequests: (root) => invoke("list_requests", { root }),

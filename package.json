@@ -9,7 +9,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && tsc -p cli && vite build",
+    "build:web": "tsc && vite build --mode web --outDir dist-web --emptyOutDir",
     "preview": "vite preview",
+    "preview:web": "vite preview --outDir dist-web --port 4173 --strictPort",
     "tauri": "tauri",
     "cli": "node cli/main.ts",
     "test": "node --test \"src/**/*.test.ts\" \"cli/**/*.test.ts\" && cargo test --manifest-path src-tauri/Cargo.toml"

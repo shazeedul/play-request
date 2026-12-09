@@ -81,7 +81,7 @@ Browser behaviour to verify before building the agent: whether Chrome asks permi
 
 **Phasing**
 - **Phase 0 (done):** the host interface (`src/host.ts`), and the final request (variable substitution, auth, body) also built in TypeScript (`src/request.ts`, shared test cases with the Rust version), so the web app can reuse it. What remains for the web is its own host implementation.
-- **Web alpha (right after the MVP):** static web build, direct fetch, browser-storage collections, import/export, and a clear message when CORS blocks a call. Done when the MVP's real Postman collection imports and runs in the browser against a CORS-enabled API with the same pass/fail results as on desktop.
+- **Web alpha (built):** static web build, direct fetch, browser-storage collections, import/export, and a clear message when CORS blocks a call. Done when the MVP's real Postman collection imports and runs in the browser against a CORS-enabled API with the same pass/fail results as on desktop.
 - **v1:** the agent with pairing, File System Access folders, the OAuth callback page, PWA install.
 - **v2:** self-hosted relay; mock server through the agent.
 

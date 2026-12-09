@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { makeBundle } from "./bundle";
+import { download } from "./download";
 import { host } from "./host";
+import { fileSafe } from "./postman";
 
 const KEY = "collections";
 
@@ -37,6 +40,8 @@ type Props = {
 export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRun, onMock, extra }: Props) {
   // Request names per folder, or the error text if the folder can't be read.
   const [lists, setLists] = useState<Record<string, string[] | string>>({});
+  const [note, setNote] = useState("");
+  const web = host.platform.web;
 
   useEffect(() => {
     const refresh = () =>
@@ -52,18 +57,37 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
   }, [roots, version]);
 
   async function add() {
-    const dir = await host.pickFolder("Open collection folder");
+    const dir = await host.pickFolder(web ? "Name of the collection to create or open" : "Open collection folder");
     if (dir && !roots.includes(dir)) setRoots([...roots, dir]);
+  }
+
+  // The web app keeps collections in the browser, so this is how a copy gets out: one file with every request.
+  async function exportCollection(root: string, label: string) {
+    try {
+      const names = await host.listRequests(root);
+      const files = await Promise.all(names.map(async (path) => ({ path, text: await host.loadRequest(root, path) })));
+      const { text, skipped } = makeBundle(label, files);
+      download(`${fileSafe(label)}.play-request.json`, text);
+      setNote(`Exported ${label}: ${files.length - skipped.length} request(s).${skipped.length ? ` Left out because the file isn't valid JSON: ${skipped.join(", ")}.` : ""}`);
+    } catch (err) {
+      setNote(String(err));
+    }
   }
 
   return (
     <aside>
       <div className="actions">
         <button type="button" onClick={add}>
-          Open collection folder
+          {web ? "Add collection" : "Open collection folder"}
         </button>
         {extra}
       </div>
+      {web && <p className="hint">Collections are kept in this browser. Export one to keep a copy; clearing the browser's site data deletes them.</p>}
+      {note && (
+        <p className="hint" role="status">
+          {note}
+        </p>
+      )}
       {roots.map((root) => {
         const list = lists[root];
         const label = folderName(root);
@@ -74,15 +98,22 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
               <button type="button" title="Run this collection" aria-label={`Run ${label}`} onClick={() => onRun(root)}>
                 ▶
               </button>
-              <button type="button" title="Mock server from this collection's saved examples" aria-label={`Mock ${label}`} onClick={() => onMock(root)}>
-                Mock
-              </button>
+              {!web && (
+                <button type="button" title="Mock server from this collection's saved examples" aria-label={`Mock ${label}`} onClick={() => onMock(root)}>
+                  Mock
+                </button>
+              )}
+              {web && (
+                <button type="button" title="Download this collection as one file" aria-label={`Export ${label}`} onClick={() => exportCollection(root, label)}>
+                  Export
+                </button>
+              )}
               <button type="button" title="New request" aria-label={`New request in ${label}`} onClick={() => onNew(root)}>
                 +
               </button>
               <button
                 type="button"
-                title="Close (files stay on disk)"
+                title={web ? "Close (the collection stays in this browser)" : "Close (files stay on disk)"}
                 aria-label={`Close ${label}`}
                 onClick={() => setRoots(roots.filter((r) => r !== root))}
               >

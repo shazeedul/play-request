@@ -12,6 +12,20 @@ pnpm tauri dev   # run the app
 pnpm test        # frontend + CLI + Rust tests
 ```
 
+## Web version
+
+The same app as a static site, with no server of its own:
+
+```sh
+pnpm build:web     # writes dist-web/, which can be hosted anywhere
+pnpm preview:web   # try it at http://localhost:4173
+```
+
+What differs from the desktop app: requests go out with the browser's `fetch`, so only servers that allow
+cross-origin calls (CORS) answer, and the browser hides some response headers and won't send others. Collections are
+kept in the browser: export one to keep a copy (Export), and Import brings it back. There is no mock server, and
+OAuth 2.0 authorization code needs the desktop app (client credentials work if the provider allows browser calls).
+
 ## Command line
 
 Runs a collection without the app, for CI (Node 22.18+). The collection is a folder in the app's format, or a Postman

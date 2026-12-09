@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { host } from "./host";
+import { parseBundle } from "./bundle";
 import { fileSafe, parsePostman } from "./postman";
 import type { Env } from "./Environments";
 
@@ -24,14 +25,15 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
     const envs: Env[] = [];
     for (const file of files) {
       try {
-        const imp = parsePostman(await file.text());
+        const source = await file.text();
+        const imp = parseBundle(source) ?? parsePostman(source); // a collection exported from this app, or a Postman file
         if (imp.kind === "environment") {
           envs.push(imp.env);
           out.push(`Added environment "${imp.env.name}".`);
           continue;
         }
         if (!root) {
-          out.push(`${file.name}: open a collection folder first; imported requests are saved into it.`);
+          out.push(`${file.name}: ${host.platform.web ? "add a collection" : "open a collection folder"} first; imported requests are saved into it.`);
           continue;
         }
         // Each import gets its own subfolder; re-importing makes "Name (2)" rather than overwriting anything.
@@ -69,7 +71,7 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
 
   return (
     <>
-      <button type="button" disabled={busy} onClick={() => input.current?.click()}>
+      <button type="button" disabled={busy} title="Postman collections and environments, or a collection exported from this app" onClick={() => input.current?.click()}>
         {busy ? "Importing…" : "Import Postman file"}
       </button>
       <input
