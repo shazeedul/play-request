@@ -1,8 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { cleanHostRequest, cleanResult } from "./scriptMessages";
 import type { HostRequest, ScriptContext, ScriptResponseData, ScriptResult } from "./scriptCore";
-import { fillAll } from "./dynamic";
-import { oneLine } from "./vars";
+import { scriptPayload } from "./request";
 
 const TIMEOUT_MS = 30_000;
 
@@ -12,17 +11,7 @@ const failed = (ctx: ScriptContext, error: string): ScriptResult => ({
 
 /** What pm.sendRequest does: send through the same Rust path as the Send button, with this send's variables. */
 export function scriptSend(req: HostRequest, vars: string): Promise<ScriptResponseData> {
-  return invoke<ScriptResponseData>("send", {
-    req: fillAll({
-      method: req.method,
-      url: req.url,
-      headers: req.headers.map(([k, v]) => `${oneLine(k)}: ${oneLine(v)}`).join("\n"),
-      bodyType: req.body === null ? "none" : "text",
-      body: req.body ?? "",
-      vars,
-      auth: { type: "none" },
-    }),
-  });
+  return invoke<ScriptResponseData>("send", { req: scriptPayload(req, vars) });
 }
 
 /**

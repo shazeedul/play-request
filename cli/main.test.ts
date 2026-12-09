@@ -1,0 +1,247 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer as createHttp, type Server } from "node:http";
+import { createServer as createTcp } from "node:net";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Runs the real command (a subprocess, so exit codes and files are what a user gets) against a local server.
+const root = join(import.meta.dirname, "..");
+const work = mkdtempSync(join(tmpdir(), "play-request-cli-"));
+const hits: { method: string; url: string; auth: string | null; body: string }[] = [];
+let server: Server;
+let base = "";
+
+before(async () => {
+  server = createHttp((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      hits.push({ method: req.method ?? "", url: req.url ?? "", auth: req.headers.authorization ?? null, body });
+      const json = (status: number, o: unknown) => (res.writeHead(status, { "content-type": "application/json" }), res.end(JSON.stringify(o)));
+      const url = req.url ?? "";
+      if (url === "/login") return json(200, { token: "T-123" });
+      if (url === "/me") return req.headers.authorization === "Bearer T-123" ? json(200, { user: "ann" }) : json(401, { error: "no token" });
+      if (url.startsWith("/user/")) return json(200, { name: decodeURIComponent(url.slice(6)) });
+      if (url === "/fail") return json(500, { error: "boom" });
+      if (url === "/ping") return json(200, { pong: true });
+      if (url === "/token") {
+        const ok = req.headers.authorization === "Basic " + Buffer.from("cid:sec").toString("base64") && /grant_type=client_credentials/.test(body) && /scope=read/.test(body);
+        return ok ? json(200, { access_token: "OA-1", expires_in: 3600 }) : json(400, { error: "invalid_client", error_description: "bad client" });
+      }
+      if (url === "/secure") return req.headers.authorization === "Bearer OA-1" ? json(200, { ok: true }) : json(401, { error: "no" });
+      json(200, { path: url });
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+});
+after(() => {
+  server.close();
+  rmSync(work, { recursive: true, force: true });
+});
+
+function cli(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["cli/main.ts", ...args], { cwd: root, signal: AbortSignal.timeout(90_000) });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("close", (code) => resolve({ code, out, err }));
+  });
+}
+
+let counter = 0;
+/** A collection folder with these requests (names with / become sub-folders). */
+function collection(requests: Record<string, Record<string, unknown>>): string {
+  const dir = join(work, `c${++counter}`);
+  for (const [name, o] of Object.entries(requests)) {
+    const path = join(dir, ...name.split("/")) + ".req.json";
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, JSON.stringify({ method: "GET", url: "", headers: "", bodyType: "none", body: "", ...o }));
+  }
+  return dir;
+}
+const file = (name: string, text: string) => (writeFileSync(join(work, name), text), join(work, name));
+
+const flow = {
+  "01 Login": { method: "POST", url: "{{base}}/login", testScript: `pm.test("got token", () => pm.expect(pm.response.json().token).to.be.a("string"));\npm.environment.set("token", pm.response.json().token);\npostman.setNextRequest("03 Me");` },
+  "02 Skipped": { url: "{{base}}/skipme" },
+  "03 Me": { url: "{{base}}/me", headers: "Authorization: Bearer {{token}}", testScript: `pm.test("signed in", () => pm.response.to.have.status(200));` },
+  "04 User": { url: "{{base}}/user/{{name}}", testScript: `pm.test("echoes the data row", () => pm.expect(pm.response.json().name).to.equal(pm.iterationData.get("name")));` },
+  "05 Failing": { url: "{{base}}/fail", testScript: `pm.test("is fine", () => pm.response.to.have.status(200));` },
+};
+const urls = () => hits.map((h) => h.url);
+
+test("a data-driven run: order, flow control, variables carried along, reports, exit code 1 for a failure", async () => {
+  hits.length = 0;
+  const dir = collection(flow);
+  const env = file("env1.txt", `base: ${base}`);
+  const data = file("people.csv", "name\r\nAnn\r\nBo\r\n");
+  const [json, xml, exported] = ["r1.json", "r1.xml", "env1-out.txt"].map((n) => join(work, n));
+  const r = await cli(["run", dir, "-e", env, "-d", data, "-r", "cli,json,junit", "--reporter-json-export", json, "--reporter-junit-export", xml, "--export-environment", exported, "--no-color"]);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.deepEqual(urls(), ["/login", "/me", "/user/Ann", "/fail", "/login", "/me", "/user/Bo", "/fail"]); // 02 skipped by setNextRequest, one row per iteration
+  assert.equal(hits[1].auth, "Bearer T-123"); // the token set by 01's script reached 03
+  assert.match(r.out, /✓ #1 01 Login {2}200 OK, \d+ B, \d+ ms\n {2}✓ got token/);
+  assert.match(r.out, /✗ #1 05 Failing {2}500 Internal Server Error/);
+  assert.match(r.out, /expected response to have status code 200 but got 500/);
+  assert.match(r.out, /requests\s+8 total, 2 failed/);
+  assert.match(r.out, /tests\s+8 total, 2 failed/);
+  assert.match(r.out, /Failures\n {2}1\. #1 05 Failing: is fine: expected/);
+
+  const report = JSON.parse(readFileSync(json, "utf8"));
+  assert.deepEqual([report.summary.requests, report.summary.failedTests, report.run.endedBy, report.run.collection], [8, 2, "done", "c" + counter]);
+  assert.equal(report.steps[3].ok, false);
+  assert.ok(!JSON.stringify(report).includes("T-123"), "the report has no response bodies or tokens");
+
+  const junit = readFileSync(xml, "utf8");
+  assert.match(junit, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<testsuites name="c\d+" tests="8" failures="2" errors="0"/);
+  assert.match(junit, /<testsuite name="05 Failing \(iteration 2\)" tests="1" failures="1" errors="0"/);
+  assert.match(junit, /<failure message="expected response to have status code 200 but got 500">/);
+
+  const after = readFileSync(exported, "utf8");
+  assert.ok(after.includes("token: T-123") && after.includes(`base: ${base}`), after);
+});
+
+test("--bail stops at the first failure; --env-var and --folder select what runs", async () => {
+  hits.length = 0;
+  const dir = collection(flow);
+  const data = file("people2.json", JSON.stringify([{ name: "Ann" }, { name: "Bo" }]));
+  let r = await cli(["run", dir, "--env-var", `base=${base}`, "-d", data, "--bail", "--no-color"]);
+  assert.equal(r.code, 1);
+  assert.deepEqual(urls(), ["/login", "/me", "/user/Ann", "/fail"]); // nothing after the first failure
+  assert.match(r.out, /Stopped at the first failure\./);
+
+  hits.length = 0;
+  r = await cli(["run", dir, "--env-var", `base=${base}`, "--folder", "01 Login", "--folder", "03 Me", "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(urls(), ["/login", "/me"]);
+  assert.match(r.out, /requests\s+2 total, 0 failed/);
+  assert.ok(!r.out.includes("#1"), "one iteration is not numbered");
+});
+
+test("--delay-request waits between requests", async () => {
+  hits.length = 0;
+  const dir = collection({ "a": { url: "{{base}}/ping" }, "b": { url: "{{base}}/ping" }, "c": { url: "{{base}}/ping" } });
+  const started = Date.now();
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--delay-request", "400", "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.equal(hits.length, 3);
+  assert.ok(Date.now() - started >= 800, "two waits of 400 ms");
+});
+
+test("usage and file mistakes exit with 2 and say what is wrong", async () => {
+  const dir = collection({ a: { url: "{{base}}/ping" } });
+  const empty = join(work, "empty");
+  mkdirSync(empty);
+  const badData = file("bad.json", "{nope");
+  const cases: [string[], RegExp][] = [
+    [[], /Missing command/],
+    [["walk", dir], /Unknown command "walk"/],
+    [["run"], /Give the collection/],
+    [["run", join(work, "nope")], /Can't find/],
+    [["run", empty], /no requests/],
+    [["run", dir, "--folder", "Nope"], /No request or folder named "Nope"/],
+    [["run", dir, "-r", "html"], /Unknown reporter "html"/],
+    [["run", dir, "-n", "0"], /--iteration-count must be a whole number/],
+    [["run", dir, "--delay-request=-5"], /--delay-request must be a whole number/],
+    [["run", dir, "--delay-request", "-5"], /argument is ambiguous/], // the argument parser's own message
+    [["run", dir, "--env-var", "novalue"], /--env-var takes key=value/],
+    [["run", dir, "-e", join(work, "missing.txt")], /Can't read the environment file/],
+    [["run", dir, "-d", badData], /isn't valid JSON/],
+    [["run", dir, "--bogus"], /Unknown option/],
+  ];
+  for (const [args, message] of cases) {
+    const r = await cli(args);
+    assert.equal(r.code, 2, `${args.join(" ")}: ${r.out}${r.err}`);
+    assert.match(r.err, message, args.join(" "));
+  }
+  assert.equal((await cli(["--help"])).code, 0);
+  assert.match((await cli(["--version"])).out, /^\d+\.\d+\.\d+\n$/);
+});
+
+test("a Postman collection file runs directly, with its own variables", async () => {
+  hits.length = 0;
+  const exec = (line: string) => [{ listen: "test", script: { type: "text/javascript", exec: [line] } }];
+  const path = file("pm.json", JSON.stringify({
+    info: { name: "PM Demo", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+    variable: [{ key: "base", value: base }],
+    item: [
+      { name: "Ping", request: { method: "GET", url: "{{base}}/ping" }, event: exec(`pm.test("pong", () => pm.expect(pm.response.json().pong).to.equal(true));`) },
+      { name: "Folder", item: [{ name: "Me", request: { method: "GET", header: [{ key: "Authorization", value: "Bearer T-123" }], url: "{{base}}/me" } }] },
+    ],
+  }));
+  const r = await cli(["run", path, "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /^PM Demo: 2 request\(s\)\n/);
+  assert.match(r.out, /✓ Ping {2}200 OK/);
+  assert.match(r.out, /✓ Folder\/Me {2}200 OK/);
+  // A Postman environment file works with -e, and the command-line value still wins over it.
+  hits.length = 0;
+  const env = file("pm-env.json", JSON.stringify({ name: "E", values: [{ key: "base", value: "http://127.0.0.1:1", enabled: true }] }));
+  const xml = join(work, "pm.xml");
+  assert.equal((await cli(["run", path, "-e", env, "--env-var", `base=${base}`, "-r", "cli junit", "--reporter-junit-export", xml, "--no-color"])).code, 0); // reporters: spaces work like commas
+  assert.equal(hits.length, 2);
+  assert.match(readFileSync(xml, "utf8"), /<testsuites name="PM Demo" tests="1" failures="0" errors="0"/);
+});
+
+test("OAuth 2.0 client credentials: the token is fetched once and reused; authorization code says why it can't", async () => {
+  hits.length = 0;
+  const oauth = { type: "oauth2", grant: "client_credentials", tokenUrl: "{{base}}/token", authUrl: "", clientId: "cid", clientSecret: "sec", scope: "read", clientAuth: "basic", pkce: false, redirectUri: "http://127.0.0.1:8765/callback" };
+  const dir = collection({ "1 first": { url: "{{base}}/secure", auth: oauth }, "2 second": { url: "{{base}}/secure", auth: oauth } });
+  let r = await cli(["run", dir, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(urls(), ["/token", "/secure", "/secure"]);
+  assert.ok(hits.slice(1).every((h) => h.auth === "Bearer OA-1"));
+
+  hits.length = 0;
+  const code = collection({ x: { url: "{{base}}/secure", auth: { ...oauth, grant: "authorization_code", authUrl: "{{base}}/auth" } } });
+  r = await cli(["run", code, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /needs a browser sign-in/);
+  assert.equal(hits.length, 0, "nothing was sent without a token");
+
+  const wrong = collection({ x: { url: "{{base}}/secure", auth: { ...oauth, clientSecret: "wrong" } } });
+  r = await cli(["run", wrong, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /invalid_client: bad client/);
+});
+
+test("scripts run in a worker: pm.sendRequest works, console output shows, a throwing script fails the run", async () => {
+  hits.length = 0;
+  const dir = collection({
+    "1 chain": { url: "{{base}}/me", headers: "Authorization: Bearer T-123", testScript: `const r = await pm.sendRequest(pm.environment.get("base") + "/ping");\npm.test("sendRequest works", () => pm.expect(r.json().pong).to.equal(true));\nconsole.log("hello from the script");` },
+    "2 broken": { url: "{{base}}/ping", testScript: `throw new Error("script blew up");` },
+    "3 pre": { url: "{{base}}/ping", preScript: `pm.request.url.query.add({ key: "x", value: "1" });`, testScript: `pm.test("url changed", () => pm.expect(pm.response.json().path).to.equal("/ping?x=1"));` },
+    "4 bad pre": { url: "{{base}}/ping", preScript: `nothing.here();` },
+  });
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.deepEqual(urls(), ["/me", "/ping", "/ping", "/ping?x=1"]); // the script's own request, then the others; a broken pre-request script sends nothing
+  assert.match(r.out, /✗ 4 bad pre {2}no response[^\n]*\n {4}Pre-request script: /);
+  assert.match(r.out, /✓ 1 chain/);
+  assert.match(r.out, /✓ sendRequest works/);
+  assert.match(r.out, /console\.log: hello from the script/);
+  assert.match(r.out, /✗ 2 broken[^\n]*\n {4}Test script: script blew up/);
+  assert.match(r.out, /✓ 3 pre/);
+});
+
+test("a connection failure is a failed request with the cause, not a crash", async () => {
+  const closed = await new Promise<number>((resolve) => {
+    const s = createTcp().listen(0, "127.0.0.1", () => {
+      const port = (s.address() as { port: number }).port;
+      s.close(() => resolve(port));
+    });
+  });
+  const dir = collection({ a: { url: `http://127.0.0.1:${closed}/` }, b: { url: "{{base}}/ping" }, c: { url: "http://" } });
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /✗ a {2}no response/);
+  assert.match(r.out, /ECONNREFUSED/);
+  assert.match(r.out, /✓ b {2}200 OK/); // the run carries on
+  assert.match(r.out, /Invalid URL "http:\/\/"/);
+});

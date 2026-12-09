@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-09, after adding the Postman v12 gaps to the scope.
+**Last updated:** 2026-12-09, after the command-line runner.
 
 ## Now
 
@@ -31,10 +31,12 @@ background job); name it and say how to stop it.
 | Examples | Save a response as an example, kept in the request file | Tests and app run |
 | Collection runner | Iterations, delay, CSV/JSON data files, `setNextRequest`, stop on failure, results | Tests and app run |
 | Mock server | Local server answering from saved examples, match rules, delay, CORS switch, request log | Rust tests and app run |
+| Request building in TypeScript | `src/request.ts`: variables, auth, body and defaults, with the Rust tests' cases. The CLI and later the web app use it; the desktop app still sends through Rust | Tests |
+| Command-line runner | `pnpm cli run <folder or Postman .json>`: environment, data file, iterations, delay, `--bail`, `--folder`, cli/json/junit reports, exit codes, OAuth client credentials, scripts in worker threads | 13 tests, including real runs against a local server |
 | Git | Repo on `master`, `.gitignore`, no remote | `git log` |
 | Postman update review | Postman v12 release notes (Mar–Dec 2026), product posts (Sep 2025–Jan 2026, Aug–Dec 2026) and a release tracker compared with `SCOPE.md`. Gaps added to `SCOPE.md`: inventory, MVP/v1/v2, out of scope, matrix, risks | Sources read; new terms checked in the file |
 
-Last checks: 17 Rust tests and 99 TypeScript tests pass, `pnpm build` is clean.
+Last checks: 17 Rust tests and 119 TypeScript tests (13 of them for the CLI) pass, `pnpm build` is clean. Not re-run since the CLI work: the app smoke tests (the only desktop-app change is where `pm.sendRequest` builds its payload).
 
 ## Map against the MVP table in SCOPE.md
 
@@ -50,16 +52,15 @@ Last checks: 17 Rust tests and 99 TypeScript tests pass, `pnpm build` is clean.
 | N Import/Export | Partial | Postman v2.1 import, cURL import | Collection 3.0 (YAML) and `.env` import; export (native and Postman) |
 | R Platform | Partial | Desktop app, light/dark follow the system, Ctrl+S | Command palette, more shortcuts, a global console log; **web app not started** |
 
-Built ahead of plan: the collection runner (v1) and the mock server (v2).
+Built ahead of plan: the collection runner and the command-line runner (v1) and the mock server (v2).
 
 ## Next
 
 | Order | Task | From |
 |---|---|---|
-| 1 | Command-line runner (Newman equivalent) | v1 |
-| 2 | Host interface: move the 9 UI files that call Tauri directly behind one interface | Phase 0, for Web |
-| 3 | Decide: request building to WASM or a TypeScript port | Phase 0, for Web |
-| 4 | Web alpha: static build, direct fetch, browser-storage collections, CORS message | Web |
-| 5 | MVP gaps above, starting with the other body types and request settings, then Collection 3.0 import | MVP |
+| 1 | Host interface: move the 9 UI files that call Tauri directly behind one interface (request building is already in TypeScript) | Phase 0, for Web |
+| 2 | Web alpha: static build, direct fetch, browser-storage collections, CORS message | Web |
+| 3 | MVP gaps above, starting with the other body types and request settings, then Collection 3.0 import | MVP |
+| 4 | CLI follow-ups: `request` and `lint` commands, a GitHub Action example, publishing to npm | v1 |
 
 The order is a suggestion; change it when priorities change.

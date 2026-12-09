@@ -80,7 +80,7 @@ Not planned: a relay hosted by the project, because it would see everybody's tok
 Browser behaviour to verify before building the agent: whether Chrome asks permission for a public page to reach localhost, and whether Safari blocks an https page from calling `http://127.0.0.1`.
 
 **Phasing**
-- **Phase 0:** the host interface. The final request (variable substitution, auth, body) is built only in Rust today, and the web app needs the same logic, so either compile that module to WASM or port it to TypeScript with shared test cases.
+- **Phase 0:** the host interface. The final request (variable substitution, auth, body) is now also built in TypeScript (`src/request.ts`, shared test cases with the Rust version), so the web app can reuse it; the UI's 9 direct Tauri calls still need to move behind the interface.
 - **Web alpha (right after the MVP):** static web build, direct fetch, browser-storage collections, import/export, and a clear message when CORS blocks a call. Done when the MVP's real Postman collection imports and runs in the browser against a CORS-enabled API with the same pass/fail results as on desktop.
 - **v1:** the agent with pairing, File System Access folders, the OAuth callback page, PWA install.
 - **v2:** self-hosted relay; mock server through the agent.
@@ -176,6 +176,6 @@ Browser behaviour to verify before building the agent: whether Chrome asks permi
 8. **Free vs paid is still shifting:** per its release notes, Postman puts Datasets, webhook testing, shared secrets and Kafka in runs on paid plans, and said more plan details were coming. Free local versions of those are candidates to differentiate on. Recheck before announcing any.
 
 ## 5. Next steps
-- Phase 0 is settled except one item: share request building with the web app by compiling it to WASM or by porting it to TypeScript. (Decided already: the Tauri shell and one `<name>.req.json` file per request.)
+- Phase 0 is settled: the Tauri shell, one `<name>.req.json` file per request, and request building ported to TypeScript (`src/request.ts`, used by the command line and later the web app). The desktop app still sends through Rust, and both builders are held to the same test cases.
 - Break Phase 1 into tickets, one per row of the MVP table, then the host interface and the web alpha.
 - Collect 5–10 real exported Postman collections to use as the import and `pm.*` compatibility test suite. Include some exported as Collection 3.0 (YAML), and read its format spec first.
