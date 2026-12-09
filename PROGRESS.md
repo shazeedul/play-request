@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-09, after adding this progress map.
+**Last updated:** 2026-12-09, after adding the Postman v12 gaps to the scope.
 
 ## Now
 
@@ -32,6 +32,7 @@ background job); name it and say how to stop it.
 | Collection runner | Iterations, delay, CSV/JSON data files, `setNextRequest`, stop on failure, results | Tests and app run |
 | Mock server | Local server answering from saved examples, match rules, delay, CORS switch, request log | Rust tests and app run |
 | Git | Repo on `master`, `.gitignore`, no remote | `git log` |
+| Postman update review | Postman v12 release notes (Mar–Dec 2026), product posts (Sep 2025–Jan 2026, Aug–Dec 2026) and a release tracker compared with `SCOPE.md`. Gaps added to `SCOPE.md`: inventory, MVP/v1/v2, out of scope, matrix, risks | Sources read; new terms checked in the file |
 
 Last checks: 17 Rust tests and 99 TypeScript tests pass, `pnpm build` is clean.
 
@@ -46,8 +47,8 @@ Last checks: 17 Rust tests and 99 TypeScript tests pass, `pnpm build` is clean.
 | F Variables | Partial | Environments, dynamic variables, highlighting, autocomplete | Global and collection scopes (one scope for now), secret masking, nested variables, environments as files |
 | G Scripting | Partial | Request-level scripts, core `pm.*`, runner flow control | Folder- and collection-level scripts, more libraries |
 | M Codegen | Done | cURL import, 7 snippet targets | — |
-| N Import/Export | Partial | Postman v2.1 import, cURL import | Export (native and Postman) |
-| R Platform | Partial | Desktop app, light/dark follow the system, Ctrl+S | More shortcuts, a global console log; **web app not started** |
+| N Import/Export | Partial | Postman v2.1 import, cURL import | Collection 3.0 (YAML) and `.env` import; export (native and Postman) |
+| R Platform | Partial | Desktop app, light/dark follow the system, Ctrl+S | Command palette, more shortcuts, a global console log; **web app not started** |
 
 Built ahead of plan: the collection runner (v1) and the mock server (v2).
 
@@ -59,6 +60,6 @@ Built ahead of plan: the collection runner (v1) and the mock server (v2).
 | 2 | Host interface: move the 9 UI files that call Tauri directly behind one interface | Phase 0, for Web |
 | 3 | Decide: request building to WASM or a TypeScript port | Phase 0, for Web |
 | 4 | Web alpha: static build, direct fetch, browser-storage collections, CORS message | Web |
-| 5 | MVP gaps above, starting with the other body types and request settings | MVP |
+| 5 | MVP gaps above, starting with the other body types and request settings, then Collection 3.0 import | MVP |
 
 The order is a suggestion; change it when priorities change.
