@@ -1,0 +1,64 @@
+# Progress map
+
+Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
+below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
+
+**Last updated:** 2026-12-09, after adding this progress map.
+
+## Now
+
+| Status | Task | Notes |
+|---|---|---|
+| In progress | — | Nothing is being worked on. |
+| Running | — | No dev app, build, test run or background job is running. |
+
+*In progress* = work started and not finished. *Running* = a process that is executing right now (dev app, long build,
+background job); name it and say how to stop it.
+
+## Completed
+
+| Task | What it covers | Checked by |
+|---|---|---|
+| Scope | `SCOPE.md`: Postman feature inventory, phases, Desktop + Web platform plan | Reviewed |
+| App shell | Tauri (Rust) + React + TypeScript + Vite, pnpm | Builds and runs |
+| Request and response | Methods, URL, headers, body none / JSON / text; response body (pretty), headers, status, time, size | Tests and app run |
+| Variables | Environments (`key: value` text), `{{var}}` highlighting and autocomplete, 50 dynamic `{{$vars}}` | Tests and app run |
+| Collections | A folder on disk, one `.req.json` per request, sub-folders, sidebar | Rust tests and app run |
+| Auth | None, Bearer, Basic, API key, OAuth 2.0 (client credentials, authorization code + PKCE, refresh) | Tests and app run |
+| Import | Postman v2.1 collections and environments, cURL import | Tests and app run |
+| Code snippets | cURL, fetch, axios, Python, Go, Java, C# | Tests and app run |
+| Scripting | Request-level pre-request and test scripts, `pm.*`, chai, lodash, CryptoJS, uuid, `pm.sendRequest` | Tests and app run |
+| Examples | Save a response as an example, kept in the request file | Tests and app run |
+| Collection runner | Iterations, delay, CSV/JSON data files, `setNextRequest`, stop on failure, results | Tests and app run |
+| Mock server | Local server answering from saved examples, match rules, delay, CORS switch, request log | Rust tests and app run |
+| Git | Repo on `master`, `.gitignore`, no remote | `git log` |
+
+Last checks: 17 Rust tests and 99 TypeScript tests pass, `pnpm build` is clean.
+
+## Map against the MVP table in SCOPE.md
+
+| Area | State | Built | Still missing |
+|---|---|---|---|
+| A Request builder | Partial | Methods, URL, headers, JSON and text bodies | Form-data, urlencoded, binary and GraphQL bodies; request settings (timeout is fixed at 30 s); cancel button |
+| B Auth | Mostly | Bearer, Basic, API key, OAuth 2.0 | Digest, OAuth 1.0, inheritance from collection or folder |
+| C Response | Partial | Pretty body, headers, status/time/size, script results, save as example | Raw and preview views, search, cookies, timing breakdown, binary and download |
+| E Organization | Partial | Collections, folders | Open-request tabs, history, search |
+| F Variables | Partial | Environments, dynamic variables, highlighting, autocomplete | Global and collection scopes (one scope for now), secret masking, nested variables, environments as files |
+| G Scripting | Partial | Request-level scripts, core `pm.*`, runner flow control | Folder- and collection-level scripts, more libraries |
+| M Codegen | Done | cURL import, 7 snippet targets | — |
+| N Import/Export | Partial | Postman v2.1 import, cURL import | Export (native and Postman) |
+| R Platform | Partial | Desktop app, light/dark follow the system, Ctrl+S | More shortcuts, a global console log; **web app not started** |
+
+Built ahead of plan: the collection runner (v1) and the mock server (v2).
+
+## Next
+
+| Order | Task | From |
+|---|---|---|
+| 1 | Command-line runner (Newman equivalent) | v1 |
+| 2 | Host interface: move the 9 UI files that call Tauri directly behind one interface | Phase 0, for Web |
+| 3 | Decide: request building to WASM or a TypeScript port | Phase 0, for Web |
+| 4 | Web alpha: static build, direct fetch, browser-storage collections, CORS message | Web |
+| 5 | MVP gaps above, starting with the other body types and request settings | MVP |
+
+The order is a suggestion; change it when priorities change.
