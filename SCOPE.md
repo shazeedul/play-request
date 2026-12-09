@@ -4,7 +4,8 @@
 This project is an open-source API client in the spirit of Postman. This document:
 - lists what Postman offers,
 - ranks each feature by its value to an open-source clone,
-- turns that ranking into a phased scope: MVP → v1 → v2 → out of scope.
+- turns that ranking into a phased scope: MVP → v1 → v2 → out of scope,
+- targets two platforms, **Desktop + Web**, from one codebase (section 2, "Platforms: Desktop + Web").
 
 > **Source note:** the inventory below comes from Postman's documented features as of mid-2026. It was not checked against live docs. Skim Postman's current release notes before turning this into tickets.
 >
@@ -45,15 +46,44 @@ Guiding principles:
 - **Postman v2.1 import/export**, so users can move over easily.
 
 ### Phase 0 – Architecture decisions
-- **App shell:** pick Electron + TypeScript + React if matching Postman's `pm.*` script behavior matters most (Node runtime). Pick Tauri (Rust core) if binary size and memory matter most.
-- **HTTP engine:** runs in the main process (Node `undici`, or Rust `reqwest`). That avoids CORS limits and gives full timing, cookie jar, proxy and certificate control.
-- **Storage:** one folder per collection, one YAML/JSON file per request, so changes diff cleanly in git (like Bruno). SQLite holds history and caches only.
-- **Script sandbox:** `isolated-vm` or a QuickJS worker that exposes a `pm`-compatible API.
+- **App shell:** one React + TypeScript UI in two shells: a desktop app on Tauri (Rust core; chosen over Electron for binary size and memory) and a static web app built from the same UI (see "Platforms: Desktop + Web"). Neither needs an account or a server.
+- **HTTP engine:** on desktop, Rust `reqwest` in the main process. That avoids CORS limits and gives full timing, cookie jar, proxy and certificate control. On the web, browser `fetch` (CORS-limited) or the desktop agent.
+- **Storage:** one folder per collection, one YAML/JSON file per request, so changes diff cleanly in git (like Bruno). SQLite holds history and caches only. On the web: a real folder through the File System Access API where the browser has it, otherwise browser storage.
+- **Script sandbox:** a Web Worker that exposes a `pm`-compatible API (built; it runs unchanged on desktop and web). `isolated-vm` or QuickJS only if stronger isolation turns out to be needed.
 - **Monorepo packages:**
   - `core`: models, runner, scripting
-  - `app`: UI
+  - `app`: UI (one build, two shells)
+  - `host`: the platform layer, with a Tauri and a web implementation
   - `cli`: a Newman equivalent
   - `mock`: mock server
+
+### Platforms: Desktop + Web
+One UI and one TypeScript core (variables, scripting, runner, importers, snippets, examples) serve both platforms. Only a thin **host** layer differs. It covers the 12 native calls the UI makes today (send, prepare a request for the Code panel, list/load/save/delete a request file, OAuth listen/wait/cancel, mock start/stop/log) plus the folder picker and open-in-browser. Today 9 UI files call Tauri directly; Phase 0 moves them behind one interface.
+
+| Capability | Desktop (Tauri) | Web (static site, installable PWA) |
+|---|---|---|
+| Send requests | Rust `reqwest`: any server, all headers, redirects, timing, proxy, custom CA, mTLS | Browser `fetch`: only servers that allow CORS; cannot set `Host`, `Cookie`, `Origin` or `User-Agent`; no manual redirects, timing breakdown, proxy or certificates. Full desktop behaviour through the **agent** (below) |
+| Collections | Folder on disk, one file per request | Chromium: a real folder via the File System Access API, same files, so git still works. Firefox and Safari: browser storage plus import/export |
+| Environments, OAuth tokens | Webview storage | Browser storage, per site; clearing site data deletes it, so offer export |
+| Scripts, runner, importers, snippets, dynamic variables, examples | Full | Full: all pure TypeScript, and scripts already run in a Web Worker. The runner needs a working send path |
+| OAuth 2.0 | Loopback listener on 127.0.0.1 | Redirect back to a callback page of the app itself. The token call needs CORS or the agent. Warn before a client secret is typed into a browser |
+| Mock server | Local listener | Not possible in a browser: runs through the agent or the CLI |
+| Offline | Always | After first load, from the PWA cache |
+
+**Getting around CORS** (the one hard web problem), in the order to build:
+1. **Direct** — the default, no setup. When the browser blocks a call, say so plainly and point to option 2.
+2. **Agent** — the desktop app (later also the CLI) listens on 127.0.0.1 and sends on the web app's behalf, giving full desktop behaviour. It must be safe: off by default, a pairing token typed into the web app, requests accepted only from the web app's origin. Otherwise any web page could make the user's computer send requests into their internal network.
+3. **Self-hosted relay** — a small server (container image) for teams. v2.
+
+Not planned: a relay hosted by the project, because it would see everybody's tokens and traffic.
+
+Browser behaviour to verify before building the agent: whether Chrome asks permission for a public page to reach localhost, and whether Safari blocks an https page from calling `http://127.0.0.1`.
+
+**Phasing**
+- **Phase 0:** the host interface. The final request (variable substitution, auth, body) is built only in Rust today, and the web app needs the same logic, so either compile that module to WASM or port it to TypeScript with shared test cases.
+- **Web alpha (right after the MVP):** static web build, direct fetch, browser-storage collections, import/export, and a clear message when CORS blocks a call. Done when the MVP's real Postman collection imports and runs in the browser against a CORS-enabled API with the same pass/fail results as on desktop.
+- **v1:** the agent with pairing, File System Access folders, the OAuth callback page, PWA install.
+- **v2:** self-hosted relay; mock server through the agent.
 
 ### Phase 1 – MVP (rough estimate: 8–12 weeks, 2–3 devs)
 | Area | Included |
@@ -66,7 +96,7 @@ Guiding principles:
 | G Scripting | Request-level pre-request and test scripts; core `pm.*` (variables, test/expect, sendRequest); lodash, crypto-js, uuid |
 | M Codegen | cURL import/export, plus 6 snippet targets (JS fetch, axios, Python, Go, Java, C#) |
 | N Import/Export | Postman v2.1 collections and environments, cURL; export to native and Postman formats |
-| R Platform | Desktop app (Windows/macOS/Linux), dark/light themes, shortcuts, console log |
+| R Platform | Desktop app (Windows/macOS/Linux), dark/light themes, shortcuts, console log. The web app follows right after (see "Platforms: Desktop + Web") |
 
 **MVP is done when** a real Postman v2.1 collection that uses env vars, OAuth2 and test scripts imports cleanly and runs with the same pass/fail results as in Postman.
 
@@ -98,6 +128,7 @@ Guiding principles:
 - Enterprise SSO/SCIM, audit logs, governance dashboards
 - Flows (visual no-code builder) and the browser Interceptor extension (revisit after v2)
 - Partner workspaces, billing
+- A CORS relay or proxy hosted by the project
 
 ---
 
@@ -110,6 +141,8 @@ Guiding principles:
 | Env/variables | Very high | Low–Medium | MVP |
 | `pm.*` script compatibility | High | **High** | Core in MVP, full in v1 |
 | OAuth 2.0 | High | Medium | MVP |
+| Web app, direct fetch | High (nothing to install) | Medium | After MVP |
+| Web agent (gets around CORS) | High for web users | Medium | v1 |
 | Collection runner + CLI | High | Medium | v1 |
 | GraphQL / WebSocket | Medium–High | Medium | v1 |
 | Mock server | Medium | Medium | v2 |
@@ -122,8 +155,10 @@ Guiding principles:
 2. **OAuth2 edge cases:** browser callback handling, token refresh, and many provider quirks.
 3. **Trademark:** keep "Postman" out of the name and logo. Saying "imports Postman collections" is fine.
 4. **Scope creep and differentiation:** Bruno, Hoppscotch, Insomnia and Yaak already exist. Study them, and pick the one or two things this project does better.
+5. **CORS on the web:** a browser can't do everything a desktop HTTP engine can. Set expectations in the UI and make the agent the answer, not a patchwork of workarounds.
+6. **Agent security:** a local service that sends requests for web pages is a real attack surface (any website, DNS rebinding). Keep it on loopback, off by default, with a pairing token and an origin check, and have it reviewed before release.
 
 ## 5. Next steps
-- Settle the Phase 0 decisions, especially Electron vs Tauri and the on-disk collection format.
-- Break Phase 1 into tickets, one per row of the MVP table.
+- Phase 0 is settled except one item: share request building with the web app by compiling it to WASM or by porting it to TypeScript. (Decided already: the Tauri shell and one `<name>.req.json` file per request.)
+- Break Phase 1 into tickets, one per row of the MVP table, then the host interface and the web alpha.
 - Collect 5–10 real exported Postman collections to use as the import and `pm.*` compatibility test suite.
