@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { generate, LANGS, type Lang, type Prepared } from "./snippets";
+import { host } from "./host";
+import type { Payload } from "./request";
+import { generate, LANGS, type Lang } from "./snippets";
 
 type Out = { code: string } | { error: string };
 
@@ -8,7 +9,7 @@ type Out = { code: string } | { error: string };
  * Code for the request in the editor. `req` is the same object `send` takes; Rust builds it into the request that
  * would go out (variables filled in from the active environment, auth applied), so the snippet matches what Send does.
  */
-export function CodePanel({ req }: { req: { url: string } }) {
+export function CodePanel({ req }: { req: Payload }) {
   const [lang, setLang] = useState<Lang>("curl");
   const [out, setOut] = useState<Out>({ code: "" });
   const [copyMsg, setCopyMsg] = useState("");
@@ -16,7 +17,7 @@ export function CodePanel({ req }: { req: { url: string } }) {
   useEffect(() => {
     if (!req.url.trim()) return setOut({ error: "Enter a URL to see code." });
     let stale = false; // ignore an answer that arrives after the request or language already changed
-    invoke<Prepared>("prepare_request", { req }).then(
+    host.prepareRequest(req).then(
       (p) => !stale && setOut({ code: generate(lang, p) }),
       (err) => !stale && setOut({ error: String(err) }),
     );

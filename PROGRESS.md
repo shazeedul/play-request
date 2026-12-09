@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-09, after the command-line runner.
+**Last updated:** 2026-12-09, after the host interface.
 
 ## Now
 
@@ -32,11 +32,12 @@ background job); name it and say how to stop it.
 | Collection runner | Iterations, delay, CSV/JSON data files, `setNextRequest`, stop on failure, results | Tests and app run |
 | Mock server | Local server answering from saved examples, match rules, delay, CORS switch, request log | Rust tests and app run |
 | Request building in TypeScript | `src/request.ts`: variables, auth, body and defaults, with the Rust tests' cases. The CLI and later the web app use it; the desktop app still sends through Rust | Tests |
+| Host interface | `src/host.ts`: the UI reaches the platform (send, collection files, OAuth, mock, folder picker) only through it; `src/hostTauri.ts` is the desktop implementation, and a test holds every call to the Rust command signatures. A web build adds its own implementation | 3 tests; 10 app smoke runs |
 | Command-line runner | `pnpm cli run <folder or Postman .json>`: environment, data file, iterations, delay, `--bail`, `--folder`, cli/json/junit reports, exit codes, OAuth client credentials, scripts in worker threads | 13 tests, including real runs against a local server |
 | Git | Repo on `master`, `.gitignore`, no remote | `git log` |
 | Postman update review | Postman v12 release notes (Mar–Dec 2026), product posts (Sep 2025–Jan 2026, Aug–Dec 2026) and a release tracker compared with `SCOPE.md`. Gaps added to `SCOPE.md`: inventory, MVP/v1/v2, out of scope, matrix, risks | Sources read; new terms checked in the file |
 
-Last checks: 17 Rust tests and 119 TypeScript tests (13 of them for the CLI) pass, `pnpm build` is clean. Not re-run since the CLI work: the app smoke tests (the only desktop-app change is where `pm.sendRequest` builds its payload).
+Last checks: 17 Rust tests and 122 TypeScript tests pass, `pnpm build` is clean, and the app smoke tests (basic send, collections, import, code snippets, auth, scripts, OAuth, runner, mock, examples) pass in the real app after the host refactor. Not covered: the folder-picker dialog (a native window the smoke tests can't drive).
 
 ## Map against the MVP table in SCOPE.md
 
@@ -58,9 +59,8 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 
 | Order | Task | From |
 |---|---|---|
-| 1 | Host interface: move the 9 UI files that call Tauri directly behind one interface (request building is already in TypeScript) | Phase 0, for Web |
-| 2 | Web alpha: static build, direct fetch, browser-storage collections, CORS message | Web |
-| 3 | MVP gaps above, starting with the other body types and request settings, then Collection 3.0 import | MVP |
-| 4 | CLI follow-ups: `request` and `lint` commands, a GitHub Action example, publishing to npm | v1 |
+| 1 | Web alpha: a web implementation of the host (fetch, browser storage), a static build, a message when CORS blocks a call | Web |
+| 2 | MVP gaps above, starting with the other body types and request settings, then Collection 3.0 import | MVP |
+| 3 | CLI follow-ups: `request` and `lint` commands, a GitHub Action example, publishing to npm | v1 |
 
 The order is a suggestion; change it when priorities change.

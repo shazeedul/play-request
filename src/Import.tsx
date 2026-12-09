@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { host } from "./host";
 import { fileSafe, parsePostman } from "./postman";
 import type { Env } from "./Environments";
 
@@ -35,7 +35,7 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
           continue;
         }
         // Each import gets its own subfolder; re-importing makes "Name (2)" rather than overwriting anything.
-        const existing = (await invoke<string[]>("list_requests", { root })).map((n) => n.toLowerCase());
+        const existing = (await host.listRequests(root)).map((n) => n.toLowerCase());
         const base = fileSafe(imp.name);
         let top = base;
         for (let n = 2; existing.some((e) => e.startsWith(top.toLowerCase() + "/")); n++) top = `${base} (${n})`;
@@ -44,7 +44,7 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
         let firstError = "";
         for (const { path, file: content } of imp.requests) {
           try {
-            await invoke("save_request", { root, old: null, name: `${top}/${path}`, content: JSON.stringify(content, null, 2) + "\n" });
+            await host.saveRequest({ root, old: null, name: `${top}/${path}`, content: JSON.stringify(content, null, 2) + "\n" });
             saved++;
           } catch (err) {
             firstError ||= String(err);

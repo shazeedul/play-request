@@ -1,0 +1,79 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createTauriHost } from "./hostTauri.ts";
+
+// The Tauri host is a thin layer over Rust commands, so the likeliest mistake is a wrong command or argument name that
+// only shows up when the app runs. This reads the Rust sources and holds every call to them.
+const rustDir = join(import.meta.dirname, "..", "src-tauri", "src");
+const rust = readdirSync(rustDir).filter((f) => f.endsWith(".rs")).map((f) => readFileSync(join(rustDir, f), "utf8")).join("\n");
+const camel = (s: string) => s.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
+
+/** `#[tauri::command] pub fn name(a: T, b_c: U)` -> name -> ["a", "bC"] (Tauri turns camelCase arguments into snake_case parameters). */
+const commands = new Map<string, string[]>();
+for (const m of rust.matchAll(/#\[tauri::command\]\s*pub (?:async )?fn (\w+)\(([^)]*)\)/g)) {
+  commands.set(m[1], [...m[2].matchAll(/(\w+)\s*:/g)].map((p) => camel(p[1])).sort());
+}
+const registered = new Set(
+  readFileSync(join(rustDir, "lib.rs"), "utf8")
+    .match(/generate_handler!\[([\s\S]*?)\]/)![1]
+    .split(",")
+    .map((s) => s.trim().split("::").pop()!)
+    .filter(Boolean),
+);
+
+function recordingHost(answers: Record<string, unknown> = {}) {
+  const calls: { command: string; keys: string[] }[] = [];
+  const host = createTauriHost({
+    invoke: async (command, args) => {
+      calls.push({ command, keys: Object.keys(args ?? {}).sort() });
+      return answers[command] as never;
+    },
+    pickFolder: async () => "C:\\picked",
+    openUrl: async () => {},
+  });
+  return { host, calls };
+}
+
+test("every host call names a registered Rust command with exactly its parameters, and every command has a call", async () => {
+  assert.ok(commands.size >= 12 && registered.size >= 12, `found ${commands.size} commands and ${registered.size} registered`);
+  const { host, calls } = recordingHost();
+  const req = { method: "GET", url: "x", headers: "", bodyType: "none", body: "", vars: "" };
+  await host.send(req);
+  await host.prepareRequest(req);
+  await host.listRequests("r");
+  await host.loadRequest("r", "n");
+  await host.saveRequest({ root: "r", old: null, name: "n", content: "{}" });
+  await host.deleteRequest("r", "n");
+  await host.oauthListen(1);
+  await host.oauthWait("/cb", "s", 5);
+  await host.oauthCancel();
+  await host.mockStart({ routes: [], port: 0, cors: false, delayMs: 0 });
+  await host.mockStop();
+  await host.mockLog(0);
+
+  for (const { command, keys } of calls) {
+    assert.ok(registered.has(command), `${command} is not in generate_handler!`);
+    assert.deepEqual(keys, commands.get(command), `${command}: arguments`);
+  }
+  assert.deepEqual([...new Set(calls.map((c) => c.command))].sort(), [...registered].sort(), "every registered command is used by the host");
+});
+
+test("answers pass straight through, and the folder picker and link opener are the injected ones", async () => {
+  const { host } = recordingHost({ list_requests: ["a", "b/c"], mock_start: 4321 });
+  assert.deepEqual(await host.listRequests("r"), ["a", "b/c"]);
+  assert.equal(await host.mockStart({ routes: [], port: 0, cors: true, delayMs: 5 }), 4321);
+  assert.equal(await host.pickFolder("Open"), "C:\\picked");
+
+  const opened: string[] = [];
+  const cancelled = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, openUrl: async (u) => void opened.push(u) });
+  assert.equal(await cancelled.pickFolder("Open"), null); // the user cancelled
+  await cancelled.openUrl("https://example.com/auth");
+  assert.deepEqual(opened, ["https://example.com/auth"]);
+});
+
+test("a failing command rejects with its message, so screens can show it", async () => {
+  const failing = createTauriHost({ invoke: async () => Promise.reject("The file is locked.") as never, pickFolder: async () => null, openUrl: async () => {} });
+  await assert.rejects(failing.saveRequest({ root: "r", old: null, name: "n", content: "{}" }), (e) => e === "The file is locked.");
+});

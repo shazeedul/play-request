@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { host } from "./host";
 import { cleanHostRequest, cleanResult } from "./scriptMessages";
 import type { HostRequest, ScriptContext, ScriptResponseData, ScriptResult } from "./scriptCore";
 import { scriptPayload } from "./request";
@@ -11,7 +11,7 @@ const failed = (ctx: ScriptContext, error: string): ScriptResult => ({
 
 /** What pm.sendRequest does: send through the same Rust path as the Send button, with this send's variables. */
 export function scriptSend(req: HostRequest, vars: string): Promise<ScriptResponseData> {
-  return invoke<ScriptResponseData>("send", { req: scriptPayload(req, vars) });
+  return host.send(scriptPayload(req, vars));
 }
 
 /**

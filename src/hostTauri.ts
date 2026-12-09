@@ -1,0 +1,42 @@
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type { Host } from "./host";
+
+type Deps = {
+  invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+  pickFolder: (title: string) => Promise<string | null>;
+  openUrl: (url: string) => Promise<void>;
+};
+
+/**
+ * The desktop app's host: each call is one Rust command in src-tauri/src (argument names are the Rust parameter names
+ * in camelCase). The Tauri pieces are passed in so a test can check every call against the Rust signatures.
+ */
+export function createTauriHost({ invoke, pickFolder, openUrl }: Deps): Host {
+  return {
+    send: (req) => invoke("send", { req }),
+    prepareRequest: (req) => invoke("prepare_request", { req }),
+    listRequests: (root) => invoke("list_requests", { root }),
+    loadRequest: (root, name) => invoke("load_request", { root, name }),
+    saveRequest: ({ root, old, name, content }) => invoke("save_request", { root, old, name, content }),
+    deleteRequest: (root, name) => invoke("delete_request", { root, name }),
+    pickFolder,
+    oauthListen: (port) => invoke("oauth_listen", { port }),
+    oauthWait: (path, state, timeoutSecs) => invoke("oauth_wait", { path, state, timeoutSecs }),
+    oauthCancel: () => invoke("oauth_cancel"),
+    openUrl,
+    mockStart: ({ routes, port, cors, delayMs }) => invoke("mock_start", { routes, port, cors, delayMs }),
+    mockStop: () => invoke("mock_stop"),
+    mockLog: (since) => invoke("mock_log", { since }),
+  };
+}
+
+export const host = createTauriHost({
+  invoke: tauriInvoke,
+  pickFolder: async (title) => {
+    const dir = await open({ directory: true, title });
+    return typeof dir === "string" ? dir : null;
+  },
+  openUrl,
+});

@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { cleanExamples } from "./examples";
+import { host, type MockLogEntry } from "./host";
 import { routeLabel, routesFromExamples, type MockRoute } from "./mock";
-
-type LogEntry = { id: number; time: number; method: string; path: string; status: number; matched: string | null; ms: number };
-type LogPage = { entries: LogEntry[]; next: number; running: boolean; port: number };
 
 const MAX_SHOWN = 300;
 
@@ -18,7 +15,7 @@ export function MockPanel({ root, label, onClose }: { root: string; label: strin
   const [cors, setCors] = useState(false);
   const [running, setRunning] = useState<{ port: number } | null>(null);
   const [startError, setStartError] = useState("");
-  const [log, setLog] = useState<LogEntry[]>([]);
+  const [log, setLog] = useState<MockLogEntry[]>([]);
   const [next, setNext] = useState(0);
   const [copyMsg, setCopyMsg] = useState("");
   const [attached, setAttached] = useState(false); // it was already running when this panel opened
@@ -28,11 +25,11 @@ export function MockPanel({ root, label, onClose }: { root: string; label: strin
     setRoutes(null);
     setLoadError("");
     try {
-      const names = await invoke<string[]>("list_requests", { root });
+      const names = await host.listRequests(root);
       const found: { name: string; examples: ReturnType<typeof cleanExamples> }[] = [];
       for (const name of names) {
         try {
-          const file = JSON.parse(await invoke<string>("load_request", { root, name }));
+          const file = JSON.parse(await host.loadRequest(root, name));
           const examples = cleanExamples(file.examples);
           if (examples.length) found.push({ name, examples });
         } catch {
@@ -50,7 +47,7 @@ export function MockPanel({ root, label, onClose }: { root: string; label: strin
   useEffect(() => {
     load();
     // A mock may already be running (the page was reloaded, or it was started from another collection).
-    invoke<LogPage>("mock_log", { since: 0 }).then((p) => {
+    host.mockLog(0).then((p) => {
       if (p.running) {
         setAttached(true);
         setRunning({ port: p.port });
@@ -64,7 +61,7 @@ export function MockPanel({ root, label, onClose }: { root: string; label: strin
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(async () => {
-      const p = await invoke<LogPage>("mock_log", { since: next });
+      const p = await host.mockLog(next);
       if (p.entries.length) setLog((l) => [...l, ...p.entries].slice(-MAX_SHOWN));
       setNext(p.next);
       if (!p.running) setRunning(null); // stopped from somewhere else
@@ -75,7 +72,7 @@ export function MockPanel({ root, label, onClose }: { root: string; label: strin
   async function start() {
     setStartError("");
     try {
-      const bound = await invoke<number>("mock_start", { routes, port: Number(port) || 0, cors, delayMs: Math.max(0, Number(delay) || 0) });
+      const bound = await host.mockStart({ routes: routes ?? [], port: Number(port) || 0, cors, delayMs: Math.max(0, Number(delay) || 0) });
       setLog([]);
       setNext(0);
       setAttached(false);
@@ -85,7 +82,7 @@ export function MockPanel({ root, label, onClose }: { root: string; label: strin
     }
   }
   async function stop() {
-    await invoke("mock_stop");
+    await host.mockStop();
     setRunning(null);
   }
 

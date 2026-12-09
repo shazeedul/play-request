@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { host } from "./host";
 
 const KEY = "collections";
 
@@ -42,7 +41,7 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
   useEffect(() => {
     const refresh = () =>
       roots.forEach((root) =>
-        invoke<string[]>("list_requests", { root }).then(
+        host.listRequests(root).then(
           (names) => setLists((l) => ({ ...l, [root]: names })),
           (err) => setLists((l) => ({ ...l, [root]: String(err) })),
         ),
@@ -53,8 +52,8 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
   }, [roots, version]);
 
   async function add() {
-    const dir = await open({ directory: true, title: "Open collection folder" });
-    if (typeof dir === "string" && !roots.includes(dir)) setRoots([...roots, dir]);
+    const dir = await host.pickFolder("Open collection folder");
+    if (dir && !roots.includes(dir)) setRoots([...roots, dir]);
   }
 
   return (

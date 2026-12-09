@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { host } from "./host";
 import { parseDataFile, type DataRow } from "./data";
 import { authForSend } from "./oauthFlow";
-import { ResponseView, type Res } from "./Response";
+import { ResponseView } from "./Response";
 import { resultsJson, runCollection, summarize, type Step } from "./runner";
 import { ScriptResults } from "./Script";
 import { runInWorker, scriptSend } from "./scripting";
@@ -44,7 +44,7 @@ export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }:
   const stop = useRef(false);
 
   useEffect(() => {
-    invoke<string[]>("list_requests", { root }).then(
+    host.listRequests(root).then(
       (list) => {
         setNames(list);
         setSelected(new Set(list));
@@ -68,10 +68,10 @@ export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }:
     try {
       const result = await runCollection({
         names: order,
-        load: async (name) => JSON.parse(await invoke<string>("load_request", { root, name })),
+        load: async (name) => JSON.parse(await host.loadRequest(root, name)),
         vars,
         options: { iterations: Number(iterations) || 1, delayMs: Math.max(0, Number(delay) || 0), stopOnFailure, data: data?.rows ?? [] },
-        send: (payload) => invoke<Res>("send", { req: payload }),
+        send: (payload) => host.send(payload),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
         authFor: authForSend,
         onStep: (step) => setSteps((prev) => [...prev, step.res ? { ...step, res: { ...step.res, body: step.res.body.slice(0, KEEP_BODY) } } : step]),

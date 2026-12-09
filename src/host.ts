@@ -1,0 +1,44 @@
+import type { MockRoute } from "./mock";
+import type { Payload, Prepared } from "./request";
+import type { Res } from "./Response";
+
+// Everything the UI needs from the platform it runs on: sending requests, the collection files, OAuth's browser
+// round trip, the mock server. The desktop app implements it with Tauri commands (hostTauri.ts, which Rust backs); a
+// web build can implement the same calls with fetch and the browser's storage. UI code imports `host` from here and
+// never talks to Tauri directly.
+
+export type MockLogEntry = { id: number; time: number; method: string; path: string; status: number; matched: string | null; ms: number };
+export type MockLogPage = { entries: MockLogEntry[]; next: number; running: boolean; port: number };
+
+export type Host = {
+  /** Sends a request: variables, auth and defaults applied, any server, no CORS limits. */
+  send(req: Payload): Promise<Res>;
+  /** What `send` would transmit, as plain data (for code snippets). */
+  prepareRequest(req: Payload): Promise<Prepared>;
+
+  /** Request names in a collection folder: a folder's own files first, then its sub-folders. */
+  listRequests(root: string): Promise<string[]>;
+  /** A request file's text. */
+  loadRequest(root: string, name: string): Promise<string>;
+  /** Saves `content` as `name`; with `old` set to a different name this is a rename. Never overwrites another request. */
+  saveRequest(a: { root: string; old: string | null; name: string; content: string }): Promise<void>;
+  deleteRequest(root: string, name: string): Promise<void>;
+  /** Asks the user for a folder; null if they cancel. */
+  pickFolder(title: string): Promise<string | null>;
+
+  /** OAuth authorization code: listen for the redirect, then wait for its code. Listening starts first so it can't arrive early. */
+  oauthListen(port: number): Promise<number>;
+  oauthWait(path: string, state: string, timeoutSecs: number): Promise<string>;
+  oauthCancel(): Promise<void>;
+  /** Opens a link in the user's browser. */
+  openUrl(url: string): Promise<void>;
+
+  /** The local mock server. `mockStart` resolves to the port it listens on. */
+  mockStart(a: { routes: MockRoute[]; port: number; cors: boolean; delayMs: number }): Promise<number>;
+  mockStop(): Promise<void>;
+  /** Requests answered since entry `since`. */
+  mockLog(since: number): Promise<MockLogPage>;
+};
+
+// The one place that picks the platform. A web build points this at its own implementation.
+export { host } from "./hostTauri";

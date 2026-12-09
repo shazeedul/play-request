@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { host } from "./host";
 import { acquireToken } from "./oauthFlow";
 import { fillVars, tokenStatus, tokenStore, type OAuthConfig } from "./oauth";
 
@@ -84,7 +84,7 @@ export function OAuthPanel({ auth, onChange, vars, onToken, show }: Props) {
           {busy ? "Waiting…" : "Get new token"}
         </button>
         {busy && code && (
-          <button type="button" onClick={() => invoke("oauth_cancel")}>
+          <button type="button" onClick={() => host.oauthCancel()}>
             Cancel
           </button>
         )}

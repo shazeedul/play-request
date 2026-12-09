@@ -58,7 +58,7 @@ Guiding principles:
   - `mock`: mock server
 
 ### Platforms: Desktop + Web
-One UI and one TypeScript core (variables, scripting, runner, importers, snippets, examples) serve both platforms. Only a thin **host** layer differs. It covers the 12 native calls the UI makes today (send, prepare a request for the Code panel, list/load/save/delete a request file, OAuth listen/wait/cancel, mock start/stop/log) plus the folder picker and open-in-browser. Today 9 UI files call Tauri directly; Phase 0 moves them behind one interface.
+One UI and one TypeScript core (variables, scripting, runner, importers, snippets, examples) serve both platforms. Only a thin **host** layer differs. It covers the 12 native calls the UI makes today (send, prepare a request for the Code panel, list/load/save/delete a request file, OAuth listen/wait/cancel, mock start/stop/log) plus the folder picker and open-in-browser. All of it now sits behind one interface, `src/host.ts`; the desktop implementation is `src/hostTauri.ts`, and a web build adds its own.
 
 | Capability | Desktop (Tauri) | Web (static site, installable PWA) |
 |---|---|---|
@@ -80,7 +80,7 @@ Not planned: a relay hosted by the project, because it would see everybody's tok
 Browser behaviour to verify before building the agent: whether Chrome asks permission for a public page to reach localhost, and whether Safari blocks an https page from calling `http://127.0.0.1`.
 
 **Phasing**
-- **Phase 0:** the host interface. The final request (variable substitution, auth, body) is now also built in TypeScript (`src/request.ts`, shared test cases with the Rust version), so the web app can reuse it; the UI's 9 direct Tauri calls still need to move behind the interface.
+- **Phase 0 (done):** the host interface (`src/host.ts`), and the final request (variable substitution, auth, body) also built in TypeScript (`src/request.ts`, shared test cases with the Rust version), so the web app can reuse it. What remains for the web is its own host implementation.
 - **Web alpha (right after the MVP):** static web build, direct fetch, browser-storage collections, import/export, and a clear message when CORS blocks a call. Done when the MVP's real Postman collection imports and runs in the browser against a CORS-enabled API with the same pass/fail results as on desktop.
 - **v1:** the agent with pairing, File System Access folders, the OAuth callback page, PWA install.
 - **v2:** self-hosted relay; mock server through the agent.
@@ -176,6 +176,6 @@ Browser behaviour to verify before building the agent: whether Chrome asks permi
 8. **Free vs paid is still shifting:** per its release notes, Postman puts Datasets, webhook testing, shared secrets and Kafka in runs on paid plans, and said more plan details were coming. Free local versions of those are candidates to differentiate on. Recheck before announcing any.
 
 ## 5. Next steps
-- Phase 0 is settled: the Tauri shell, one `<name>.req.json` file per request, and request building ported to TypeScript (`src/request.ts`, used by the command line and later the web app). The desktop app still sends through Rust, and both builders are held to the same test cases.
+- Phase 0 is settled: the Tauri shell, one `<name>.req.json` file per request, and request building ported to TypeScript (`src/request.ts`, used by the command line and later the web app), and a host interface between the UI and the platform (`src/host.ts`). The desktop app still sends through Rust, and both builders are held to the same test cases.
 - Break Phase 1 into tickets, one per row of the MVP table, then the host interface and the web alpha.
 - Collect 5–10 real exported Postman collections to use as the import and `pm.*` compatibility test suite. Include some exported as Collection 3.0 (YAML), and read its format spec first.

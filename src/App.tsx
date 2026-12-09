@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { host } from "./host";
 import { AuthEditor, NO_AUTH, type Auth } from "./Auth";
 import { Tabs } from "./Tabs";
 import { ResponseView, type Res } from "./Response";
@@ -107,7 +107,7 @@ function App() {
 
   async function openRequest(root: string, n: string) {
     try {
-      const file = JSON.parse(await invoke<string>("load_request", { root, name: n }));
+      const file = JSON.parse(await host.loadRequest(root, n));
       show(root, n, { ...EMPTY, ...file, examples: cleanExamples(file.examples) }); // a hand-edited file can't break the editor
     } catch (err) {
       setFileMsg(`Could not open "${n}": ${err}`);
@@ -118,7 +118,7 @@ function App() {
     if (!saveRoot) return setFileMsg("Open a collection folder to save requests.");
     const target = name.trim();
     try {
-      await invoke("save_request", { root: saveRoot, old: current.saved, name: target, content: fileText(draft) });
+      await host.saveRequest({ root: saveRoot, old: current.saved, name: target, content: fileText(draft) });
       setSavedText(fileText(draft));
       setName(target);
       setCurrent({ root: saveRoot, saved: target });
@@ -130,9 +130,10 @@ function App() {
   }
 
   async function remove() {
+    if (current.saved === null || current.root === null) return; // the Delete button only shows for a saved request
     if (!confirmDelete) return setConfirmDelete(true);
     try {
-      await invoke("delete_request", { root: current.root, name: current.saved });
+      await host.deleteRequest(current.root, current.saved);
       setListVersion((v) => v + 1);
       show(current.root, null, EMPTY);
     } catch (err) {
@@ -184,7 +185,7 @@ function App() {
         preScript: draft.preScript,
         testScript: draft.testScript,
         vars,
-        send: (payload) => invoke<Res>("send", { req: payload }),
+        send: (payload) => host.send(payload),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
       });
       // Variables set by scripts are saved in the active environment; with none selected, one is created for them.

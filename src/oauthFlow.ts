@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { host } from "./host";
 import {
   authorizeUrl, isExpired, newPkce, parseToken, randomString, redirectTarget, resolveConfig, tokenRequest, tokenStore,
   type OAuthConfig, type Token,
@@ -11,7 +10,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // real browser, since the page's Tauri bridge can't be replaced from outside.
 function open(url: string): Promise<void> {
   const hook = import.meta.env.DEV ? (window as { __openUrl?: (url: string) => void }).__openUrl : undefined;
-  if (!hook) return openUrl(url);
+  if (!hook) return host.openUrl(url);
   hook(url);
   return Promise.resolve();
 }
@@ -21,9 +20,7 @@ async function tokenCall(cfg: OAuthConfig, params: Record<string, string>, previ
   const { headers, body } = tokenRequest(cfg, params);
   let res: { status: number; body: string };
   try {
-    res = await invoke("send", {
-      req: { method: "POST", url: cfg.tokenUrl, headers: headers.map(([k, v]) => `${k}: ${v}`).join("\n"), bodyType: "text", body, vars: "", auth: { type: "none" } },
-    });
+    res = await host.send({ method: "POST", url: cfg.tokenUrl, headers: headers.map(([k, v]) => `${k}: ${v}`).join("\n"), bodyType: "text", body, vars: "", auth: { type: "none" } });
   } catch (e) {
     throw new Error(`Couldn't reach the token endpoint: ${message(e)}`);
   }
@@ -35,10 +32,10 @@ async function authorizationCode(cfg: OAuthConfig, onUrl?: (url: string) => void
   const { port, path } = redirectTarget(cfg.redirectUri);
   const state = randomString(24); // sent out and checked on the way back, so a redirect we didn't ask for is ignored
   const pkce = cfg.pkce ? await newPkce() : null;
-  await invoke("oauth_listen", { port }); // listening before the browser opens, so the redirect can't arrive early
+  await host.oauthListen(port); // listening before the browser opens, so the redirect can't arrive early
   const url = authorizeUrl(cfg, state, pkce?.challenge);
   onUrl?.(url);
-  const waiting = invoke<string>("oauth_wait", { path, state, timeoutSecs: 180 });
+  const waiting = host.oauthWait(path, state, 180);
   open(url).catch(() => {}); // with no browser to open, the link shown in the app still works
   const code = await waiting;
   return tokenCall(cfg, {
