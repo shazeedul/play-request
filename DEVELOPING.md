@@ -171,6 +171,12 @@ The scripts used so far for these checks are not part of the repository.
 
 - **`Port 1420 is already in use`.** Another dev server or app instance has it. Stop it; the port is fixed on purpose.
 - **Unknown file extension `.ts`** when running a test or `pnpm cli`: Node is older than 22.18.
+- **`'node' is not recognized` from `pnpm build` or `pnpm test`, though `pnpm -v` works.** pnpm is a standalone program,
+  but the scripts it runs (`tsc`, `vite`, the tests) need Node. With a version manager such as nvm-windows this happens
+  when no Node version is *selected*: `nvm list` shows versions but none marked current, and the folder it links the
+  selected version to (`C:\Program Files\nodejs`) doesn't exist. Select one with `nvm use 22.23.5` (any 22.18 or newer;
+  nvm-windows needs a terminal opened as administrator for this), then open a new terminal. Or, for one terminal only,
+  put a version's folder first on the PATH: `$env:Path = "<nvm folder>\v26.14.0;" + $env:Path`.
 - **The Rust build fails because it can't replace `play-request.exe` on Windows.** The app is still running; close it.
 - **The first `pnpm tauri dev` seems stuck.** It is compiling the Rust dependencies. Watch the terminal.
 - **A request fails in the web app but works on the desktop.** The browser needs the server to allow CORS. The error
