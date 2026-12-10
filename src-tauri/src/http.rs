@@ -10,7 +10,7 @@ pub struct Req {
     url: String,
     /// Postman bulk-edit style: one `Key: Value` per line.
     headers: String,
-    /// "none", "json" or "text".
+    /// "none", "json", "text", "xml", "html", "javascript", "urlencoded" or "formdata" (see src/bodyTypes.ts).
     body_type: String,
     body: String,
     /// Active environment's variables, same `key: value` lines; fill `{{key}}` in URL, headers, body and auth.
@@ -131,10 +131,14 @@ fn build(req: &Req) -> Result<reqwest::Request, String> {
     };
     let mut url = reqwest::Url::parse(&url).map_err(|e| format!("Invalid URL \"{url}\": {e}"))?;
     let method = reqwest::Method::from_bytes(req.method.as_bytes()).map_err(|e| e.to_string())?;
-    let headers: Vec<_> = parse_pairs(&req.headers)
+    let mut headers: Vec<_> = parse_pairs(&req.headers)
         .into_iter()
         .map(|(k, v)| (resolve(&k, &vars), resolve(&v, &vars)))
         .collect();
+    // A multipart body sets its own Content-Type, because it carries the boundary; one typed by hand would not match it.
+    if req.body_type == "formdata" {
+        headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-type"));
+    }
 
     // A query-string API key goes onto the URL before the request is built.
     if let Auth::ApiKey {
@@ -185,24 +189,94 @@ fn build(req: &Req) -> Result<reqwest::Request, String> {
         | Auth::None => {}
     }
     if req.body_type != "none" {
-        if !headers
+        let (body, forced) = body_of(&req.body_type, &req.body, &vars);
+        let typed_type = headers
             .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-        {
-            let content_type = if req.body_type == "json" {
-                "application/json"
-            } else {
-                "text/plain"
-            };
+            .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
+        if let Some(content_type) = forced {
             builder = builder.header("content-type", content_type);
+        } else if !typed_type {
+            builder = builder.header("content-type", default_content_type(&req.body_type));
         }
-        builder = builder.body(resolve(&req.body, &vars));
+        builder = builder.body(body);
     }
     for (key, value) in headers {
         builder = builder.header(key, value);
     }
 
     builder.build().map_err(|e| error_chain(&e))
+}
+
+/// The Content-Type a body gets unless one is typed (same table as `defaultContentType` in src/bodyTypes.ts).
+fn default_content_type(body_type: &str) -> &'static str {
+    match body_type {
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "html" => "text/html",
+        "javascript" => "application/javascript",
+        "urlencoded" => "application/x-www-form-urlencoded",
+        _ => "text/plain",
+    }
+}
+
+/// The body as it goes on the wire, and the Content-Type it must carry when that depends on the body (multipart's
+/// boundary). A form body is `name: value` lines; variables are filled in per field, then the field is encoded.
+fn body_of(body_type: &str, text: &str, vars: &[(String, String)]) -> (String, Option<String>) {
+    let fields = || -> Vec<(String, String)> {
+        parse_pairs(text)
+            .into_iter()
+            .map(|(k, v)| (resolve(&k, vars), resolve(&v, vars)))
+            .collect()
+    };
+    match body_type {
+        "urlencoded" => (
+            form_urlencoded::Serializer::new(String::new())
+                .extend_pairs(&fields())
+                .finish(),
+            None,
+        ),
+        "formdata" => {
+            let fields = fields();
+            let boundary = new_boundary(&fields);
+            let content_type = format!("multipart/form-data; boundary={boundary}");
+            (multipart(&fields, &boundary), Some(content_type))
+        }
+        _ => (resolve(text, vars), None),
+    }
+}
+
+/// A multipart body of text fields: one part per field, CRLF line ends, closed by `--boundary--`.
+fn multipart(fields: &[(String, String)], boundary: &str) -> String {
+    let mut out = String::new();
+    for (name, value) in fields {
+        // A quote or line break in a name would end its quoted string, so those are percent-escaped (as browsers do).
+        let name = name
+            .replace('\r', "%0D")
+            .replace('\n', "%0A")
+            .replace('"', "%22");
+        out.push_str(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+        ));
+    }
+    out.push_str(&format!("--{boundary}--\r\n"));
+    out
+}
+
+/// A random boundary that appears nowhere in the fields (std's hasher seeds are random, so no extra crate is needed).
+fn new_boundary(fields: &[(String, String)]) -> String {
+    use std::hash::{BuildHasher, Hasher};
+    loop {
+        let n = std::collections::hash_map::RandomState::new()
+            .build_hasher()
+            .finish();
+        let boundary = format!("----PlayRequestBoundary{n:016x}");
+        if !fields
+            .iter()
+            .any(|(k, v)| k.contains(&boundary) || v.contains(&boundary))
+        {
+            return boundary;
+        }
+    }
 }
 
 #[tauri::command]
@@ -546,6 +620,173 @@ mod tests {
             ("http://x.io/", None, 0)
         );
         assert!(prepare_request(req("GET", "http://", "", "none", "", "")).is_err());
+    }
+
+    fn header_of(p: &Prepared, name: &str) -> Option<String> {
+        p.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.clone())
+    }
+
+    // The bodies below are also built in src/request.ts; src/request.test.ts repeats these inputs and expected strings.
+    #[test]
+    fn raw_bodies_get_their_content_type_unless_one_is_typed() {
+        for (kind, expected) in [
+            ("json", "application/json"),
+            ("text", "text/plain"),
+            ("xml", "application/xml"),
+            ("html", "text/html"),
+            ("javascript", "application/javascript"),
+            ("anything else", "text/plain"),
+        ] {
+            let p = prepare_request(req("POST", "x.io", "", kind, "<a/>", "")).unwrap();
+            assert_eq!(
+                header_of(&p, "content-type").as_deref(),
+                Some(expected),
+                "{kind}"
+            );
+            assert_eq!(p.body.as_deref(), Some("<a/>"));
+        }
+        let typed = prepare_request(req(
+            "POST",
+            "x.io",
+            "content-type: application/soap+xml",
+            "xml",
+            "<a/>",
+            "",
+        ))
+        .unwrap();
+        let count = typed
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+            .count();
+        assert_eq!(count, 1);
+        assert_eq!(
+            header_of(&typed, "content-type").as_deref(),
+            Some("application/soap+xml")
+        );
+    }
+
+    #[test]
+    fn urlencoded_body_fields_are_filled_then_encoded() {
+        let body = "a: 1 2\n// off: x\nb&c: x=y\nuni: é ~*\nvar: {{v}}\n{{k}}: z\na: again\nempty:";
+        let p = prepare_request(req(
+            "POST",
+            "x.io",
+            "",
+            "urlencoded",
+            body,
+            "v: a&b+c\nk: key",
+        ))
+        .unwrap();
+        assert_eq!(
+            p.body.as_deref(),
+            Some("a=1+2&b%26c=x%3Dy&uni=%C3%A9+%7E*&var=a%26b%2Bc&key=z&a=again&empty=")
+        );
+        assert_eq!(
+            header_of(&p, "content-type").as_deref(),
+            Some("application/x-www-form-urlencoded")
+        );
+        // No fields is an empty body, still a form.
+        let none =
+            prepare_request(req("POST", "x.io", "", "urlencoded", "// nothing\n", "")).unwrap();
+        assert_eq!(none.body.as_deref(), Some(""));
+        // A typed Content-Type wins, as for any other body.
+        let typed = prepare_request(req(
+            "POST",
+            "x.io",
+            "Content-Type: text/plain",
+            "urlencoded",
+            "a: 1",
+            "",
+        ))
+        .unwrap();
+        assert_eq!(
+            header_of(&typed, "content-type").as_deref(),
+            Some("text/plain")
+        );
+    }
+
+    #[test]
+    fn multipart_body_has_a_part_per_field_and_its_own_content_type() {
+        let body = "name: Ann\nnote: line {{v}}\n// off: x\n\"q\": say \"hi\"\n";
+        let p = prepare_request(req(
+            "POST",
+            "x.io",
+            "Content-Type: text/plain\nX-A: 1",
+            "formdata",
+            body,
+            "v: 1",
+        ))
+        .unwrap();
+        let content_type = header_of(&p, "content-type").unwrap();
+        let b = content_type
+            .strip_prefix("multipart/form-data; boundary=")
+            .expect(&content_type);
+        assert!(
+            b.starts_with("----PlayRequestBoundary") && b.len() == 39,
+            "{b}"
+        );
+        let part = |name: &str, value: &str| {
+            format!("--{b}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+        };
+        let expected = format!(
+            "{}{}{}--{b}--\r\n",
+            part("name", "Ann"),
+            part("note", "line 1"),
+            part("%22q%22", "say \"hi\"")
+        );
+        assert_eq!(p.body.as_deref(), Some(expected.as_str()));
+        // The typed Content-Type is replaced (it couldn't carry this boundary); other headers stay.
+        let count = p
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+            .count();
+        assert_eq!(count, 1);
+        assert_eq!(header_of(&p, "x-a").as_deref(), Some("1"));
+        // Each request gets its own boundary, and no fields is still a valid, empty multipart body.
+        let again = prepare_request(req("POST", "x.io", "", "formdata", "", "")).unwrap();
+        let again_type = header_of(&again, "content-type").unwrap();
+        assert_ne!(again_type, content_type);
+        let b2 = again_type
+            .strip_prefix("multipart/form-data; boundary=")
+            .unwrap();
+        assert_eq!(
+            again.body.as_deref(),
+            Some(format!("--{b2}--\r\n").as_str())
+        );
+    }
+
+    #[test]
+    fn form_bodies_are_sent_as_built() {
+        let raw = received_with(|a| {
+            req(
+                "POST",
+                &format!("{a}/f"),
+                "",
+                "urlencoded",
+                "a: 1 2\nb: &",
+                "",
+            )
+        });
+        assert!(
+            raw.contains("content-type: application/x-www-form-urlencoded\r\n"),
+            "{raw}"
+        );
+        assert!(raw.ends_with("a=1+2&b=%26"), "{raw}");
+        let raw = received_with(|a| req("POST", &format!("{a}/f"), "", "formdata", "a: 1", ""));
+        assert!(
+            raw.contains("content-type: multipart/form-data; boundary=----PlayRequestBoundary"),
+            "{raw}"
+        );
+        assert!(
+            raw.contains("Content-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n--"),
+            "{raw}"
+        );
+        assert!(raw.ends_with("--\r\n"), "{raw}");
     }
 
     #[test]

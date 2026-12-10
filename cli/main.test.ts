@@ -10,7 +10,7 @@ import { join } from "node:path";
 // Runs the real command (a subprocess, so exit codes and files are what a user gets) against a local server.
 const root = join(import.meta.dirname, "..");
 const work = mkdtempSync(join(tmpdir(), "play-request-cli-"));
-const hits: { method: string; url: string; auth: string | null; body: string }[] = [];
+const hits: { method: string; url: string; auth: string | null; body: string; type: string | null }[] = [];
 let server: Server;
 let base = "";
 
@@ -19,7 +19,7 @@ before(async () => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
-      hits.push({ method: req.method ?? "", url: req.url ?? "", auth: req.headers.authorization ?? null, body });
+      hits.push({ method: req.method ?? "", url: req.url ?? "", auth: req.headers.authorization ?? null, body, type: req.headers["content-type"] ?? null });
       const json = (status: number, o: unknown) => (res.writeHead(status, { "content-type": "application/json" }), res.end(JSON.stringify(o)));
       const url = req.url ?? "";
       if (url === "/login") return json(200, { token: "T-123" });
@@ -228,6 +228,38 @@ test("scripts run in a worker: pm.sendRequest works, console output shows, a thr
   assert.match(r.out, /console\.log: hello from the script/);
   assert.match(r.out, /✗ 2 broken[^\n]*\n {4}Test script: script blew up/);
   assert.match(r.out, /✓ 3 pre/);
+});
+
+test("form and raw bodies are sent as their types say: urlencoded and multipart fields, XML, HTML", async () => {
+  hits.length = 0;
+  const dir = collection({
+    "1 urlencoded": { method: "POST", url: "{{base}}/form", bodyType: "urlencoded", body: "a: 1 2\n// off: x\nb&c: {{v}}" },
+    "2 multipart": { method: "POST", url: "{{base}}/form", bodyType: "formdata", body: "name: Ann\nnote: {{v}}", headers: "Content-Type: text/plain" },
+    "3 xml": { method: "POST", url: "{{base}}/xml", bodyType: "xml", body: "<a/>" },
+    "4 html": { method: "POST", url: "{{base}}/html", bodyType: "html", body: "<b/>" },
+  });
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--env-var", "v=x y&z", "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(hits.map((h) => h.type?.split(";")[0]), ["application/x-www-form-urlencoded", "multipart/form-data", "application/xml", "text/html"]);
+  assert.equal(hits[0].body, "a=1+2&b%26c=x+y%26z"); // variables filled per field, then encoded
+  const boundary = hits[1].type!.match(/boundary=(.+)$/)![1];
+  const part = (name: string, value: string) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  assert.equal(hits[1].body, part("name", "Ann") + part("note", "x y&z") + `--${boundary}--\r\n`); // the typed text/plain did not replace the boundary
+  assert.deepEqual([hits[2].body, hits[3].body], ["<a/>", "<b/>"]);
+
+  // A Postman collection with a form body: imported as fields, run, and the file field is reported, not silently dropped.
+  hits.length = 0;
+  const postman = file("forms.postman.json", JSON.stringify({
+    info: { name: "Forms", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+    variable: [{ key: "base", value: base }],
+    item: [{ name: "Upload", request: { method: "POST", url: "{{base}}/form", body: { mode: "formdata", formdata: [{ key: "who", value: "Bo" }, { key: "doc", type: "file", src: "a.pdf" }] } } }],
+  }));
+  const p = await cli(["run", postman, "--no-color"]);
+  assert.equal(p.code, 0, p.out + p.err);
+  assert.match(hits[0].type ?? "", /^multipart\/form-data; boundary=/);
+  assert.match(hits[0].body, /name="who"\r\n\r\nBo\r\n/);
+  assert.ok(!hits[0].body.includes('name="doc"'));
+  assert.match(p.err, /1 form field\(s\) were left out: file uploads aren't supported yet\./);
 });
 
 test("a connection failure is a failed request with the cause, not a crash", async () => {

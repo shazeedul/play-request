@@ -1,3 +1,4 @@
+import { defaultContentType } from "./bodyTypes.ts";
 import { fillAll } from "./dynamic.ts";
 import type { HostRequest } from "./scriptCore.ts";
 import { oneLine, parseVars, resolveVars } from "./vars.ts";
@@ -16,6 +17,22 @@ type AuthFields = { type?: string; token?: string; username?: string; password?:
 const base64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const METHOD = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
+/** A multipart body of text fields: one part per field, CRLF line ends, closed by `--boundary--` (same as `multipart` in http.rs). */
+function multipart(fields: [string, string][], boundary: string): string {
+  // A quote or line break in a name would end its quoted string, so those are percent-escaped (as browsers do).
+  const escape = (name: string) => name.replace(/\r/g, "%0D").replace(/\n/g, "%0A").replace(/"/g, "%22");
+  return fields.map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${escape(name)}"\r\n\r\n${value}\r\n`).join("") + `--${boundary}--\r\n`;
+}
+
+/** A random boundary that appears nowhere in the fields. */
+function newBoundary(fields: [string, string][]): string {
+  for (;;) {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    const boundary = "----PlayRequestBoundary" + [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (!fields.some(([k, v]) => k.includes(boundary) || v.includes(boundary))) return boundary;
+  }
+}
+
 /** Applies variables, auth and defaults. Throws an Error with a plain message when the request can't be built. */
 export function prepareRequest(p: Payload): Prepared {
   const fill = (s: string) => resolveVars(s, p.vars);
@@ -31,7 +48,9 @@ export function prepareRequest(p: Payload): Prepared {
     throw new Error(`Invalid URL "${text}": ${e instanceof Error ? e.message : String(e)}`);
   }
   if (!METHOD.test(p.method)) throw new Error(`Invalid method "${p.method}".`);
-  const headers = parseVars(p.headers).map(([k, v]): [string, string] => [fill(k), fill(v)]);
+  let headers = parseVars(p.headers).map(([k, v]): [string, string] => [fill(k), fill(v)]);
+  // A multipart body sets its own Content-Type, because it carries the boundary; one typed by hand would not match it.
+  if (p.bodyType === "formdata") headers = headers.filter(([k]) => k.toLowerCase() !== "content-type");
 
   // A query-string API key goes onto the URL.
   if (auth.type === "apiKey" && auth.in === "query") {
@@ -56,8 +75,17 @@ export function prepareRequest(p: Payload): Prepared {
 
   let body: string | null = null;
   if (p.bodyType !== "none") {
-    if (!typed("content-type")) out.push(["Content-Type", p.bodyType === "json" ? "application/json" : "text/plain"]);
-    body = fill(p.body);
+    // A form body is `name: value` lines; variables are filled per field, then the field is encoded.
+    const fields = () => parseVars(p.body).map(([k, v]): [string, string] => [fill(k), fill(v)]);
+    if (p.bodyType === "formdata") {
+      const form = fields();
+      const boundary = newBoundary(form);
+      out.push(["Content-Type", `multipart/form-data; boundary=${boundary}`]);
+      body = multipart(form, boundary);
+    } else {
+      if (!typed("content-type")) out.push(["Content-Type", defaultContentType(p.bodyType)]);
+      body = p.bodyType === "urlencoded" ? new URLSearchParams(fields()).toString() : fill(p.body);
+    }
   }
   return { method: p.method, url: url.href, headers: [...out, ...headers], body };
 }

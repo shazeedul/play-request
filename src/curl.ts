@@ -135,6 +135,8 @@ export function parseCurl(source: string): CurlImport {
   const positional: string[] = [];
   const headers: string[] = [];
   const data: string[] = [];
+  const form: string[] = []; // -F fields, as the `name: value` lines of a multipart body
+  let partTypes = false; // some -F field had a ;type= that can't be kept
   const ignored: string[] = [];
   const notes: string[] = [];
   const fromFile = (flag: string) => notes.push(`${flag} reading from a file (@name) isn't supported yet, so that part of the body was left out.`);
@@ -157,7 +159,31 @@ export function parseCurl(source: string): CurlImport {
         break;
       }
       case "json": data.push(v); json = true; break;
-      case "form": case "form-string": multipart = true; break;
+      case "form": case "form-string": {
+        multipart = true;
+        const eq = v.indexOf("=");
+        if (eq < 1) {
+          notes.push(`-F ${v}: expected name=value, so it was left out.`);
+          break;
+        }
+        const field = v.slice(0, eq);
+        let content = v.slice(eq + 1);
+        // -F reads a file with name=@path or name=<path; --form-string never does.
+        if (name === "form" && /^[@<]/.test(content)) {
+          notes.push(`-F ${field}: reading a file isn't supported yet, so that field was left out.`);
+          break;
+        }
+        if (name === "form" && /;type=[^;]*$/.test(content)) {
+          content = content.replace(/;type=[^;]*$/, "");
+          partTypes = true;
+        }
+        if (/[:\r\n]/.test(field) || field.startsWith("//")) {
+          notes.push(`-F ${field}: a field name can't contain a colon, start with //, or span lines, so it was left out.`);
+          break;
+        }
+        form.push(`${field}: ${content.replace(/\s*[\r\n]+\s*/g, " ")}`);
+        break;
+      }
       case "user": {
         const colon = v.indexOf(":");
         auth = { type: "basic", username: colon < 0 ? v : v.slice(0, colon), password: colon < 0 ? "" : v.slice(colon + 1) };
@@ -195,18 +221,20 @@ export function parseCurl(source: string): CurlImport {
   url ||= positional.find((p) => /^[a-z][a-z0-9+.-]*:\/\//i.test(p) || p.startsWith("{{")) ?? positional[0] ?? "";
   if (!url) throw new Error("no URL found");
 
-  let body = data.join("&");
-  if (useGet && body) {
+  const isForm = form.length > 0;
+  let body = isForm ? form.join("\n") : data.join("&");
+  if (isForm && data.length) notes.push("Both -d and -F were given; only the -F fields were kept.");
+  if (useGet && body && !isForm) {
     url += (url.includes("?") ? "&" : "?") + body;
     body = "";
   }
-  if (multipart) notes.push("Multipart form data (-F) isn't supported yet, so the body was left empty.");
+  if (partTypes) notes.push("A content type on a -F field (;type=) isn't supported yet, so it was dropped.");
   if (ignored.length) notes.push(`Ignored (no equivalent yet): ${[...new Set(ignored)].join(", ")}.`);
 
   // `Name:` (no value) means "don't send this header" in curl; there is nothing to import for it.
   const lines = headers.filter((h) => /^[^:\s][^:]*:\s*\S/.test(h)).map((h) => h.replace(/^([^:]*?)\s*:\s*/, "$1: "));
   const header = (name: string) => lines.find((l) => l.toLowerCase().startsWith(name + ":"));
-  if (body && !header("content-type")) lines.push(`Content-Type: ${json ? "application/json" : "application/x-www-form-urlencoded"}`);
+  if (body && !isForm && !header("content-type")) lines.push(`Content-Type: ${json ? "application/json" : "application/x-www-form-urlencoded"}`);
   if (json && !header("accept")) lines.push("Accept: application/json");
 
   const type = header("content-type") ?? "";
@@ -215,7 +243,7 @@ export function parseCurl(source: string): CurlImport {
       method: method || (head ? "HEAD" : useGet ? "GET" : body || multipart ? "POST" : "GET"),
       url,
       headers: lines.join("\n"),
-      bodyType: !body ? "none" : /json/i.test(type) ? "json" : "text",
+      bodyType: !body ? "none" : isForm ? "formdata" : /json/i.test(type) ? "json" : "text",
       body,
       auth,
     },

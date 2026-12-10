@@ -98,7 +98,7 @@ test("OAuth 2.0 settings are imported for client credentials and authorization c
   ]);
 });
 
-test("bodies: raw json/text/xml, urlencoded keeps variables, unsupported modes reported, scripts counted", () => {
+test("bodies: raw languages, forms as editable lines (what can't fit is counted), unsupported modes reported, scripts counted", () => {
   const raw = (body: string, language?: string) => ({ mode: "raw", raw: body, ...(language ? { options: { raw: { language } } } : {}) });
   const r = collection({
     event: [{ listen: "test", script: { exec: ["pm.test('x')"] } }],
@@ -106,10 +106,23 @@ test("bodies: raw json/text/xml, urlencoded keeps variables, unsupported modes r
       { name: "json", request: { url: "x", body: raw('{"a":1}', "json") } },
       { name: "text", request: { url: "x", body: raw("hello") } },
       { name: "xml", request: { url: "x", body: raw("<a/>", "xml") } },
+      { name: "html", request: { url: "x", body: raw("<b/>", "html") } },
+      { name: "js", request: { url: "x", body: raw("1", "javascript") } },
+      { name: "yaml", request: { url: "x", body: raw("a: 1", "yaml") } },
       { name: "xml typed header", request: { url: "x", header: [{ key: "content-type", value: "text/xml" }], body: raw("<a/>", "xml") } },
       { name: "empty", request: { url: "x", body: raw("") } },
-      { name: "form", request: { url: "x", body: { mode: "urlencoded", urlencoded: [{ key: "a b", value: "{{v}}&x" }, { key: "off", value: "1", disabled: true }] } } },
+      {
+        name: "form",
+        request: { url: "x", body: { mode: "urlencoded", urlencoded: [{ key: "a b", value: "{{v}}&x" }, { key: "off", value: "1", disabled: true }, { key: "c:d", value: "1" }, { key: "multi", value: "x\ny" }] } },
+      },
       { name: "multipart", event: [{ listen: "prerequest", script: { exec: ["", "  "] } }], request: { url: "x", body: { mode: "formdata", formdata: [] } } },
+      {
+        name: "fields",
+        request: {
+          url: "x",
+          body: { mode: "formdata", formdata: [{ key: "name", value: "Ann", type: "text" }, { key: "doc", type: "file", src: "a.pdf" }, { key: "off", value: "1", disabled: true }, { key: "j", value: "{}", contentType: "application/json" }, { key: "//x", value: "1" }] },
+        },
+      },
       { name: "gql", request: { url: "x", body: { mode: "graphql", graphql: { query: "{a}" } } } },
       { name: "gql2", event: [{ listen: "test", script: { exec: ["x"] } }], request: { url: "x", body: { mode: "graphql" } } },
     ],
@@ -117,17 +130,23 @@ test("bodies: raw json/text/xml, urlencoded keeps variables, unsupported modes r
   const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
   assert.deepEqual([f["json"].bodyType, f["json"].body, f["json"].headers], ["json", '{"a":1}', ""]);
   assert.deepEqual([f["text"].bodyType, f["text"].headers], ["text", ""]);
-  assert.equal(f["xml"].headers, "Content-Type: application/xml");
-  assert.equal(f["xml typed header"].headers, "content-type: text/xml");
+  // The body type decides the Content-Type now, so no header is added for these; one that Postman had is kept.
+  assert.deepEqual([f["xml"].bodyType, f["xml"].headers, f["html"].bodyType, f["js"].bodyType, f["yaml"].bodyType], ["xml", "", "html", "javascript", "text"]);
+  assert.deepEqual([f["xml typed header"].bodyType, f["xml typed header"].headers], ["xml", "content-type: text/xml"]);
   assert.equal(f["empty"].bodyType, "none");
-  assert.deepEqual([f["form"].bodyType, f["form"].body, f["form"].headers], ["text", "a%20b={{v}}%26x", "Content-Type: application/x-www-form-urlencoded"]);
-  assert.deepEqual([f["multipart"].bodyType, f["gql"].body], ["none", ""]);
+  // A form is `name: value` lines: variables untouched, a disabled field commented out, a line break turned into a space.
+  assert.deepEqual([f["form"].bodyType, f["form"].body, f["form"].headers], ["urlencoded", "a b: {{v}}&x\n// off: 1\nmulti: x y", ""]);
+  assert.deepEqual([f["fields"].bodyType, f["fields"].body], ["formdata", "name: Ann\n// off: 1\nj: {}"]);
+  assert.deepEqual([f["multipart"].bodyType, f["gql"].body], ["none", ""]); // no fields, no body
   assert.deepEqual([f["gql2"].testScript, f["multipart"].preScript], ["x", ""]); // blank lines are no script
   assert.deepEqual(r.notes, [
     "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
     "1 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
-    '1 request(s) have a "formdata" body, which is not supported yet, so the body was left empty.',
     '2 request(s) have a "graphql" body, which is not supported yet, so the body was left empty.',
+    "2 form field(s) were left out: a field name can't contain a colon, start with //, or span lines.",
+    "1 form field(s) had a line break in the value turned into a space.",
+    "1 form field(s) were left out: file uploads aren't supported yet.",
+    "1 form field(s) had their own Content-Type dropped.",
   ]);
 });
 

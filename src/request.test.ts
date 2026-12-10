@@ -67,6 +67,43 @@ test("problems are reported plainly", () => {
   assert.throws(() => prepareRequest(req({ auth: { type: "digest" } })), /Unsupported auth type "digest"/);
 });
 
+// The three tests below repeat the inputs and expected strings of the Rust tests in src-tauri/src/http.rs, which build the
+// same bodies for the desktop app. If one side changes, the other must.
+test("raw bodies get their content type unless one is typed (same cases as http.rs)", () => {
+  for (const [kind, expected] of [["json", "application/json"], ["text", "text/plain"], ["xml", "application/xml"], ["html", "text/html"], ["javascript", "application/javascript"], ["anything else", "text/plain"]]) {
+    const p = prepareRequest(req({ method: "POST", bodyType: kind, body: "<a/>" }));
+    assert.equal(header(p, "content-type"), expected, kind);
+    assert.equal(p.body, "<a/>");
+  }
+  const typed = prepareRequest(req({ method: "POST", headers: "content-type: application/soap+xml", bodyType: "xml", body: "<a/>" }));
+  assert.deepEqual(typed.headers, [["content-type", "application/soap+xml"]]);
+});
+
+test("urlencoded body: fields are filled, then encoded (same vector as http.rs)", () => {
+  const body = "a: 1 2\n// off: x\nb&c: x=y\nuni: é ~*\nvar: {{v}}\n{{k}}: z\na: again\nempty:";
+  const p = prepareRequest(req({ method: "POST", bodyType: "urlencoded", body, vars: "v: a&b+c\nk: key" }));
+  assert.equal(p.body, "a=1+2&b%26c=x%3Dy&uni=%C3%A9+%7E*&var=a%26b%2Bc&key=z&a=again&empty=");
+  assert.equal(header(p, "content-type"), "application/x-www-form-urlencoded");
+  assert.equal(prepareRequest(req({ method: "POST", bodyType: "urlencoded", body: "// nothing\n" })).body, ""); // no fields: an empty form
+  assert.equal(header(prepareRequest(req({ method: "POST", headers: "Content-Type: text/plain", bodyType: "urlencoded", body: "a: 1" })), "content-type"), "text/plain");
+});
+
+test("multipart body: a part per field, its own content type, a fresh boundary (same vector as http.rs)", () => {
+  const body = 'name: Ann\nnote: line {{v}}\n// off: x\n"q": say "hi"\n';
+  const p = prepareRequest(req({ method: "POST", headers: "Content-Type: text/plain\nX-A: 1", bodyType: "formdata", body, vars: "v: 1" }));
+  const contentType = header(p, "content-type")!;
+  const b = contentType.replace("multipart/form-data; boundary=", "");
+  assert.ok(contentType.startsWith("multipart/form-data; boundary=----PlayRequestBoundary") && b.length === 39, b);
+  const part = (name: string, value: string) => `--${b}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  assert.equal(p.body, part("name", "Ann") + part("note", "line 1") + part("%22q%22", 'say "hi"') + `--${b}--\r\n`);
+  assert.equal(p.headers.filter(([k]) => k.toLowerCase() === "content-type").length, 1); // the typed one is replaced
+  assert.equal(header(p, "x-a"), "1");
+  const again = prepareRequest(req({ method: "POST", bodyType: "formdata", body: "" }));
+  const b2 = header(again, "content-type")!.replace("multipart/form-data; boundary=", "");
+  assert.notEqual(b2, b);
+  assert.equal(again.body, `--${b2}--\r\n`); // no fields is still a valid, empty multipart body
+});
+
 test("scriptPayload: pm.sendRequest goes out as a text body with its headers on one line each, and no auth", () => {
   const p = scriptPayload({ method: "POST", url: "{{base}}/x", headers: [["A", "1\n2"], ["B", "3"]], body: "hi" }, "base: http://h");
   assert.deepEqual([p.method, p.url, p.headers, p.bodyType, p.body, p.auth], ["POST", "{{base}}/x", "A: 1 2\nB: 3", "text", "hi", { type: "none" }]);

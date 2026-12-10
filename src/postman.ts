@@ -83,6 +83,7 @@ function convertCollection(c: J): Imported {
   const unsupportedAuth = new Map<string, number>();
   const authNotes = new Set<string>();
   const unsupportedBody = new Map<string, number>();
+  const formFieldNotes = new Map<string, number>(); // what happened to form fields that didn't fit, with a count each
   let skippedScripts = 0; // folder- and collection-level: this app only has request-level scripts
   let importedScripts = 0;
   let importedExamples = 0;
@@ -118,11 +119,8 @@ function convertCollection(c: J): Imported {
       if (preScript || testScript) importedScripts++;
       const examples = list(item.response).filter(isObj).map(convertExample);
       importedExamples += examples.length;
-      const body = convertBody(r.body, unsupportedBody);
+      const body = convertBody(r.body, unsupportedBody, formFieldNotes);
       const headers = headerLines(r.header);
-      if (body.contentType && !headers.some((l) => /^content-type\s*:/i.test(l))) {
-        headers.push(`Content-Type: ${body.contentType}`);
-      }
       const leaf = claim(folder, text(item.name) || "Untitled request");
       requests.push({
         path: folder ? `${folder}/${leaf}` : leaf,
@@ -150,6 +148,7 @@ function convertCollection(c: J): Imported {
   notes.push(...authNotes);
   if (importedExamples) notes.push(`${importedExamples} saved example(s) were imported with their requests (Examples tab).`);
   for (const [mode, n] of unsupportedBody) notes.push(`${n} request(s) have a "${mode}" body, which is not supported yet, so the body was left empty.`);
+  for (const [what, n] of formFieldNotes) notes.push(`${n} form field(s) ${what}.`);
 
   const vars = varLines(list(c.variable));
   return { kind: "collection", name, requests, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
@@ -158,7 +157,7 @@ function convertCollection(c: J): Imported {
 /** A response saved under a request in Postman (`response: [{ name, originalRequest, code, status, header, body }]`). */
 function convertExample(r: J): Example {
   const o = isObj(r.originalRequest) ? r.originalRequest : {};
-  const body = convertBody(o.body, new Map()); // a body kind this app can't hold just comes out empty here
+  const body = convertBody(o.body, new Map(), new Map()); // a body or field this app can't hold just comes out empty here
   return {
     name: text(r.name) || "Example",
     savedAt: "", // Postman doesn't record when
@@ -277,23 +276,47 @@ function headerLines(h: unknown): string[] {
 
 // Percent-encode, but leave {{variables}} alone so they still resolve when the request is sent.
 export const encodeKeepVars = (s: string) => s.split(/(\{\{[^}]*\}\})/).map((p, i) => (i % 2 ? p : encodeURIComponent(p))).join("");
-const RAW_TYPES: Record<string, string> = { xml: "application/xml", html: "text/html", javascript: "application/javascript" };
+// Postman's raw language -> body type. Any other language (yaml, ...) is plain text.
+const RAW_BODY: Record<string, string> = { json: "json", xml: "xml", html: "html", javascript: "javascript" };
 
-function convertBody(b: unknown, unsupported: Map<string, number>): { bodyType: string; body: string; contentType?: string } {
+/**
+ * Form fields as `name: value` lines, the form body's text. A disabled field is kept, commented out. A field the line
+ * format can't hold is left out, and `notes` counts what was lost so the import summary can say so.
+ */
+function formLines(fields: unknown[], notes: Map<string, number>): string[] {
+  const lines: string[] = [];
+  for (const f of fields) {
+    if (!isObj(f) || !text(f.key)) continue;
+    if (f.type === "file") {
+      bump(notes, "were left out: file uploads aren't supported yet");
+      continue;
+    }
+    const name = text(f.key).trim();
+    if (/[:\r\n]/.test(name) || name.startsWith("//")) {
+      bump(notes, "were left out: a field name can't contain a colon, start with //, or span lines");
+      continue;
+    }
+    const value = text(f.value);
+    if (/[\r\n]/.test(value)) bump(notes, "had a line break in the value turned into a space");
+    if (text(f.contentType)) bump(notes, "had their own Content-Type dropped");
+    const line = `${name}: ${oneLine(value)}`;
+    lines.push(f.disabled === true ? `// ${line}` : line);
+  }
+  return lines;
+}
+
+function convertBody(b: unknown, unsupported: Map<string, number>, formNotes: Map<string, number>): { bodyType: string; body: string } {
   const none = { bodyType: "none", body: "" };
   if (!isObj(b) || b.disabled === true || typeof b.mode !== "string") return none;
   if (b.mode === "raw") {
     const raw = text(b.raw);
     const lang = isObj(b.options) && isObj(b.options.raw) ? text(b.options.raw.language) : "";
-    if (!raw) return none;
-    return lang === "json" ? { bodyType: "json", body: raw } : { bodyType: "text", body: raw, contentType: RAW_TYPES[lang] };
+    return raw ? { bodyType: RAW_BODY[lang] ?? "text", body: raw } : none;
   }
-  if (b.mode === "urlencoded") {
-    const pairs = list(b.urlencoded)
-      .filter((p): p is J => isObj(p) && !!text(p.key) && p.disabled !== true)
-      .map((p) => `${encodeKeepVars(text(p.key))}=${encodeKeepVars(text(p.value))}`);
-    return pairs.length ? { bodyType: "text", body: pairs.join("&"), contentType: "application/x-www-form-urlencoded" } : none;
+  if (b.mode === "urlencoded" || b.mode === "formdata") {
+    const lines = formLines(list(b[b.mode]), formNotes);
+    return lines.length ? { bodyType: b.mode, body: lines.join("\n") } : none;
   }
-  bump(unsupported, b.mode); // formdata, file, graphql
+  bump(unsupported, b.mode); // file, graphql
   return none;
 }

@@ -80,11 +80,30 @@ test("Windows quoting follows the C runtime: backslashes only matter before a qu
   assert.equal(request.body, 'C:\\\\path&say "hi"');
 });
 
-test("things that can't be imported are reported, not silently dropped", () => {
+test("-F text fields become a multipart form body; file fields and part types are reported", () => {
+  const m = parseCurl("curl -F name=Ann -F 'note=hello world' --form-string 'raw=@not-a-file' -F 'j={}' https://x.io/up");
+  assert.deepEqual([m.request.method, m.request.bodyType, m.request.body], ["POST", "formdata", "name: Ann\nnote: hello world\nraw: @not-a-file\nj: {}"]);
+  assert.equal(m.request.headers, ""); // the multipart Content-Type, with its boundary, is set when the request is sent
+  assert.deepEqual(m.notes, []);
+
+  const odd = parseCurl("curl -F 'doc=@a.pdf' -F 'txt=<b.txt' -F 'a=1;type=text/plain' -F 'x:y=2' -F novalue -F '//c=3' https://x.io");
+  assert.deepEqual([odd.request.bodyType, odd.request.body], ["formdata", "a: 1"]);
+  assert.deepEqual(odd.notes, [
+    "-F doc: reading a file isn't supported yet, so that field was left out.",
+    "-F txt: reading a file isn't supported yet, so that field was left out.",
+    "-F x:y: a field name can't contain a colon, start with //, or span lines, so it was left out.",
+    "-F novalue: expected name=value, so it was left out.",
+    "-F //c: a field name can't contain a colon, start with //, or span lines, so it was left out.",
+    "A content type on a -F field (;type=) isn't supported yet, so it was dropped.",
+  ]);
+
   const f = parseCurl("curl -F 'file=@a.png' -k --proxy http://p:1 https://x.io");
-  assert.equal(f.request.method, "POST");
-  assert.equal(f.request.body, "");
-  assert.deepEqual(f.notes, ["Multipart form data (-F) isn't supported yet, so the body was left empty.", "Ignored (no equivalent yet): --insecure, --proxy."]);
+  assert.deepEqual([f.request.method, f.request.bodyType, f.request.body], ["POST", "none", ""]); // only a file: nothing to send, but it is still a POST
+  assert.deepEqual(f.notes, ["-F file: reading a file isn't supported yet, so that field was left out.", "Ignored (no equivalent yet): --insecure, --proxy."]);
+  assert.match(parseCurl("curl -d a=1 -F b=2 https://x.io").notes[0], /Both -d and -F were given/);
+});
+
+test("things that can't be imported are reported, not silently dropped", () => {
   const d = parseCurl("curl -d @body.json -d x=1 https://x.io");
   assert.equal(d.request.body, "x=1");
   assert.match(d.notes[0], /reading from a file/);

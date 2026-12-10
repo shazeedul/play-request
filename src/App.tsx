@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { BODY_TYPES, isFormType } from "./bodyTypes";
 import { host } from "./host";
 import { AuthEditor, NO_AUTH, type Auth } from "./Auth";
 import { Tabs } from "./Tabs";
@@ -384,12 +385,29 @@ function App() {
           ) : (
             <>
               <select aria-label="Body type" value={draft.bodyType} onChange={(e) => set({ bodyType: e.target.value })}>
-                <option value="none">none</option>
-                <option value="json">JSON</option>
-                <option value="text">Text</option>
+                {BODY_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
               </select>
+              {isFormType(draft.bodyType) && (
+                <p className="hint">
+                  One <code>name: value</code> per line; <code>//</code> skips a line; values can use {"{{variables}}"}. Names and values are
+                  encoded for you.{" "}
+                  {draft.bodyType === "formdata"
+                    ? "Sent as multipart/form-data, with its Content-Type set for you. File fields aren't supported yet."
+                    : "Sent as application/x-www-form-urlencoded."}
+                </p>
+              )}
               {draft.bodyType !== "none" && (
-                <VarTextarea label="Body" defs={defs} value={draft.body} onChange={(body) => set({ body })} />
+                <VarTextarea
+                  label="Body"
+                  defs={defs}
+                  value={draft.body}
+                  onChange={(body) => set({ body })}
+                  placeholder={isFormType(draft.bodyType) ? "name: value\n// lines starting with // are skipped" : undefined}
+                />
               )}
             </>
           )}

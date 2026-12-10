@@ -1,3 +1,4 @@
+import { isBodyType } from "./bodyTypes.ts";
 import type { DataRow } from "./data.ts";
 import { sendWithScripts, type RunScript, type ScriptOutput } from "./pipeline.ts";
 import type { ScriptResponseData } from "./scriptCore.ts";
@@ -23,7 +24,7 @@ export function normalizeRequest(file: unknown): RunRequest {
     method: str(f.method) || "GET",
     url: str(f.url),
     headers: str(f.headers),
-    bodyType: ["none", "json", "text"].includes(bodyType) ? bodyType : "none",
+    bodyType: isBodyType(bodyType) ? bodyType : "none",
     body: str(f.body),
     auth: typeof f.auth === "object" && f.auth !== null ? f.auth : { type: "none" },
     preScript: str(f.preScript),

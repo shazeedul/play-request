@@ -155,7 +155,10 @@ The scripts used so far for these checks are not part of the repository.
   imported by a test; put logic you want to test in a plain `.ts` file.
 - **The request is built twice.** `build` in `src-tauri/src/http.rs` (the desktop app sends through it) and
   `prepareRequest` in `src/request.ts` (the command line and the web app). Change both together. The cases in
-  `src/request.test.ts` mirror the Rust tests.
+  `src/request.test.ts` mirror the Rust tests, and for bodies (raw types, urlencoded, multipart) they repeat the same
+  inputs and expected strings, so the two must agree byte for byte. A new body type goes in `src/bodyTypes.ts` first
+  (the editor, the runner and the importers read the list from there), then into both builders. A form body is
+  `name: value` lines; a multipart body gets a random boundary per request.
 - **Adding a native command.** Write the Rust function with `#[tauri::command]`, register it in `src-tauri/src/lib.rs`,
   then add it to the `Host` type in `src/host.ts` and to `hostTauri.ts` and `hostWeb.ts`. `src/host.test.ts` fails
   until all of them agree. Screens call `host`, never Tauri directly.

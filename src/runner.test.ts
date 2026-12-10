@@ -172,6 +172,8 @@ test("normalizeRequest fills in what a hand-edited file lacks", () => {
   });
   assert.deepEqual(normalizeRequest(null).method, "GET");
   assert.equal(normalizeRequest({ bodyType: "json", method: "POST", preScript: "x" }).preScript, "x");
+  // Every body type the editor offers is kept (a saved form request must not turn into "none" when it is run).
+  for (const t of ["none", "json", "text", "xml", "html", "javascript", "urlencoded", "formdata"]) assert.equal(normalizeRequest({ bodyType: t }).bodyType, t, t);
 });
 
 test("resultsJson has the summary and each step, without response bodies", async () => {
