@@ -864,6 +864,37 @@ code {
   font-size: 12.5px;
 }
 
+/* The web app's link to the local agent, in the sidebar */
+.agent {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.agent summary {
+  cursor: pointer;
+}
+
+.agent .hint,
+.agent .warn {
+  margin: 6px 0;
+}
+
+.agent .bar input:not([type="checkbox"]) {
+  min-width: 0;
+}
+
+.agent .bar input[inputmode="numeric"] {
+  flex: none;
+  width: 56px;
+}
+
+.agent button {
+  margin-top: 4px;
+}
+
 /* Tabs: a line under the open one */
 nav {
   display: flex;

@@ -1,11 +1,13 @@
 import { deleteRequest, listRequests, loadRequest, saveRequest, type FileStore } from "./collectionStore.ts";
 import { indexedDbStore } from "./idbStore.ts";
+import { createAgent } from "./agent.ts";
+import { withAgent } from "./hostAgent.ts";
 import { filesIn, prepareRequest } from "./request.ts";
 import { cleanSettings, DEFAULT_SETTINGS } from "./settings.ts";
 import { statusText } from "./statusText.ts";
 import type { Host } from "./host";
 
-const REDIRECT_HIDDEN = "The server answered with a redirect, and a browser doesn't show a web page what a redirect says. Turn on Follow redirects in the request's Settings tab, or use the desktop app.";
+const REDIRECT_HIDDEN = "The server answered with a redirect, and a browser doesn't show a web page what a redirect says. Turn on Follow redirects in the request's Settings tab, or use the desktop app or the local agent.";
 
 type Deps = {
   store: FileStore;
@@ -17,7 +19,7 @@ type Deps = {
   pageProtocol: () => string;
 };
 
-const needsDesktop = (what: string) => `${what} needs the desktop app: a browser tab can't do it.`;
+const needsDesktop = (what: string) => `${what} needs the desktop app or the local agent: a browser tab can't do it.`;
 
 /** What a cancelled send rejects with (the same text the desktop app gives). */
 export const CANCELLED = "Request cancelled.";
@@ -34,7 +36,7 @@ export function describeFailure(e: unknown, url: string, pageProtocol: string, t
     // keep the text as typed
   }
   const mixed = pageProtocol === "https:" && url.startsWith("http:") ? "This page is https, and a browser won't call an http address from it. " : "";
-  return `The browser couldn't complete this request to ${origin}. ${mixed}Either the server isn't reachable, or it doesn't allow requests from this web app (CORS), which a browser can't get around. The desktop app has no such limit.`;
+  return `The browser couldn't complete this request to ${origin}. ${mixed}Either the server isn't reachable, or it doesn't allow requests from this web app (CORS), which a browser can't get around. The desktop app and the local agent have no such limit.`;
 }
 
 /**
@@ -52,7 +54,7 @@ export function createWebHost(d: Deps): Host {
   };
 
   return {
-    platform: { web: true },
+    platform: { web: true, engine: false },
 
     send: text(async (req, signal) => {
       const p = prepareRequest(req);
@@ -108,10 +110,20 @@ export function createWebHost(d: Deps): Host {
 }
 
 // Browser objects are only touched when a call is made, so importing this file anywhere (a test) does nothing.
-export const host = createWebHost({
-  store: indexedDbStore(),
+/** The link to the local agent: the same engine as the desktop app, running on this computer. */
+export const agent = createAgent({
   fetch: (input, init) => fetch(input, init),
-  prompt: (message) => window.prompt(message),
-  openLink: (url) => void window.open(url, "_blank", "noopener"),
-  pageProtocol: () => location.protocol,
+  storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
 });
+
+/** What the browser can do alone, and the real engine for everything once the agent is connected (src/hostAgent.ts). */
+export const host = withAgent(
+  createWebHost({
+    store: indexedDbStore(),
+    fetch: (input, init) => fetch(input, init),
+    prompt: (message) => window.prompt(message),
+    openLink: (url) => void window.open(url, "_blank", "noopener"),
+    pageProtocol: () => location.protocol,
+  }),
+  agent,
+);

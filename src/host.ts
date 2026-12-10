@@ -11,8 +11,13 @@ export type MockLogEntry = { id: number; time: number; method: string; path: str
 export type MockLogPage = { entries: MockLogEntry[]; next: number; running: boolean; port: number };
 
 export type Host = {
-  /** What differs between platforms for the screens: the web app keeps collections in the browser and has no mock server. */
-  platform: { web: boolean };
+  /**
+   * What differs between platforms for the screens. `web`: running in a browser. `engine`: the real Rust engine is behind
+   * the calls, so there are no CORS limits and files, the certificate switch, shown redirects, folders on disk, the mock
+   * server and OAuth sign-in all work. Always true on the desktop; on the web only while the local agent is connected,
+   * so read it when drawing (it changes), not once.
+   */
+  platform: { web: boolean; engine: boolean };
 
   /**
    * Sends a request: variables, auth and defaults applied, and `req.settings` (timeout, redirects, certificate check) obeyed.
@@ -50,4 +55,5 @@ export type Host = {
 };
 
 // The one place that picks the platform. The web build (vite --mode web) swaps this import for ./hostWeb.
-export { host } from "./hostTauri";
+// `agent` is the web app's link to the local agent; the desktop app has none (it is the engine).
+export { host, agent } from "./hostTauri";

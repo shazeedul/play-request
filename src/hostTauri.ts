@@ -1,49 +1,28 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { engineCalls, type Invoke } from "./engine.ts";
 import type { Host } from "./host";
-import type { Res } from "./Response";
-
-/** What a cancelled send rejects with (the same text Rust gives). */
-const CANCELLED = "Request cancelled.";
+import type { Agent } from "./agent";
 
 type Deps = {
-  invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+  invoke: Invoke;
   pickFolder: (title: string) => Promise<string | null>;
   pickFile: (title: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;
 };
 
 /**
- * The desktop app's host: each call is one Rust command in src-tauri/src (argument names are the Rust parameter names
- * in camelCase). The Tauri pieces are passed in so a test can check every call against the Rust signatures.
+ * The desktop app's host: each call is one Rust command in src-tauri/src (src/engine.ts). The Tauri pieces are passed in
+ * so a test can check every call against the Rust signatures.
  */
 export function createTauriHost({ invoke, pickFolder, pickFile, openUrl }: Deps): Host {
   return {
-    platform: { web: false },
-    send: (req, signal) => {
-      if (!signal) return invoke("send", { req });
-      if (signal.aborted) return Promise.reject(CANCELLED);
-      // Rust names the send by this id so it can be stopped; aborting the signal tells it to.
-      const id = crypto.randomUUID();
-      const cancel = () => void invoke("cancel_send", { id }).catch(() => {});
-      signal.addEventListener("abort", cancel, { once: true });
-      return invoke<Res>("send", { req: { ...req, id } }).finally(() => signal.removeEventListener("abort", cancel));
-    },
-    prepareRequest: (req) => invoke("prepare_request", { req }),
-    listRequests: (root) => invoke("list_requests", { root }),
-    loadRequest: (root, name) => invoke("load_request", { root, name }),
-    saveRequest: ({ root, old, name, content }) => invoke("save_request", { root, old, name, content }),
-    deleteRequest: (root, name) => invoke("delete_request", { root, name }),
+    platform: { web: false, engine: true },
+    ...engineCalls(invoke),
     pickFolder,
     pickFile,
-    oauthListen: (port) => invoke("oauth_listen", { port }),
-    oauthWait: (path, state, timeoutSecs) => invoke("oauth_wait", { path, state, timeoutSecs }),
-    oauthCancel: () => invoke("oauth_cancel"),
     openUrl,
-    mockStart: ({ routes, port, cors, delayMs }) => invoke("mock_start", { routes, port, cors, delayMs }),
-    mockStop: () => invoke("mock_stop"),
-    mockLog: (since) => invoke("mock_log", { since }),
   };
 }
 
@@ -59,3 +38,6 @@ export const host = createTauriHost({
   },
   openUrl,
 });
+
+/** The desktop app is the engine itself; only the web app has a local agent to connect. */
+export const agent: Agent | null = null;

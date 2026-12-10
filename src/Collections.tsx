@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { makeBundle } from "./bundle";
 import { download } from "./download";
 import { host } from "./host";
+import { isFolderPath } from "./hostAgent";
 import { fileSafe } from "./postman";
 
 const KEY = "collections";
@@ -41,7 +42,8 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
   // Request names per folder, or the error text if the folder can't be read.
   const [lists, setLists] = useState<Record<string, string[] | string>>({});
   const [note, setNote] = useState("");
-  const web = host.platform.web;
+  // Read while drawing: in a browser it changes when the local agent connects.
+  const engine = host.platform.engine;
 
   useEffect(() => {
     const refresh = () =>
@@ -57,7 +59,7 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
   }, [roots, version]);
 
   async function add() {
-    const dir = await host.pickFolder(web ? "Name of the collection to create or open" : "Open collection folder");
+    const dir = await host.pickFolder(engine ? "Open collection folder" : "Name of the collection to create or open");
     if (dir && !roots.includes(dir)) setRoots([...roots, dir]);
   }
 
@@ -78,11 +80,11 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
     <aside>
       <div className="actions">
         <button type="button" onClick={add}>
-          {web ? "Add collection" : "Open collection folder"}
+          {engine ? "Open collection folder" : "Add collection"}
         </button>
         {extra}
       </div>
-      {web && <p className="hint">Collections are kept in this browser. Export one to keep a copy; clearing the browser's site data deletes them.</p>}
+      {!engine && <p className="hint">Collections are kept in this browser. Export one to keep a copy; clearing the browser's site data deletes them.</p>}
       {note && (
         <p className="hint" role="status">
           {note}
@@ -91,6 +93,7 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
       {roots.map((root) => {
         const list = lists[root];
         const label = folderName(root);
+        const onDisk = isFolderPath(root); // a folder on the computer (the desktop app, or the local agent) or one kept in the browser
         return (
           <section key={root}>
             <div className="collection">
@@ -98,12 +101,12 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
               <button type="button" title="Run this collection" aria-label={`Run ${label}`} onClick={() => onRun(root)}>
                 ▶
               </button>
-              {!web && (
+              {engine && onDisk && (
                 <button type="button" title="Mock server from this collection's saved examples" aria-label={`Mock ${label}`} onClick={() => onMock(root)}>
                   Mock
                 </button>
               )}
-              {web && (
+              {!onDisk && (
                 <button type="button" title="Download this collection as one file" aria-label={`Export ${label}`} onClick={() => exportCollection(root, label)}>
                   Export
                 </button>
@@ -113,7 +116,7 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
               </button>
               <button
                 type="button"
-                title={web ? "Close (the collection stays in this browser)" : "Close (files stay on disk)"}
+                title={onDisk ? "Close (files stay on disk)" : "Close (the collection stays in this browser)"}
                 aria-label={`Close ${label}`}
                 onClick={() => setRoots(roots.filter((r) => r !== root))}
               >

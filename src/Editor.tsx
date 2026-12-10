@@ -115,7 +115,7 @@ export function Editor({
   }, [name, dirty]);
 
   async function save() {
-    if (!saveRoot) return setFileMsg(host.platform.web ? "Add a collection to save requests." : "Open a collection folder to save requests.");
+    if (!saveRoot) return setFileMsg(host.platform.engine ? "Open a collection folder to save requests." : "Add a collection to save requests.");
     const target = name.trim();
     try {
       await host.saveRequest({ root: saveRoot, old: tab.saved, name: target, content: fileText(draft) });
@@ -129,7 +129,7 @@ export function Editor({
     }
   }
 
-  const web = host.platform.web;
+  const engine = host.platform.engine; // read while drawing: in a browser it changes when the local agent connects
   // The dialog gives a full path, which is what a file field or a binary body holds.
   async function addFileField() {
     const path = await host.pickFile("Choose a file to send");
@@ -358,14 +358,14 @@ export function Editor({
                     <>
                       Sent as multipart/form-data, with its Content-Type set for you. A value that starts with <code>@</code> is a file to
                       send (<code>photo: @C:\pics\me.png</code>); write <code>\@</code> for text that starts with an @.
-                      {web && " Sending a file needs the desktop app: a browser tab can't read files from your disk."}
+                      {!engine && " Sending a file needs the desktop app or the local agent: a browser tab can't read files from your disk."}
                     </>
                   ) : (
                     "Sent as application/x-www-form-urlencoded."
                   )}
                 </p>
               )}
-              {draft.bodyType === "formdata" && !web && (
+              {draft.bodyType === "formdata" && engine && (
                 <button type="button" onClick={addFileField}>
                   Add a file field…
                 </button>
@@ -375,7 +375,7 @@ export function Editor({
                   <p className="hint">
                     The file at this path is sent as the body, as it is, with Content-Type application/octet-stream unless you add that header
                     yourself. The path can use {"{{variables}}"}.
-                    {web && " Sending a file needs the desktop app: a browser tab can't read files from your disk."}
+                    {!engine && " Sending a file needs the desktop app or the local agent: a browser tab can't read files from your disk."}
                   </p>
                   <div className="bar">
                     <VarInput
@@ -386,7 +386,7 @@ export function Editor({
                       value={draft.body}
                       onChange={(body) => set({ body })}
                     />
-                    {!web && (
+                    {engine && (
                       <button type="button" onClick={chooseBodyFile}>
                         Choose file…
                       </button>

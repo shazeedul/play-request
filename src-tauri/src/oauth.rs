@@ -144,6 +144,10 @@ async fn reply(stream: &mut TcpStream, status: &str, message: &str) {
     let _ = stream.shutdown().await;
 }
 
+/// The listener is one shared slot, so the tests that use it (here and in agent.rs) take turns.
+#[cfg(test)]
+pub(crate) static FLOW_TESTS: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,6 +166,7 @@ mod tests {
     // One test, because the listener is a single shared slot and tests run in parallel.
     #[test]
     fn redirect_flow_ignores_strangers_reports_errors_times_out_and_cancels() {
+        let _turn = FLOW_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         tauri::async_runtime::block_on(async {
             // A good redirect, after a favicon request, a wrong state and a missing code that must all be ignored.
             let port = oauth_listen(0).await.unwrap();

@@ -1,7 +1,8 @@
-mod collections;
-mod http;
-mod mock;
-mod oauth;
+pub mod agent;
+pub mod collections;
+pub mod http;
+pub mod mock;
+pub mod oauth;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

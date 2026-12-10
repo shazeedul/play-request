@@ -50,7 +50,7 @@ test("a refused or unreachable server is explained: the browser can't say which,
     const err = await host.send(base).then(() => null, (e) => e);
     assert.equal(typeof err, "string", "rejects with text, like a Rust command");
     assert.match(err, /^The browser couldn't complete this request to http:\/\/api\.test\. Either the server isn't reachable, or it doesn't allow requests from this web app \(CORS\)/);
-    assert.match(err, /The desktop app has no such limit\.$/);
+    assert.match(err, /The desktop app and the local agent have no such limit\.$/);
     assert.ok(!err.includes("https"), "no https hint on an http page");
   }
   // An https page can't call an http address at all.
@@ -69,7 +69,7 @@ test("a refused or unreachable server is explained: the browser can't say which,
 test("files: a browser has no path to read, so sending one is refused, while the snippet still shows where it goes", async () => {
   const { host, calls } = webHost();
   const form = { ...base, method: "POST", bodyType: "formdata", body: "note: hi\nphoto: @C:\\pics\\me.png" };
-  const refused = "Sending a file needs the desktop app: a browser tab can't do it.";
+  const refused = "Sending a file needs the desktop app or the local agent: a browser tab can't do it.";
   assert.equal(await failure(host.send(form)), refused);
   assert.equal(await failure(host.send({ ...base, bodyType: "binary", body: "/x/blob.bin" })), refused);
   assert.equal(calls.length, 0, "nothing was sent");
@@ -164,8 +164,8 @@ test("what a browser tab can't do says so, and links open in a new tab", async (
   const { host, opened } = webHost();
   assert.equal(host.platform.web, true);
   await assert.rejects(host.oauthListen(8765), (e) => typeof e === "string" && /authorization code grant needs the desktop app/.test(e) && /Client credentials work/.test(e));
-  assert.equal(await failure(host.oauthWait("/cb", "s", 5)), "OAuth 2.0 sign-in needs the desktop app: a browser tab can't do it.");
-  assert.equal(await failure(host.mockStart({ routes: [], port: 0, cors: false, delayMs: 0 })), "The mock server needs the desktop app: a browser tab can't do it.");
+  assert.equal(await failure(host.oauthWait("/cb", "s", 5)), "OAuth 2.0 sign-in needs the desktop app or the local agent: a browser tab can't do it.");
+  assert.equal(await failure(host.mockStart({ routes: [], port: 0, cors: false, delayMs: 0 })), "The mock server needs the desktop app or the local agent: a browser tab can't do it.");
   await host.oauthCancel();
   await host.mockStop();
   assert.deepEqual(await host.mockLog(0), { entries: [], next: 0, running: false, port: 0 });

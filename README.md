@@ -22,10 +22,28 @@ pnpm build:web     # writes dist-web/, which can be hosted anywhere
 pnpm preview:web   # try it at http://localhost:4173
 ```
 
-What differs from the desktop app: requests go out with the browser's `fetch`, so only servers that allow
-cross-origin calls (CORS) answer, and the browser hides some response headers and won't send others. Collections are
-kept in the browser: export one to keep a copy (Export), and Import brings it back. There is no mock server, and
-OAuth 2.0 authorization code needs the desktop app (client credentials work if the provider allows browser calls).
+On its own a browser limits it: requests go out with `fetch`, so only servers that allow cross-origin calls (CORS)
+answer, a browser can't read files from a path, turn off the certificate check or show a redirect, and it can't listen
+for a mock server or a sign-in. Collections are kept in the browser: export one to keep a copy (Export), and Import
+brings it back. **The local agent removes every one of those limits.**
+
+### The local agent
+
+The agent is the desktop app's own engine (the Rust code that sends requests, reads files and folders, runs the mock
+server and listens for the OAuth redirect) as a small program on your computer. Start it, paste the pairing code it
+prints into **Local agent** in the web app, and the web app does everything the desktop app does:
+
+```sh
+pnpm agent                 # prints a pairing code and listens on 127.0.0.1:47831
+pnpm agent -- --port 5000  # another port (put the same one in the web app)
+pnpm agent -- --new-code   # a new pairing code (the web app has to be paired again)
+```
+
+Only your computer can reach it (it listens on 127.0.0.1 and checks the Host header), and only a page that has the
+pairing code gets answers, so another website can't use it. The code is saved in your user folder, so you pair once. A
+recent Chrome asks once whether the page may reach a program on your own computer; allow it. Keep the agent's window
+open while you use the web app. To build it without `pnpm`: `cargo build --release --bin play-request-agent` in
+`src-tauri/`.
 
 ## Command line
 

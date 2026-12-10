@@ -13,6 +13,7 @@ command-line runner uses the same logic without a UI.
 | Run the desktop app with hot reload | `pnpm tauri dev` |
 | Work on the UI in a plain browser tab | `pnpm exec vite --mode web` (http://localhost:1420) |
 | Run a collection from the terminal | `pnpm cli run <folder or Postman .json> -e env.txt` |
+| Give the web app the desktop engine (CORS-free requests, files, folders, mock, sign-in) | `pnpm agent`, then paste its code into Local agent |
 | Check types and bundle the UI | `pnpm build` |
 | Build the web app | `pnpm build:web`, then `pnpm preview:web` (http://localhost:4173) |
 | Build the desktop app (just the program) | `pnpm tauri build --no-bundle` |
@@ -50,13 +51,17 @@ src/                the UI and all shared logic (TypeScript)
   scriptCore.ts     the pm.* script API; script.worker.ts runs it in a Web Worker
   postman.ts        Postman v2.1 import;  curl.ts, snippets.ts: cURL import and code snippets
   host.ts           what the UI needs from its platform (the interface)
-  hostTauri.ts      the desktop implementation: one Rust command per call
+  engine.ts         the Rust commands as host calls: written once, used by the desktop app and by the agent link
+  hostTauri.ts      the desktop implementation: engine.ts over Tauri's invoke
   hostWeb.ts        the web implementation: fetch, and collections in IndexedDB (collectionStore.ts, idbStore.ts)
+  agent.ts          the web app's link to the local agent: pairing code, port, state;  hostAgent.ts: the web host that
+                    uses the real engine while the agent is connected;  AgentPanel.tsx: the sidebar panel
   *.test.ts         tests, next to the code they test
 cli/                the command-line runner (Node), using the same src/ logic
 src-tauri/          the desktop app's Rust side
   src/http.rs       send and prepare_request;  collections.rs: request files;  oauth.rs: the redirect listener
   src/mock.rs       the local mock server;  lib.rs: registers every command
+  src/agent.rs      the local agent: the same commands over 127.0.0.1 with a pairing code;  src/bin/play-request-agent.rs starts it
   tauri.conf.json   window, build commands, security policy (CSP)
 vite.config.ts      one config for the desktop and web builds (--mode web swaps the host)
 ```

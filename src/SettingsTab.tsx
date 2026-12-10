@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, type RequestSettings } from "./settings";
 
 /** The request's Settings tab: how it is sent (timeout, redirects, certificate check). Saved with the request. */
 export function SettingsTab({ value, onChange }: { value: RequestSettings; onChange: (s: RequestSettings) => void }) {
-  const web = host.platform.web;
+  const web = !host.platform.engine; // a browser alone: read while drawing, since the local agent can connect
   // What is typed, which may be empty or half a number for a moment; the setting only changes when it is a whole number.
   const [typed, setTyped] = useState(String(value.timeoutSecs));
   return (
@@ -31,7 +31,7 @@ export function SettingsTab({ value, onChange }: { value: RequestSettings; onCha
       </label>
       <p className="hint">
         {web
-          ? "Off, a browser hides what a redirect says, so a redirect shows as an error here. The desktop app shows the redirect itself (its status and Location)."
+          ? "Off, a browser hides what a redirect says, so a redirect shows as an error here. The desktop app and the local agent show the redirect itself (its status and Location)."
           : "Off, the redirect itself is shown (its status and Location header) instead of the page it points to."}
       </p>
       <label>
@@ -46,7 +46,7 @@ export function SettingsTab({ value, onChange }: { value: RequestSettings; onCha
       </label>
       <p className="hint">
         {web
-          ? "A browser always checks it and can't be told not to. The desktop app can."
+          ? "A browser always checks it and can't be told not to. The desktop app and the local agent can."
           : "Turn it off only for servers you trust, such as a local one with a self-signed certificate."}
       </p>
     </div>

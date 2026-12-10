@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { host } from "./host";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { host, agent } from "./host";
+import { AgentPanel } from "./AgentPanel";
+import { isFolderPath } from "./hostAgent";
 import { EnvironmentBar, useEnvironments } from "./Environments";
 import { Collections, folderName, useCollectionRoots } from "./Collections";
 import { ImportButton } from "./Import";
@@ -18,9 +20,27 @@ import "./App.css";
 
 const blankTab = (root: string | null): T.NewTab<Start> => ({ root, saved: null, label: NEW_NAME, dirty: false, start: { draft: EMPTY, name: NEW_NAME } });
 
+const noSubscribe = () => () => {};
+const noState = () => null;
+
 function App() {
+  // The web app's link to the local agent. Drawing again when it connects or goes away is what turns on files, folders,
+  // the mock server and the rest, since each screen reads `host.platform.engine` as it draws.
+  useSyncExternalStore(agent ? agent.subscribe : noSubscribe, agent ? agent.state : noState);
+  useEffect(() => {
+    const link = agent;
+    if (!link?.hasCode()) return;
+    void link.refresh();
+    const again = () => void link.refresh(); // back to the window: the agent may have been started or stopped meanwhile
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, []);
+
   const [roots, setRoots] = useCollectionRoots();
   const [listVersion, setListVersion] = useState(0);
+  // The lists of requests are read again when a request is saved or deleted, and when the local agent connects or goes away
+  // (a collection that is a folder on this computer can only be read while it is connected).
+  const listKey = listVersion * 2 + (host.platform.engine ? 1 : 0);
   const [envState, setEnvState] = useEnvironments();
   const vars = envState.envs[envState.active]?.vars ?? "";
   const envName = envState.envs[envState.active]?.name ?? null;
@@ -84,7 +104,7 @@ function App() {
         ...roots.flatMap((root) => [
           { id: `run:${root}`, label: `Run ${folderName(root)}`, hint: "all requests", run: () => runAll(root) },
           { id: `runner:${root}`, label: `Runner options for ${folderName(root)}`, run: () => showRunner(root) },
-          ...(host.platform.web ? [] : [{ id: `mock:${root}`, label: `Mock server for ${folderName(root)}`, run: () => (setRunnerRoot(null), setMockRoot(root)) }]),
+          ...(host.platform.engine && isFolderPath(root) ? [{ id: `mock:${root}`, label: `Mock server for ${folderName(root)}`, run: () => (setRunnerRoot(null), setMockRoot(root)) }] : []),
         ]),
         ...envState.envs.map((env, i) => ({
           id: `env:${i}`,
@@ -132,7 +152,7 @@ function App() {
       <Collections
         roots={roots}
         setRoots={setRoots}
-        version={listVersion}
+        version={listKey}
         current={{ root: shown.root, saved: shown.saved }}
         onOpen={openRequest}
         onNew={(root) => setTabs((s) => T.open(s, blankTab(root)))}
@@ -152,6 +172,7 @@ function App() {
             <button type="button" title="Ctrl+K" onClick={() => setPaletteOpen(true)}>
               Search or run a command
             </button>
+            {agent && <AgentPanel agent={agent} />}
           </>
         }
       />
@@ -221,7 +242,7 @@ function App() {
           <RunBar
             root={barRoot}
             label={folderName(barRoot)}
-            version={listVersion}
+            version={listKey}
             run={run}
             onRun={() => runAll(barRoot)}
             onStop={stopRun}

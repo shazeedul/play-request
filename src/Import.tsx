@@ -38,7 +38,7 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
         continue;
       }
       if (!root) {
-        out.push(`${label}: ${host.platform.web ? "add a collection" : "open a collection folder"} first; imported requests are saved into it.`);
+        out.push(`${label}: ${host.platform.engine ? "open a collection folder" : "add a collection"} first; imported requests are saved into it.`);
         continue;
       }
       // Each import gets its own subfolder; re-importing makes "Name (2)" rather than overwriting anything.
