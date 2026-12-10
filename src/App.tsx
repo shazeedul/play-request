@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { host, agent } from "./host";
 import { AgentPanel } from "./AgentPanel";
+import { DesktopAgentPanel } from "./DesktopAgentPanel";
 import { isFolderPath } from "./hostAgent";
 import { EnvironmentBar, useEnvironments } from "./Environments";
 import { Collections, folderName, useCollectionRoots } from "./Collections";
@@ -173,6 +174,7 @@ function App() {
               Search or run a command
             </button>
             {agent && <AgentPanel agent={agent} />}
+            {!host.platform.web && <DesktopAgentPanel />}
           </>
         }
       />

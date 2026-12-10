@@ -13,7 +13,7 @@
 
 use std::convert::Infallible;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Bytes, Incoming};
@@ -21,9 +21,10 @@ use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 
 use crate::{collections, http, mock, oauth};
 
@@ -73,22 +74,103 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 
-/// Serves until the process ends. `listener` is bound to 127.0.0.1; `token` is the pairing code.
-pub async fn serve(listener: TcpListener, token: String) {
+/// Serves until `stop` says so (connections already open finish what they are doing). `listener` is bound to 127.0.0.1;
+/// `token` is the pairing code.
+pub async fn serve(listener: TcpListener, token: String, mut stop: watch::Receiver<bool>) {
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     let token: Arc<str> = token.into();
     loop {
-        let Ok((stream, _)) = listener.accept().await else {
-            continue;
+        let stream = tokio::select! {
+            accepted = listener.accept() => match accepted {
+                Ok((stream, _)) => stream,
+                Err(_) => continue,
+            },
+            _ = stop.changed() => return,
         };
         let token = token.clone();
+        let mut conn_stop = stop.clone();
         tauri::async_runtime::spawn(async move {
             let service = service_fn(move |req| handle(req, token.clone(), port));
-            let _ = hyper::server::conn::http1::Builder::new()
-                .serve_connection(TokioIo::new(stream), service)
-                .await;
+            let conn = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), service);
+            tokio::pin!(conn);
+            tokio::select! {
+                _ = conn.as_mut() => {}
+                // Turned off: finish the request in flight, then close, so a page that kept its connection open can't go on using it.
+                _ = conn_stop.changed() => {
+                    conn.as_mut().graceful_shutdown();
+                    let _ = conn.await;
+                }
+            }
         });
     }
+}
+
+/// Serves until the process ends (the standalone agent).
+pub async fn serve_forever(listener: TcpListener, token: String) {
+    let (_keep, stop) = watch::channel(false); // the sender lives as long as this call, so the server is never told to stop
+    serve(listener, token, stop).await;
+}
+
+// The desktop app can run the agent itself, so one program is enough: the user turns it on in the app, and the web app
+// is paired with the code shown there (the same code the standalone agent keeps, so pairing is once whichever runs).
+
+struct Running {
+    stop: watch::Sender<bool>,
+    port: u16,
+    token: String,
+}
+
+static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+
+/// Whether this app is serving the web app, and what the web app needs to pair with it.
+#[derive(Serialize, Debug)]
+pub struct AgentStatus {
+    running: bool,
+    port: u16,
+    code: String,
+}
+
+fn status() -> AgentStatus {
+    match RUNNING.lock().unwrap().as_ref() {
+        Some(r) => AgentStatus { running: true, port: r.port, code: r.token.clone() },
+        None => AgentStatus { running: false, port: 0, code: String::new() },
+    }
+}
+
+/// Starts serving on 127.0.0.1 (port 0 picks a free one) with this pairing code.
+pub async fn start_with(port: u16, token: String) -> Result<AgentStatus, String> {
+    if RUNNING.lock().unwrap().is_some() {
+        return Err("The agent is already on in this app.".into());
+    }
+    let listener = TcpListener::bind(("127.0.0.1", port)).await.map_err(|e| {
+        format!("Can't listen on 127.0.0.1:{port}: {e}. Is the standalone agent (pnpm agent) already running? Stop it, or use another port.")
+    })?;
+    let bound = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let (stop, rx) = watch::channel(false);
+    tauri::async_runtime::spawn(serve(listener, token.clone(), rx));
+    *RUNNING.lock().unwrap() = Some(Running { stop, port: bound, token });
+    Ok(status())
+}
+
+/// Lets the web app use this app's engine: starts the agent on `port` with the saved pairing code.
+#[tauri::command]
+pub async fn agent_start(port: u16) -> Result<AgentStatus, String> {
+    let token = load_or_create_token(false)
+        .map_err(|e| format!("Can't save the pairing code to {}: {e}", token_path().display()))?;
+    start_with(port, token).await
+}
+
+/// Stops it. Requests the web app already has in flight finish; nothing new gets in.
+#[tauri::command]
+pub fn agent_stop() {
+    if let Some(r) = RUNNING.lock().unwrap().take() {
+        let _ = r.stop.send(true);
+    }
+}
+
+#[tauri::command]
+pub fn agent_status() -> AgentStatus {
+    status()
 }
 
 type Reply = Response<Full<Bytes>>;
@@ -323,7 +405,7 @@ mod tests {
         tauri::async_runtime::block_on(async {
             let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
             let addr = listener.local_addr().unwrap().to_string();
-            tauri::async_runtime::spawn(serve(listener, TOKEN.to_string()));
+            tauri::async_runtime::spawn(serve_forever(listener, TOKEN.to_string()));
             addr
         })
     }
@@ -545,6 +627,47 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(300));
         rpc(&addr, "oauth_cancel", json!({}));
         assert_eq!(waiter.join().unwrap(), json!({ "err": "Sign-in cancelled." }));
+    }
+
+    #[test]
+    fn the_app_can_run_the_agent_itself_and_stop_it() {
+        // `start_with` takes the code, so no real pairing code file is touched here.
+        assert!(!agent_status().running);
+        let on = tauri::async_runtime::block_on(start_with(0, TOKEN.to_string())).unwrap();
+        assert!(on.running && on.port > 0 && on.code == TOKEN);
+        assert_eq!((agent_status().running, agent_status().port), (true, on.port));
+        let again = tauri::async_runtime::block_on(start_with(0, TOKEN.to_string())).unwrap_err();
+        assert!(again.contains("already on"), "{again}");
+        let addr = format!("127.0.0.1:{}", on.port);
+        assert_eq!(rpc(&addr, "ping", json!({})), json!({ "ok": "pong" }));
+
+        agent_stop();
+        assert!(!agent_status().running);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(std::net::TcpStream::connect(&addr).is_err(), "nothing listens after it is turned off");
+
+        // a page that kept its connection open must not be able to go on using the agent once it is off
+        let on = tauri::async_runtime::block_on(start_with(0, TOKEN.to_string())).unwrap();
+        let mut kept = std::net::TcpStream::connect(format!("127.0.0.1:{}", on.port)).unwrap();
+        kept.set_read_timeout(Some(std::time::Duration::from_secs(3))).unwrap();
+        let ask = format!("GET /hello HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", on.port);
+        let answered = |kept: &mut std::net::TcpStream| {
+            kept.write_all(ask.as_bytes()).ok()?;
+            let mut buf = [0u8; 2048];
+            let n = kept.read(&mut buf).ok()?;
+            (n > 0).then(|| String::from_utf8_lossy(&buf[..n]).into_owned())
+        };
+        assert!(answered(&mut kept).is_some_and(|r| r.starts_with("HTTP/1.1 200")), "answers while on");
+        agent_stop();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(answered(&mut kept).is_none(), "the open connection is closed once it is off");
+
+        // a port that is taken (by the standalone agent, say) says so, and leaves it off
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let err = tauri::async_runtime::block_on(start_with(port, TOKEN.to_string())).unwrap_err();
+        assert!(err.contains(&format!("127.0.0.1:{port}")) && err.contains("standalone agent"), "{err}");
+        assert!(!agent_status().running);
     }
 
     #[test]

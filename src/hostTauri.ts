@@ -20,6 +20,9 @@ export function createTauriHost({ invoke, pickFolder, pickFile, openUrl }: Deps)
   return {
     platform: { web: false, engine: true },
     ...engineCalls(invoke),
+    agentStatus: () => invoke("agent_status"),
+    agentStart: (port) => invoke("agent_start", { port }),
+    agentStop: () => invoke("agent_stop"),
     pickFolder,
     pickFile,
     openUrl,

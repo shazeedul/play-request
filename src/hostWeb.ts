@@ -36,7 +36,7 @@ export function describeFailure(e: unknown, url: string, pageProtocol: string, t
     // keep the text as typed
   }
   const mixed = pageProtocol === "https:" && url.startsWith("http:") ? "This page is https, and a browser won't call an http address from it. " : "";
-  return `The browser couldn't complete this request to ${origin}. ${mixed}Either the server isn't reachable, or it doesn't allow requests from this web app (CORS), which a browser can't get around. The desktop app and the local agent have no such limit.`;
+  return `The browser couldn't complete this request to ${origin}. ${mixed}Either the server isn't reachable, or it doesn't allow requests from this web app (CORS), which a browser can't get around. Connect the local agent (Local agent, in the sidebar) and this request goes through, or use the desktop app.`;
 }
 
 /**
@@ -100,6 +100,13 @@ export function createWebHost(d: Deps): Host {
     }),
     oauthCancel: async () => {},
     openUrl: async (url) => d.openLink(url),
+
+    // The web app is the one that connects to an agent; it doesn't run one.
+    agentStatus: async () => ({ running: false, port: 0, code: "" }),
+    agentStart: text(async () => {
+      throw needsDesktop("Letting a web app use this app's engine");
+    }),
+    agentStop: async () => {},
 
     mockStart: text(async () => {
       throw needsDesktop("The mock server");

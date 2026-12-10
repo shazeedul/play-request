@@ -10,6 +10,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            agent::agent_start,
+            agent::agent_stop,
+            agent::agent_status,
             http::send,
             http::cancel_send,
             http::prepare_request,

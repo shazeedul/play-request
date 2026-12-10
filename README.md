@@ -39,6 +39,11 @@ pnpm agent -- --port 5000  # another port (put the same one in the web app)
 pnpm agent -- --new-code   # a new pairing code (the web app has to be paired again)
 ```
 
+If you already run the desktop app you don't need the second program: open **Web app link** in its sidebar, press Turn on,
+and paste the code it shows into the web app. It is off until you turn it on, and it comes back on when the app starts if
+you left it on. The standalone agent and the desktop app share one pairing code, so you pair once whichever you use (only
+one of them can listen on the port at a time).
+
 Only your computer can reach it (it listens on 127.0.0.1 and checks the Host header), and only a page that has the
 pairing code gets answers, so another website can't use it. The code is saved in your user folder, so you pair once. A
 recent Chrome asks once whether the page may reach a program on your own computer; allow it. Keep the agent's window

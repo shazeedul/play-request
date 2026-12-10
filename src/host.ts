@@ -7,6 +7,9 @@ import type { Res } from "./Response";
 // web build can implement the same calls with fetch and the browser's storage. UI code imports `host` from here and
 // never talks to Tauri directly.
 
+/** Whether this app is serving a web app, and what the web app pairs with. */
+export type AgentLink = { running: boolean; port: number; code: string };
+
 export type MockLogEntry = { id: number; time: number; method: string; path: string; status: number; matched: string | null; ms: number };
 export type MockLogPage = { entries: MockLogEntry[]; next: number; running: boolean; port: number };
 
@@ -46,6 +49,14 @@ export type Host = {
   oauthCancel(): Promise<void>;
   /** Opens a link in the user's browser. */
   openUrl(url: string): Promise<void>;
+
+  /**
+   * Desktop only: let a web app in a browser on this computer use this app's engine (the local agent, run by the app itself).
+   * `code` is the pairing code the web app is given. On the web these say it isn't possible (it is the web app).
+   */
+  agentStatus(): Promise<AgentLink>;
+  agentStart(port: number): Promise<AgentLink>;
+  agentStop(): Promise<void>;
 
   /** The local mock server. `mockStart` resolves to the port it listens on. */
   mockStart(a: { routes: MockRoute[]; port: number; cors: boolean; delayMs: number }): Promise<number>;

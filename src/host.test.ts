@@ -57,6 +57,9 @@ test("every host call names a registered Rust command with exactly its parameter
   await host.mockStart({ routes: [], port: 0, cors: false, delayMs: 0 });
   await host.mockStop();
   await host.mockLog(0);
+  await host.agentStatus();
+  await host.agentStart(47831);
+  await host.agentStop();
 
   for (const { command, keys } of calls) {
     assert.ok(registered.has(command), `${command} is not in generate_handler!`);

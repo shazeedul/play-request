@@ -13,7 +13,7 @@ command-line runner uses the same logic without a UI.
 | Run the desktop app with hot reload | `pnpm tauri dev` |
 | Work on the UI in a plain browser tab | `pnpm exec vite --mode web` (http://localhost:1420) |
 | Run a collection from the terminal | `pnpm cli run <folder or Postman .json> -e env.txt` |
-| Give the web app the desktop engine (CORS-free requests, files, folders, mock, sign-in) | `pnpm agent`, then paste its code into Local agent |
+| Give the web app the desktop engine (CORS-free requests, files, folders, mock, sign-in) | `pnpm agent`, or turn on Web app link in the desktop app; paste the code into Local agent |
 | Check types and bundle the UI | `pnpm build` |
 | Build the web app | `pnpm build:web`, then `pnpm preview:web` (http://localhost:4173) |
 | Build the desktop app (just the program) | `pnpm tauri build --no-bundle` |
@@ -61,7 +61,8 @@ cli/                the command-line runner (Node), using the same src/ logic
 src-tauri/          the desktop app's Rust side
   src/http.rs       send and prepare_request;  collections.rs: request files;  oauth.rs: the redirect listener
   src/mock.rs       the local mock server;  lib.rs: registers every command
-  src/agent.rs      the local agent: the same commands over 127.0.0.1 with a pairing code;  src/bin/play-request-agent.rs starts it
+  src/agent.rs      the local agent: the same commands over 127.0.0.1 with a pairing code, and agent_start / agent_stop /
+                    agent_status so the desktop app can run it itself;  src/bin/play-request-agent.rs starts it standalone
   tauri.conf.json   window, build commands, security policy (CSP)
 vite.config.ts      one config for the desktop and web builds (--mode web swaps the host)
 ```

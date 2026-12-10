@@ -50,7 +50,7 @@ test("a refused or unreachable server is explained: the browser can't say which,
     const err = await host.send(base).then(() => null, (e) => e);
     assert.equal(typeof err, "string", "rejects with text, like a Rust command");
     assert.match(err, /^The browser couldn't complete this request to http:\/\/api\.test\. Either the server isn't reachable, or it doesn't allow requests from this web app \(CORS\)/);
-    assert.match(err, /The desktop app and the local agent have no such limit\.$/);
+    assert.match(err, /Connect the local agent \(Local agent, in the sidebar\) and this request goes through, or use the desktop app\.$/);
     assert.ok(!err.includes("https"), "no https hint on an http page");
   }
   // An https page can't call an http address at all.
