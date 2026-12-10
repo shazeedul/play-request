@@ -127,7 +127,6 @@ test("OAuth 2.0 settings are imported for client credentials and authorization c
 test("bodies: raw languages, forms as editable lines (what can't fit is counted), unsupported modes reported, scripts counted", () => {
   const raw = (body: string, language?: string) => ({ mode: "raw", raw: body, ...(language ? { options: { raw: { language } } } : {}) });
   const r = collection({
-    event: [{ listen: "test", script: { exec: ["pm.test('x')"] } }],
     item: [
       { name: "json", request: { url: "x", body: raw('{"a":1}', "json") } },
       { name: "text", request: { url: "x", body: raw("hello") } },
@@ -167,7 +166,6 @@ test("bodies: raw languages, forms as editable lines (what can't fit is counted)
   assert.deepEqual([f["gql2"].testScript, f["multipart"].preScript], ["x", ""]); // blank lines are no script
   assert.deepEqual(notesOf(r), [
     "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
-    "1 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
     '2 request(s) have a "graphql" body, which is not supported yet, so the body was left empty.',
     "1 file(s) in request bodies are referenced by the path they had in Postman. Check that each is at that path on this computer (the desktop app and the command line read them; a browser can't).",
     "2 form field(s) were left out: a field name can't contain a colon, start with //, or span lines.",
@@ -213,7 +211,7 @@ test("files: a file field is `name: @path` (one line per file), a binary body is
   ]);
 });
 
-test("request-level scripts are imported, folder- and collection-level ones are reported", () => {
+test("request-level scripts are imported as written, and a request with only one script above it just has that script", () => {
   const script = (listen: string, exec: string[] | string) => ({ listen, script: { type: "text/javascript", exec } });
   const r = collection({
     event: [script("test", ["// collection level"])],
@@ -225,12 +223,50 @@ test("request-level scripts are imported, folder- and collection-level ones are 
     ],
   });
   const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
-  assert.deepEqual([f["F/both"].preScript, f["F/both"].testScript], ["const a = 1;\npm.environment.set('a', a);", "pm.test('x', () => {});"]);
-  assert.deepEqual([f["plain"].preScript, f["plain"].testScript], ["", ""]);
+  // plain: the collection's test script is the only one that applies to it, so it is copied as it is.
+  assert.deepEqual([f["plain"].preScript, f["plain"].testScript], ["", "// collection level"]);
+  assert.deepEqual(
+    [f["F/both"].preScript, f["F/both"].testScript],
+    [
+      '// folder "F"\n{\n// folder level\n}\n\n// this request\n{\nconst a = 1;\npm.environment.set(\'a\', a);\n}',
+      '// collection "API"\n{\n// collection level\n}\n\n// this request\n{\npm.test(\'x\', () => {});\n}',
+    ],
+  );
   assert.deepEqual(notesOf(r), [
-    "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
-    "2 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
+    "2 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
+    "2 request(s) got the script of their folder or collection added to their own, in the order Postman runs them (collection, then folder, then request). Each copy stands alone: editing one changes only that request.",
   ]);
+  assert.equal(notesOf(collection({ item: [{ name: "alone", event: [script("test", "x")], request: { url: "x" } }] })).some((n) => n.includes("got the script")), false);
+});
+
+test("inherited scripts run collection, then folder, then sub-folder, then request, each on its own, before and after", () => {
+  const script = (listen: string, code: string) => ({ listen, script: { exec: [code] } });
+  const both = (who: string) => [script("prerequest", `const who = "${who}"; log("before " + who);`), script("test", `const who = "${who}"; log("after " + who);`)];
+  const r = collection({
+    event: both("collection"),
+    item: [
+      { name: "Outer", event: both("outer"), item: [
+        { name: "Inner", event: both("inner"), item: [{ name: "deep", event: both("request"), request: { url: "x" } }] },
+        { name: "shallow", request: { url: "x" } },
+      ] },
+      { name: "top", request: { url: "x" } },
+    ],
+  });
+  const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
+  // Run the copies for real: every script declares the same `const`, which only works because each is in its own block.
+  const ran = (code: string) => {
+    const log: string[] = [];
+    new Function("log", code)((s: string) => log.push(s));
+    return log;
+  };
+  assert.deepEqual(ran(f["Outer/Inner/deep"].preScript), ["before collection", "before outer", "before inner", "before request"]);
+  assert.deepEqual(ran(f["Outer/Inner/deep"].testScript), ["after collection", "after outer", "after inner", "after request"]);
+  assert.deepEqual(ran(f["Outer/shallow"].preScript), ["before collection", "before outer"]);
+  assert.deepEqual(ran(f["top"].testScript), ["after collection"]); // only the collection's applies
+  // A folder with no script of its own adds nothing, and a script that is only blank lines is no script.
+  const blank = collection({ event: [script("test", "  \n ")], item: [{ name: "F", item: [{ name: "r", request: { url: "x" } }] }] });
+  assert.deepEqual([blank.requests[0].file.preScript, blank.requests[0].file.testScript], ["", ""]);
+  assert.deepEqual(notesOf(blank), []);
 });
 
 test("saved examples are imported with their request and response", () => {

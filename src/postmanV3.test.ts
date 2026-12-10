@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isV3File, parseCollectionFolder, type SourceFile } from "./postmanV3.ts";
-import type { Imported } from "./postman.ts";
+import { inheritedScriptsNote, type Imported } from "./postman.ts";
 
 // The files are shaped like a real export of Postman's Native Git format (collection and folder `.resources/definition.yaml`,
 // `*.request.yaml` with `$kind: http-request`, sparse `order`, scripts inline, `*.environment.yaml`).
@@ -221,8 +221,15 @@ test("a collection folder: folders in order, requests with their fields, names t
   assert.deepEqual([login.method, login.url, login.bodyType], ["POST", "{{baseUrl}}/login", "json"]);
   assert.equal(login.headers, "Content-Type: application/json\nX-Trace: abc"); // a map of headers
   assert.equal(login.body, '{\n  "user": "{{user}}",\n  "ttl": {{ttl}}\n}'); // the template stays as written, variables and all
-  assert.equal(login.preScript, "console.log('before');");
-  assert.equal(login.testScript, "pm.test('ok', () => pm.response.to.have.status(200));\npm.collectionVariables.set('token', pm.response.json().token);\npm.test('second', () => {});");
+  assert.equal(login.preScript, "console.log('before');"); // nothing above it runs before the request
+  // The collection's script runs after every request, and before the request's own: both are in this request's script.
+  assert.equal(
+    login.testScript,
+    [
+      '// collection "Shop API"', "{", "pm.test('fast', () => {});", "}", "",
+      "// this request", "{", "pm.test('ok', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('token', pm.response.json().token);", "pm.test('second', () => {});", "}",
+    ].join("\n"),
+  );
   assert.deepEqual(login.auth, { type: "none" }); // the folder says noauth, which beats the collection's bearer
 
   const list = by["02 Orders/List orders"];
@@ -231,6 +238,8 @@ test("a collection folder: folders in order, requests with their fields, names t
   assert.equal(list.headers, "Accept: application/json\n// X-Off: 1"); // a list of headers, a disabled one commented out
   assert.deepEqual(list.settings, { followRedirects: false, verifySsl: false });
   assert.deepEqual(list.auth, { type: "bearer", token: "{{token}}" }); // inherited from the collection through the folder
+  // With one script above and none of its own, a request just has that script: the folder's before, the collection's after.
+  assert.deepEqual([list.preScript, list.testScript], ["console.log(1)", "pm.test('fast', () => {});"]);
   assert.equal(list.examples?.length, 1);
   assert.deepEqual(list.examples?.[0], {
     name: "Two orders", savedAt: "", request: { method: "GET", url: "{{baseUrl}}/orders", bodyType: "none", body: "" },
@@ -253,8 +262,8 @@ test("a collection folder: folders in order, requests with their fields, names t
 test("what can't be imported is counted in the notes, and nothing is lost silently", () => {
   const [shop] = collections(parseCollectionFolder(files));
   assert.deepEqual(shop.notes, [
-    "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
-    "2 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
+    "6 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
+    inheritedScriptsNote(6), // all six: the collection's test script applies to each, the folder's before-script to five
     '1 request(s) use "digest" auth, which is not supported yet, so they have no auth.',
     "1 saved example(s) were imported with their requests (Examples tab).",
     '1 request(s) have a "graphql" body, which is not supported yet, so the body was left empty.',

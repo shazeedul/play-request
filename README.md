@@ -68,7 +68,9 @@ pnpm cli --help
 **Import file** takes Postman collections and environments (`.json`), a single `.environment.yaml`, a `.env` file, or a
 collection exported from this app. **Import folder** takes a Postman Collection v3 folder: pick the collection's folder
 (or the `postman/` folder with several collections and environments). It works the same on the desktop and in the browser.
-Whatever can't be imported (collection-level scripts, GraphQL bodies, some auth types) is listed in the summary.
+A collection's and a folder's scripts are copied into each request they apply to, in the order Postman runs them (collection,
+then folder, then request), so the pass and fail results match. Whatever can't be imported (GraphQL bodies, some auth types)
+is listed in the summary.
 
 Exit code 0 when everything passed, 1 when a request or test failed, 2 when the command or a file was wrong. Reports:
 `cli` (terminal), `json` and `junit`. Not supported yet: OAuth 2.0 authorization code (it needs the app's browser

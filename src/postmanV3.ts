@@ -1,8 +1,9 @@
 import { parse as parseYaml } from "yaml";
 import type { Example } from "./examples.ts";
 import {
-  bump, convertAuth, fileSafe, fillPathVars, formLines, isObj, list, oneLine, orderNote, text, varLines,
-  type Imported, type RequestFile,
+  addScripts, bump, convertAuth, fileSafe, fillPathVars, formLines, inheritedScriptsNote, isObj, joinScripts, list, noScripts, oneLine,
+  orderNote, text, varLines,
+  type Imported, type RequestFile, type Scripts,
 } from "./postman.ts";
 import type { RequestSettings } from "./settings.ts";
 
@@ -79,7 +80,7 @@ type Counts = {
   otherKinds: Map<string, number>;
   files: number;
   scripts: number;
-  skippedScripts: number;
+  inheritedScripts: number; // requests that got a folder's or the collection's script added to their own
   examples: number;
   disabledQuery: number;
 };
@@ -131,8 +132,6 @@ function scriptCode(scripts: unknown, kind: "beforeRequest" | "afterResponse"): 
     .join("\n");
   return code.trim() ? code : "";
 }
-const hasScripts = (scripts: unknown) => list(scripts).some((s) => isObj(s) && text(s.code).trim());
-
 function settingsOf(s: unknown): Partial<RequestSettings> {
   if (!isObj(s)) return {};
   return {
@@ -223,7 +222,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
     const name = text(rootDef?.name) || base(root) || "Imported collection";
     const counts: Counts = {
       unsupportedAuth: new Map(), authNotes: new Set(), unsupportedBody: new Map(), formNotes: new Map(), otherKinds: new Map(),
-      files: 0, scripts: 0, skippedScripts: 0, examples: 0, disabledQuery: 0,
+      files: 0, scripts: 0, inheritedScripts: 0, examples: 0, disabledQuery: 0,
     };
     const requests: { path: string; file: RequestFile }[] = [];
     const used = new Set<string>(); // lowercase "folder/name", since Windows ignores case
@@ -236,10 +235,11 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
       return leaf;
     };
 
-    const walk = (dir: string, folder: string, inherited: unknown) => {
+    const walk = (dir: string, folder: string, inherited: unknown, scripts: Scripts) => {
       const info = dirs.get(dir);
       const def = info?.definition;
-      if (hasScripts(def?.scripts)) counts.skippedScripts++; // for a folder, and for the collection itself
+      const from = dir === root ? `collection "${oneLine(name)}"` : `folder "${oneLine(text(def?.name) || base(dir))}"`;
+      const here = addScripts(scripts, from, scriptCode(def?.scripts, "beforeRequest"), scriptCode(def?.scripts, "afterResponse"));
       const folderAuth = def?.auth;
       const set = isObj(folderAuth) && text(folderAuth.type) !== "inherit" ? folderAuth : inherited;
 
@@ -253,8 +253,10 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
         }
         const requestAuth = doc.auth;
         const own = isObj(requestAuth) && text(requestAuth.type) !== "inherit" ? requestAuth : set;
-        const preScript = scriptCode(doc.scripts, "beforeRequest");
-        const testScript = scriptCode(doc.scripts, "afterResponse");
+        const mine = addScripts(here, "this request", scriptCode(doc.scripts, "beforeRequest"), scriptCode(doc.scripts, "afterResponse"));
+        const preScript = joinScripts(mine.pre);
+        const testScript = joinScripts(mine.test);
+        if (here.pre.length || here.test.length) counts.inheritedScripts++;
         if (preScript || testScript) counts.scripts++;
         const body = bodyOf(doc.body, counts);
         const saved = [...list(doc.examples), ...(examples.get(f.path.replace(REQUEST, "")) ?? [])].map((e) => exampleOf(e, counts)).filter((e): e is Example => e !== null);
@@ -286,16 +288,16 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
       for (const d of allDirs) {
         if (d === dir || parent(d) !== dir || base(d).startsWith(".") || /\.resources$/i.test(base(d)) || !inside(d, root)) continue;
         const sub = fileSafe(text(dirs.get(d)?.definition?.name) || base(d));
-        items.push({ order: orderOf(dirs.get(d)?.definition), name: sub, run: () => walk(d, folder ? `${folder}/${sub}` : sub, set) });
+        items.push({ order: orderOf(dirs.get(d)?.definition), name: sub, run: () => walk(d, folder ? `${folder}/${sub}` : sub, set, here) });
       }
       items.sort(byOrder).forEach((item) => item.run());
     };
-    walk(root, "", undefined);
+    walk(root, "", undefined, noScripts);
 
     // Files that couldn't be read are reported once, with the last collection (all of them have been walked by then).
     const notes: string[] = index === roots.length - 1 ? [...problems] : [];
     if (counts.scripts) notes.push(`${counts.scripts} request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.`);
-    if (counts.skippedScripts) notes.push(`${counts.skippedScripts} folder or collection script(s) were not imported; only request-level scripts are supported yet.`);
+    if (counts.inheritedScripts) notes.push(inheritedScriptsNote(counts.inheritedScripts));
     for (const [type, n] of counts.unsupportedAuth) notes.push(`${n} request(s) use "${type}" auth, which is not supported yet, so they have no auth.`);
     notes.push(...counts.authNotes);
     if (counts.examples) notes.push(`${counts.examples} saved example(s) were imported with their requests (Examples tab).`);
