@@ -1,13 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { host } from "./host";
 import { EnvironmentBar, useEnvironments } from "./Environments";
 import { Collections, folderName, useCollectionRoots } from "./Collections";
 import { ImportButton } from "./Import";
 import { RunnerPanel } from "./RunnerPanel";
+import { RunBar } from "./RunBar";
 import { MockPanel } from "./MockPanel";
+import { CommandBar } from "./CommandBar";
+import type { Command } from "./commands";
 import { cleanExamples } from "./examples";
 import { Editor, EMPTY, NEW_NAME, type Start } from "./Editor";
 import { TabStrip } from "./TabStrip";
+import { DEFAULT_RUN, useRun } from "./useRun";
 import * as T from "./openTabs";
 import "./App.css";
 
@@ -33,6 +37,62 @@ function App() {
   const [mockRoot, setMockRoot] = useState<string | null>(null);
 
   const saveRoot = shown.root ?? roots[0] ?? null;
+
+  // The run bar follows a run while it goes on, wherever you are; otherwise it is for the collection you are working in.
+  const { run, start: startRun, stop: stopRun, clear: clearRun } = useRun(commitVars);
+  const barRoot = run?.running ? run.root : saveRoot;
+
+  async function runAll(root: string) {
+    try {
+      startRun(root, await host.listRequests(root), vars, DEFAULT_RUN);
+    } catch (err) {
+      setOpenMsg(`Could not read "${folderName(root)}": ${err}`);
+    }
+  }
+
+  const showRunner = (root: string) => (setMockRoot(null), setRunnerRoot(root));
+
+  // The command bar (Ctrl K): requests of every collection, and what else can be done from the keyboard.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [listed, setListed] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    if (!paletteOpen) return;
+    roots.forEach((root) =>
+      host.listRequests(root).then(
+        (names) => setListed((l) => ({ ...l, [root]: names })),
+        () => {},
+      ),
+    );
+  }, [paletteOpen]);
+  const commands: Command[] = !paletteOpen
+    ? []
+    : [
+        ...roots.flatMap((root) => (listed[root] ?? []).map((n) => ({ id: `open:${root}:${n}`, label: n, hint: folderName(root), run: () => openRequest(root, n) }))),
+        { id: "new", label: "New request", hint: saveRoot ? folderName(saveRoot) : undefined, run: () => setTabs((s) => T.open(s, blankTab(saveRoot))) },
+        { id: "close", label: "Close this tab", run: () => closeTab(shown.id) },
+        ...roots.flatMap((root) => [
+          { id: `run:${root}`, label: `Run ${folderName(root)}`, hint: "all requests", run: () => runAll(root) },
+          { id: `runner:${root}`, label: `Runner options for ${folderName(root)}`, run: () => showRunner(root) },
+          ...(host.platform.web ? [] : [{ id: `mock:${root}`, label: `Mock server for ${folderName(root)}`, run: () => (setRunnerRoot(null), setMockRoot(root)) }]),
+        ]),
+        ...envState.envs.map((env, i) => ({
+          id: `env:${i}`,
+          label: `Use environment ${env.name}`,
+          hint: i === envState.active ? "in use" : undefined,
+          run: () => setEnvState((s) => ({ ...s, active: i })),
+        })),
+        ...(envState.active >= 0 ? [{ id: "env:none", label: "Use no environment", run: () => setEnvState((s) => ({ ...s, active: -1 })) }] : []),
+      ];
 
   async function openRequest(root: string, n: string) {
     const have = tabs.tabs.find((t) => t.root === root && t.saved === n);
@@ -75,29 +135,37 @@ function App() {
         current={{ root: shown.root, saved: shown.saved }}
         onOpen={openRequest}
         onNew={(root) => setTabs((s) => T.open(s, blankTab(root)))}
-        onRun={(root) => (setMockRoot(null), setRunnerRoot(root))}
+        onRun={showRunner}
         onMock={(root) => (setRunnerRoot(null), setMockRoot(root))}
         extra={
-          <ImportButton
-            root={saveRoot}
-            rootLabel={saveRoot ? folderName(saveRoot) : ""}
-            // Switch to an imported environment only if none was selected, so a working setup isn't changed under you.
-            addEnvs={(added) =>
-              setEnvState((s) => ({ envs: [...s.envs, ...added], active: s.active === -1 ? s.envs.length : s.active }))
-            }
-            onImported={() => setListVersion((v) => v + 1)}
-          />
+          <>
+            <ImportButton
+              root={saveRoot}
+              rootLabel={saveRoot ? folderName(saveRoot) : ""}
+              // Switch to an imported environment only if none was selected, so a working setup isn't changed under you.
+              addEnvs={(added) =>
+                setEnvState((s) => ({ envs: [...s.envs, ...added], active: s.active === -1 ? s.envs.length : s.active }))
+              }
+              onImported={() => setListVersion((v) => v + 1)}
+            />
+            <button type="button" title="Ctrl+K" onClick={() => setPaletteOpen(true)}>
+              Search or run a command
+            </button>
+          </>
         }
       />
+      {paletteOpen && <CommandBar commands={commands} onClose={() => setPaletteOpen(false)} />}
       {runnerRoot !== null && (
         <main>
           <RunnerPanel
             key={runnerRoot}
             root={runnerRoot}
             label={folderName(runnerRoot)}
-            vars={vars}
             envName={envName}
-            commitVars={commitVars}
+            run={run}
+            onStart={(names, options) => startRun(runnerRoot, names, vars, options)}
+            onStop={stopRun}
+            onNew={clearRun}
             onClose={() => setRunnerRoot(null)}
           />
         </main>
@@ -148,6 +216,17 @@ function App() {
             onSaved={() => setListVersion((v) => v + 1)}
           />
         ))}
+        {barRoot !== null && roots.includes(barRoot) && (
+          <RunBar
+            root={barRoot}
+            label={folderName(barRoot)}
+            version={listVersion}
+            run={run}
+            onRun={() => runAll(barRoot)}
+            onStop={stopRun}
+            onPanel={() => showRunner(barRoot)}
+          />
+        )}
       </main>
     </div>
   );

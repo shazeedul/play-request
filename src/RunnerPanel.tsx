@@ -1,32 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { host } from "./host";
 import { parseDataFile, type DataRow } from "./data";
-import { authForSend } from "./oauthFlow";
 import { ResponseView } from "./Response";
-import { resultsJson, runCollection, summarize, type Step } from "./runner";
+import { resultsJson, summarize, type RunOptions } from "./runner";
 import { ScriptResults } from "./Script";
-import { runInWorker, scriptSend } from "./scripting";
-import { withLocals } from "./vars";
+import type { RunState } from "./useRun";
 
 type Props = {
   /** The collection folder. */
   root: string;
   label: string;
-  /** The active environment's text, which the run starts with, and its name for display. */
-  vars: string;
+  /** The active environment's name, for display (the run itself starts with its variables, see `onStart`). */
   envName: string | null;
-  /** Saves the environment text a request's scripts changed. */
-  commitVars: (vars: string) => void;
+  /** The app's run. It is shown here when it is a run of this collection. */
+  run: RunState | null;
+  onStart: (names: string[], options: RunOptions) => void;
+  onStop: () => void;
+  /** Forget the run, back to choosing requests. */
+  onNew: () => void;
   onClose: () => void;
 };
 
-// A run can be long; keep what is shown for each request bounded.
-const KEEP_BODY = 64 * 1024;
-
-const endMessage = { done: "Finished.", stopped: "Stopped.", failure: "Stopped at the first failure." };
+export const endMessage = { done: "Finished.", stopped: "Stopped.", failure: "Stopped at the first failure." };
 
 /** The collection runner: choose requests and options, run, and watch the results fill in. */
-export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }: Props) {
+export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew, onClose }: Props) {
   const [names, setNames] = useState<string[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -35,13 +33,12 @@ export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }:
   const [stopOnFailure, setStopOnFailure] = useState(false);
   const [data, setData] = useState<{ file: string; rows: DataRow[] } | null>(null);
   const [dataError, setDataError] = useState("");
-  const [running, setRunning] = useState(false);
-  const [steps, setSteps] = useState<Step[]>([]);
-  const [endedBy, setEndedBy] = useState<keyof typeof endMessage | null>(null);
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [copyMsg, setCopyMsg] = useState("");
-  const [took, setTook] = useState(0);
-  const stop = useRef(false);
+  const mine = run && run.root === root ? run : null;
+  const running = mine?.running ?? false;
+  const steps = mine?.steps ?? [];
+  const endedBy = mine?.endedBy ?? null;
 
   useEffect(() => {
     host.listRequests(root).then(
@@ -57,39 +54,17 @@ export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }:
   const rowCount = data?.rows.length ?? 0;
   const iterationCount = rowCount ? Math.min(Math.max(1, Number(iterations) || 1), rowCount) : Math.max(1, Number(iterations) || 1);
 
-  async function start() {
-    stop.current = false;
-    setSteps([]);
+  function start() {
     setOpen(new Set());
-    setEndedBy(null);
     setCopyMsg("");
-    setRunning(true);
-    const t0 = Date.now();
-    try {
-      const result = await runCollection({
-        names: order,
-        load: async (name) => JSON.parse(await host.loadRequest(root, name)),
-        vars,
-        options: { iterations: Number(iterations) || 1, delayMs: Math.max(0, Number(delay) || 0), stopOnFailure, data: data?.rows ?? [] },
-        send: (payload) => host.send(payload),
-        run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
-        authFor: authForSend,
-        onStep: (step) => setSteps((prev) => [...prev, step.res ? { ...step, res: { ...step.res, body: step.res.body.slice(0, KEEP_BODY) } } : step]),
-        onVars: commitVars,
-        shouldStop: () => stop.current,
-        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-      });
-      setEndedBy(result.endedBy);
-    } catch (err) {
-      setLoadError(String(err));
-    } finally {
-      setTook(Date.now() - t0);
-      setRunning(false);
-    }
+    onStart(order, { iterations: Number(iterations) || 1, delayMs: Math.max(0, Number(delay) || 0), stopOnFailure, data: data?.rows ?? [] });
   }
 
   const summary = summarize(steps);
-  const elapsed = running ? 0 : took;
+  const elapsed = running ? 0 : mine?.took ?? 0;
+  // What the results show comes from the run itself: the options above may have been changed since.
+  const shownIterations = mine?.iterations ?? 1;
+  const shownRows = mine?.rows ?? 0;
   const toggle = (i: number) => setOpen((o) => (o.has(i) ? new Set([...o].filter((x) => x !== i)) : new Set([...o, i])));
 
   return (
@@ -101,7 +76,7 @@ export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }:
         </button>
       </div>
 
-      {loadError && <p className="error">{loadError}</p>}
+      {(loadError || mine?.error) && <p className="error">{loadError || mine?.error}</p>}
       {names === null && !loadError && <p className="hint">Loading requests…</p>}
 
       {names !== null && !running && endedBy === null && (
@@ -203,7 +178,7 @@ export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }:
             {running ? (
               <>
                 <span role="status">Running… {steps.length} request(s) done</span>
-                <button type="button" onClick={() => (stop.current = true)}>
+                <button type="button" onClick={onStop}>
                   Stop
                 </button>
               </>
@@ -224,13 +199,7 @@ export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }:
                   Copy results (JSON)
                 </button>
                 {copyMsg && <span role="status">{copyMsg}</span>}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEndedBy(null);
-                    setSteps([]);
-                  }}
-                >
+                <button type="button" onClick={onNew}>
                   New run
                 </button>
               </>
@@ -249,7 +218,7 @@ export function RunnerPanel({ root, label, vars, envName, commitVars, onClose }:
                   <button type="button" className="step-head" aria-expanded={open.has(i)} onClick={() => toggle(i)}>
                     <strong>{s.ok ? "PASS" : "FAIL"}</strong>
                     <span className="name">
-                      {iterationCount > 1 || rowCount ? `#${s.iteration} ` : ""}
+                      {shownIterations > 1 || shownRows ? `#${s.iteration} ` : ""}
                       {s.name}
                     </span>
                     <span>{s.res ? `${s.res.status} ${s.res.statusText}` : "no response"}</span>

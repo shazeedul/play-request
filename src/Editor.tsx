@@ -105,7 +105,9 @@ export function Editor({
   const dirty = fileText(draft) !== savedText || name !== (tab.saved ?? NEW_NAME);
 
   // The tab shows the name and an unsaved mark.
-  useEffect(() => onMeta({ label: name.trim() || NEW_NAME, dirty }), [name, dirty]);
+  useEffect(() => {
+    onMeta({ label: name.trim() || NEW_NAME, dirty });
+  }, [name, dirty]);
 
   async function save() {
     if (!saveRoot) return setFileMsg(host.platform.web ? "Add a collection to save requests." : "Open a collection folder to save requests.");
