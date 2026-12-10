@@ -25,6 +25,11 @@ export type Imported =
       name: string;
       /** `path` uses / for folders, already safe to use as a request name. */
       requests: { path: string; file: RequestFile }[];
+      /**
+       * The auth that folders (and the collection itself, `path` `""`) set for their requests, which say "inherit". `path` is
+       * a folder path like the ones above. Absent for an import that has none (a cURL command, an older file).
+       */
+      folders?: { path: string; auth: Auth }[];
       /** The collection's own variables, as an environment. */
       env: ImportedEnv | null;
       /** Things in the file this app can't import yet, one sentence each. */
@@ -132,8 +137,10 @@ function convertCollection(c: J): Imported {
     return leaf;
   };
 
-  // Postman auth and scripts are inherited collection -> folder -> request. Each file here is standalone, so what is
-  // inherited is copied in.
+  // Postman auth and scripts are inherited collection -> folder -> request. Auth stays inherited here too: a folder or the
+  // collection that sets one gets it in its `folder.json`, and a request that doesn't set its own is "inherit". Scripts
+  // have no such place yet, so the ones above a request are copied into it.
+  const folders: { path: string; auth: Auth }[] = [{ path: "", auth: convertAuth(c.auth, new Map(), new Set()) }]; // the collection itself: no auth unless it says so
   const walk = (items: unknown[], folder: string, inherited: unknown, behavior: Partial<RequestSettings>, scripts: Scripts) => {
     for (const item of items) {
       if (!isObj(item)) continue;
@@ -141,12 +148,15 @@ function convertCollection(c: J): Imported {
       const r: J = isObj(item.request) ? item.request : {};
       // A folder keeps its auth on the item; a request keeps it inside `request`.
       const set = Array.isArray(item.item) ? item.auth : r.auth;
-      const own = isObj(set) && set.type !== "inherit" ? set : inherited;
+      const explicit = isObj(set) && set.type !== "inherit";
+      const own = explicit ? set : inherited;
       const settings = behaviorOf(item.protocolProfileBehavior, behavior);
       if (Array.isArray(item.item)) {
         const sub = fileSafe(text(item.name) || "Untitled folder");
         const here = addScripts(scripts, `folder "${oneLine(text(item.name) || sub)}"`, scriptOf(item.event, "prerequest"), scriptOf(item.event, "test"));
-        walk(item.item, folder ? `${folder}/${sub}` : sub, own, settings, here);
+        const path = folder ? `${folder}/${sub}` : sub;
+        if (explicit) folders.push({ path, auth: convertAuth(set, new Map(), new Set()) }); // counted and noted per request below
+        walk(item.item, path, own, settings, here);
         continue;
       }
       const mine = addScripts(scripts, "this request", scriptOf(item.event, "prerequest"), scriptOf(item.event, "test"));
@@ -159,6 +169,8 @@ function convertCollection(c: J): Imported {
       const body = convertBody(r.body, unsupportedBody, formFieldNotes, () => importedFiles++);
       const headers = headerLines(r.header);
       const leaf = claim(folder, text(item.name) || "Untitled request");
+      // Converted for every request, so the notes count each one that ends up with an auth this app can't do.
+      const converted = convertAuth(own, unsupportedAuth, authNotes);
       requests.push({
         path: folder ? `${folder}/${leaf}` : leaf,
         file: {
@@ -167,7 +179,7 @@ function convertCollection(c: J): Imported {
           headers: headers.join("\n"),
           bodyType: body.bodyType,
           body: body.body,
-          auth: convertAuth(own, unsupportedAuth, authNotes),
+          auth: explicit ? converted : { type: "inherit" },
           ...(Object.keys(settings).length ? { settings } : {}),
           preScript,
           testScript,
@@ -194,7 +206,7 @@ function convertCollection(c: J): Imported {
   if (order) notes.push(order);
 
   const vars = varLines(list(c.variable));
-  return { kind: "collection", name, requests, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
+  return { kind: "collection", name, requests, folders, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
 }
 
 /**
@@ -310,6 +322,10 @@ export function convertAuth(pm: unknown, unsupported: Map<string, number>, notes
       return { type: "bearer", token: a.token ?? "" };
     case "basic":
       return { type: "basic", username: a.username ?? "", password: a.password ?? "" };
+    case "digest":
+      // The rest of what Postman keeps for Digest (realm, nonce, opaque...) comes from the server's challenge here.
+      if (a.realm || a.nonce || a.opaque || a.clientNonce) notes.add("Digest auth takes the realm, nonce and opaque value from the server's challenge, so any set in Postman were left out.");
+      return { type: "digest", username: a.username ?? "", password: a.password ?? "" };
     case "apikey":
       return { type: "apiKey", key: a.key ?? "", value: a.value ?? "", in: a.in === "query" ? "query" : "header" };
     case "noauth":

@@ -51,6 +51,8 @@ test("every host call names a registered Rust command with exactly its parameter
   await host.loadRequest("r", "n");
   await host.saveRequest({ root: "r", old: null, name: "n", content: "{}" });
   await host.deleteRequest("r", "n");
+  await host.loadFolder("r", "f");
+  await host.saveFolder({ root: "r", folder: "f", content: "{}" });
   await host.oauthListen(1);
   await host.oauthWait("/cb", "s", 5);
   await host.oauthCancel();

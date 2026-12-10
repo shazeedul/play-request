@@ -310,6 +310,17 @@ async fn dispatch(command: &str, body: &[u8]) -> Result<Value, String> {
         content: String,
     }
     #[derive(Deserialize)]
+    struct RootFolder {
+        root: String,
+        folder: String,
+    }
+    #[derive(Deserialize)]
+    struct SaveFolder {
+        root: String,
+        folder: String,
+        content: String,
+    }
+    #[derive(Deserialize)]
     struct Port {
         port: u16,
     }
@@ -356,6 +367,14 @@ async fn dispatch(command: &str, body: &[u8]) -> Result<Value, String> {
         "delete_request" => {
             let a = args::<RootName>(body)?;
             value(collections::delete_request(a.root, a.name))
+        }
+        "load_folder" => {
+            let a = args::<RootFolder>(body)?;
+            value(collections::load_folder(a.root, a.folder))
+        }
+        "save_folder" => {
+            let a = args::<SaveFolder>(body)?;
+            value(collections::save_folder(a.root, a.folder, a.content))
         }
         "oauth_listen" => value(oauth::oauth_listen(args::<Port>(body)?.port).await),
         "oauth_wait" => {
@@ -547,6 +566,11 @@ mod tests {
         assert_eq!(rpc(&addr, "delete_request", json!({ "root": root, "name": "Renamed" })), json!({ "ok": null }));
         assert_eq!(rpc(&addr, "list_requests", json!({ "root": root })), json!({ "ok": ["users/Get"] }));
         assert!(rpc(&addr, "list_requests", json!({ "root": format!("{root}/missing") }))["err"].is_string());
+        // a folder's settings (`folder.json`) are reached the same way
+        assert_eq!(rpc(&addr, "load_folder", json!({ "root": root, "folder": "users" })), json!({ "ok": "" }));
+        assert_eq!(rpc(&addr, "save_folder", json!({ "root": root, "folder": "users", "content": "{\"auth\":{}}" })), json!({ "ok": null }));
+        assert_eq!(rpc(&addr, "load_folder", json!({ "root": root, "folder": "users" })), json!({ "ok": "{\"auth\":{}}" }));
+        assert!(rpc(&addr, "save_folder", json!({ "root": root, "folder": "../out", "content": "{}" }))["err"].is_string());
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -29,6 +29,8 @@ export function withAgent(base: Host, agent: Agent): Host {
     loadRequest: byRoot(engine.loadRequest, base.loadRequest),
     saveRequest: (a) => (isFolderPath(a.root) ? (agent.ready() ? engine.saveRequest(a) : Promise.reject(NEEDS_AGENT)) : base.saveRequest(a)),
     deleteRequest: byRoot(engine.deleteRequest, base.deleteRequest),
+    loadFolder: byRoot(engine.loadFolder, base.loadFolder),
+    saveFolder: (a) => (isFolderPath(a.root) ? (agent.ready() ? engine.saveFolder(a) : Promise.reject(NEEDS_AGENT)) : base.saveFolder(a)),
     pickFolder: pick((title) => agent.call<string | null>("pick_folder", { title }), base.pickFolder),
     pickFile: pick((title) => agent.call<string | null>("pick_file", { title }), base.pickFile),
     oauthListen: pick(engine.oauthListen, base.oauthListen),

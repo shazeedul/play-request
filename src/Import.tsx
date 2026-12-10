@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { host } from "./host";
 import { parseBundle } from "./bundle";
+import { folderText } from "./inherit";
 import { dotenvName, isDotenvFile, parseDotenv } from "./dotenv";
 import { fileSafe, parsePostman, type Imported } from "./postman";
 import { parseCollectionFolder, type SourceFile } from "./postmanV3";
@@ -57,8 +58,18 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
           firstError ||= String(err);
         }
       }
+      // What the collection's folders share with their requests (their auth); the collection itself becomes the `top` folder.
+      let folderError = "";
+      for (const { path, auth } of imp.folders ?? []) {
+        try {
+          await host.saveFolder({ root, folder: path ? `${top}/${path}` : top, content: folderText({ auth: auth as never }) });
+        } catch (err) {
+          folderError ||= String(err);
+        }
+      }
       out.push(`Imported "${imp.name}": ${saved} of ${imp.requests.length} requests into ${top}/ in ${rootLabel}.`);
       if (firstError) out.push(`Some requests could not be saved. First error: ${firstError}`);
+      if (folderError) out.push(`The auth that folders share could not be saved, so requests that inherit it have none. First error: ${folderError}`);
       out.push(...imp.notes);
       if (imp.env) {
         envs.push(imp.env);

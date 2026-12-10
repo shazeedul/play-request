@@ -38,6 +38,10 @@ export type Host = {
   /** Saves `content` as `name`; with `old` set to a different name this is a rename. Never overwrites another request. */
   saveRequest(a: { root: string; old: string | null; name: string; content: string }): Promise<void>;
   deleteRequest(root: string, name: string): Promise<void>;
+  /** What a folder (`""` is the collection itself) shares with its requests, as the text of its `folder.json`: `""` when it has none. */
+  loadFolder(root: string, folder: string): Promise<string>;
+  /** Saves a folder's settings; blank `content` removes them. */
+  saveFolder(a: { root: string; folder: string; content: string }): Promise<void>;
   /** Asks the user for a folder; null if they cancel. */
   pickFolder(title: string): Promise<string | null>;
   /** Asks the user for a file, and returns its full path; null if they cancel (or, in a browser, always: it has no paths to give). */

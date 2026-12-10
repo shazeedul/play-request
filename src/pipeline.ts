@@ -1,4 +1,5 @@
 import type { ScriptContext, ScriptResponseData, ScriptResult, TestResult, LogLine } from "./scriptCore.ts";
+import { sendDigest } from "./digest.ts";
 import { fillAll } from "./dynamic.ts";
 import type { RequestSettings } from "./settings.ts";
 import { applyVarChanges, withLocals } from "./vars.ts";
@@ -26,6 +27,8 @@ export async function sendWithScripts(a: {
   iterationCount?: number;
   send: (payload: Fields & Settings & { auth: unknown; vars: string }) => Promise<ScriptResponseData>;
   run: RunScript;
+  /** This platform can't show the server's Digest challenge (a browser that isn't connected to the local agent). */
+  digestHidden?: boolean;
 }): Promise<{ res: ScriptResponseData | null; error: string; out: ScriptOutput; vars: string; next?: string | null }> {
   const out: ScriptOutput = { tests: [], logs: [], error: "" };
   const { auth, settings, ...first } = a.request;
@@ -56,9 +59,10 @@ export async function sendWithScripts(a: {
   try {
     // {{$guid}} and the like are filled in last, so scripts see them as typed; the environment text is filled too, so a
     // variable whose value is {{$randomUUID}} works.
-    res = await a.send(fillAll({ ...fields, auth, ...(settings ? { settings } : {}), vars: withLocals(vars, { ...data, ...local }) }));
+    const payload = fillAll({ ...fields, auth, ...(settings ? { settings } : {}), vars: withLocals(vars, { ...data, ...local }) });
+    res = await sendDigest(a.send, payload, a.digestHidden); // Digest auth is a second send when the server asks; anything else is one
   } catch (err) {
-    return { res: null, error: String(err), out, vars, next };
+    return { res: null, error: err instanceof Error ? err.message : String(err), out, vars, next }; // the engine rejects with text; Digest throws Errors
   }
 
   if (a.testScript.trim()) await runScript("test", a.testScript, "Test script", res);

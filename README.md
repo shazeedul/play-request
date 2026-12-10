@@ -69,8 +69,16 @@ pnpm cli --help
 collection exported from this app. **Import folder** takes a Postman Collection v3 folder: pick the collection's folder
 (or the `postman/` folder with several collections and environments). It works the same on the desktop and in the browser.
 A collection's and a folder's scripts are copied into each request they apply to, in the order Postman runs them (collection,
-then folder, then request), so the pass and fail results match. Whatever can't be imported (GraphQL bodies, some auth types)
-is listed in the summary.
+then folder, then request), so the pass and fail results match. Auth stays inherited: what the collection or a folder sets
+is kept in its `folder.json`, and the requests that didn't set their own say "Inherit from parent". Whatever can't be
+imported (GraphQL bodies, some auth types) is listed in the summary.
+
+## Auth
+
+None, Bearer, Basic, **Digest**, API key and OAuth 2.0 (client credentials, authorization code with PKCE, refresh). Digest
+sends the request once without credentials and answers the server's 401 challenge (MD5 and SHA-256, qop auth). A request can
+**inherit** its auth: the nearest folder above it that sets one, else the collection. Change what a folder or the collection
+shares from the request's Auth tab ("Change the auth for the collection or a folder"); every request that inherits follows.
 
 Exit code 0 when everything passed, 1 when a request or test failed, 2 when the command or a file was wrong. Reports:
 `cli` (terminal), `json` and `junit`. Not supported yet: OAuth 2.0 authorization code (it needs the app's browser

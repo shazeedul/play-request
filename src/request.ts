@@ -110,7 +110,9 @@ function newBoundary(parts: Part[]): string {
 export function prepareRequest(p: Payload, readFile?: ReadFile): Prepared {
   const fill = (s: string) => resolveVars(s, p.vars);
   const auth: AuthFields = typeof p.auth === "object" && p.auth !== null ? (p.auth as AuthFields) : {};
-  if (auth.type && !["none", "bearer", "basic", "apiKey", "oauth2"].includes(auth.type)) throw new Error(`Unsupported auth type "${auth.type}".`);
+  // Digest has nothing to send until the server's challenge is known (digest.ts sends it again with the answer), and
+  // inherit has been replaced by the folder's or collection's auth before a request gets here; here both send nothing.
+  if (auth.type && !["none", "bearer", "basic", "apiKey", "oauth2", "digest", "inherit"].includes(auth.type)) throw new Error(`Unsupported auth type "${auth.type}".`);
 
   let text = fill(p.url).trim();
   if (!/^https?:\/\//i.test(text)) text = "http://" + text; // like Postman: no scheme means http

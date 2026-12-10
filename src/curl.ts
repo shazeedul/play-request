@@ -131,7 +131,8 @@ export function parseCurl(source: string): CurlImport {
   let head = false;
   let json = false;
   let multipart = false;
-  let auth: RequestFile["auth"] = { type: "none" };
+  let auth = { type: "none" } as RequestFile["auth"];
+  let digest = false; // --digest turns what --user gives into Digest instead of Basic
   const settings: NonNullable<RequestFile["settings"]> = {};
   const positional: string[] = [];
   const headers: string[] = [];
@@ -196,6 +197,7 @@ export function parseCurl(source: string): CurlImport {
         auth = { type: "basic", username: colon < 0 ? v : v.slice(0, colon), password: colon < 0 ? "" : v.slice(colon + 1) };
         break;
       }
+      case "digest": digest = true; break;
       case "oauth2-bearer": auth = { type: "bearer", token: v }; break;
       case "user-agent": headers.push(`User-Agent: ${v}`); break;
       case "referer": headers.push(`Referer: ${v}`); break;
@@ -230,6 +232,11 @@ export function parseCurl(source: string): CurlImport {
         apply(name);
       }
     } else positional.push(t);
+  }
+
+  if (digest) {
+    if (auth.type === "basic") auth = { type: "digest", username: auth.username, password: auth.password };
+    else notes.push("--digest only does something with --user name:password, so it was left out.");
   }
 
   // A value-taking option this parser doesn't know leaves its value in `positional`, so prefer a token that looks like a URL.

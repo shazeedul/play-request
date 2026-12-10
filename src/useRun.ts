@@ -52,6 +52,8 @@ export function useRun(commitVars: (vars: string) => void) {
         send: (payload) => host.send(payload),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
         authFor: authForSend,
+        loadFolder: (folder) => host.loadFolder(root, folder),
+        digestHidden: host.platform.web && !host.platform.engine,
         onStep: (step) =>
           setRun((r) => r && { ...r, steps: [...r.steps, step.res ? { ...step, res: { ...step.res, body: step.res.body.slice(0, KEEP_BODY) } } : step] }),
         onVars: commitVars,

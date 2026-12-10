@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer as createHttp, type Server } from "node:http";
+import { createHash } from "node:crypto";
 import { createServer as createTcp } from "node:net";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,6 +35,16 @@ before(async () => {
         return ok ? json(200, { access_token: "OA-1", expires_in: 3600 }) : json(400, { error: "invalid_client", error_description: "bad client" });
       }
       if (url === "/secure") return req.headers.authorization === "Bearer OA-1" ? json(200, { ok: true }) : json(401, { error: "no" });
+      // Digest (RFC 7616, MD5, qop=auth) for ann / pw: a 401 with a challenge, then a check of the answer, worked out here independently.
+      if (url.startsWith("/digest")) {
+        const header = req.headers.authorization ?? "";
+        if (!header.startsWith("Digest ")) return (res.writeHead(401, { "www-authenticate": 'Digest realm="api", nonce="NONCE-1", qop="auth", opaque="OP"' }), res.end());
+        const field = (name: string) => new RegExp(`${name}="?([^",]*)"?`).exec(header)?.[1] ?? "";
+        const md5 = (s: string) => createHash("md5").update(s).digest("hex");
+        const want = md5(`${md5("ann:api:pw")}:NONCE-1:${field("nc")}:${field("cnonce")}:auth:${md5(`${req.method}:${field("uri")}`)}`);
+        const right = field("username") === "ann" && field("uri") === url && field("response") === want;
+        return right ? json(200, { digest: "ok" }) : json(401, { error: "bad digest" });
+      }
       json(200, { path: url });
     });
   });
@@ -108,6 +119,74 @@ test("a data-driven run: order, flow control, variables carried along, reports, 
 
   const after = readFileSync(exported, "utf8");
   assert.ok(after.includes("token: T-123") && after.includes(`base: ${base}`), after);
+});
+
+const status200 = `pm.test("ok", () => pm.response.to.have.status(200));`;
+
+test("Digest auth: sent once without credentials, then again with the answer to the server's challenge", async () => {
+  hits.length = 0;
+  const digest = (password: string) => ({ type: "digest", username: "ann", password });
+  const dir = collection({
+    "01 Right": { url: "{{base}}/digest?page=2", auth: digest("pw"), testScript: status200 },
+    "02 Variable": { url: "{{base}}/digest", auth: digest("{{secret}}"), testScript: status200 },
+  });
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--env-var", "secret=pw", "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(urls(), ["/digest?page=2", "/digest?page=2", "/digest", "/digest"]);
+  assert.deepEqual(hits.map((h) => h.auth?.slice(0, 7) ?? null), [null, "Digest ", null, "Digest "]); // the first try carries none
+  assert.match(r.out, /✓ 01 Right {2}200 OK/);
+  assert.match(r.out, /tests\s+2 total, 0 failed/);
+
+  // A wrong password is a 401 for the test to see: tried once more, not in a loop.
+  hits.length = 0;
+  const wrong = collection({ "01 Wrong": { url: "{{base}}/digest", auth: digest("nope"), testScript: status200 } });
+  const w = await cli(["run", wrong, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(w.code, 1);
+  assert.equal(hits.length, 2);
+  assert.match(w.out, /expected response to have status code 200 but got 401/);
+});
+
+test("auth that is inherited comes from the nearest folder, then the collection; a folder can switch it off", async () => {
+  hits.length = 0;
+  const dir = collection({
+    "01 Top": { url: "{{base}}/me", auth: { type: "inherit" }, testScript: status200 },
+    "02 Own": { url: "{{base}}/me", auth: { type: "bearer", token: "T-123" }, testScript: status200 },
+    "open/03 Public": { url: "{{base}}/ping", auth: { type: "inherit" }, testScript: status200 },
+    "deep/er/04 Deep": { url: "{{base}}/me", auth: { type: "inherit" }, testScript: status200 },
+  });
+  const put = (folder: string, auth: unknown) => writeFileSync(join(dir, ...folder.split("/").filter(Boolean), "folder.json"), JSON.stringify({ auth }));
+  put("", { type: "bearer", token: "T-123" }); // the collection
+  put("open", { type: "none" }); // this folder says no auth, which beats the collection's
+  put("deep", { type: "inherit" }); // passes it up
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  // a folder's own requests first, then its sub-folders by name: the top two, deep/er (through two folders that pass it up), then open
+  assert.deepEqual(hits.map((h) => [h.url, h.auth]), [["/me", "Bearer T-123"], ["/me", "Bearer T-123"], ["/me", "Bearer T-123"], ["/ping", null]]);
+  assert.match(r.out, /tests\s+4 total, 0 failed/);
+
+  // A folder file that is broken fails the requests below it with a message, rather than sending them without their auth.
+  hits.length = 0;
+  writeFileSync(join(dir, "open", "folder.json"), "{broken");
+  const broken = await cli(["run", dir, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(broken.code, 1);
+  assert.match(broken.out, /settings of the folder "open" \(folder\.json\) aren't valid JSON/);
+  assert.deepEqual(urls(), ["/me", "/me", "/me"]); // the others still ran; /ping (below the broken folder) was not sent
+});
+
+test("a Postman collection keeps the collection's auth for the requests that inherit it", async () => {
+  hits.length = 0;
+  const postman = file("inherit.postman.json", JSON.stringify({
+    info: { name: "Inherit", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+    auth: { type: "bearer", bearer: [{ key: "token", value: "T-123" }] },
+    item: [
+      { name: "inherits", request: { method: "GET", url: "{{base}}/me" }, event: [{ listen: "test", script: { exec: [status200] } }] },
+      { name: "F", auth: { type: "noauth" }, item: [{ name: "open", request: { method: "GET", url: "{{base}}/ping" } }] },
+      { name: "digest", request: { method: "GET", url: "{{base}}/digest", auth: { type: "digest", digest: [{ key: "username", value: "ann" }, { key: "password", value: "pw" }] } } },
+    ],
+  }));
+  const r = await cli(["run", postman, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(hits.map((h) => [h.url, h.auth?.slice(0, 7) ?? null]), [["/me", "Bearer "], ["/ping", null], ["/digest", null], ["/digest", "Digest "]]);
 });
 
 test("--bail stops at the first failure; --env-var and --folder select what runs", async () => {

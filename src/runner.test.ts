@@ -198,3 +198,47 @@ test("resultsJson has the summary and each step, without response bodies", async
   });
   assert.ok(!JSON.stringify(json).includes("s3cr3t"));
 });
+
+test("a request that inherits its auth gets its folder's, else the collection's, before the auth is turned into what is sent", async () => {
+  const folders: Record<string, string> = {
+    "": JSON.stringify({ auth: { type: "bearer", token: "root" } }),
+    open: JSON.stringify({ auth: { type: "none" } }),
+    bad: "{nope",
+  };
+  const asked: string[] = [];
+  const seen: unknown[] = [];
+  const names = ["top", "open/a", "open/b", "bad/c", "own", "nested/d"];
+  const files: Files = Object.fromEntries(names.map((n) => [n, req("{{host}}/x", { auth: n === "own" ? { type: "basic", username: "u", password: "p" } : { type: "inherit" } })]));
+  const steps: Step[] = [];
+  const sent: any[] = [];
+  await runCollection({
+    names,
+    load: async (n) => files[n],
+    vars: "host: x.io",
+    options: { iterations: 2, delayMs: 0, stopOnFailure: false, data: [] },
+    send: async (p) => (sent.push(p), reply({ ok: true })),
+    run: (src, ctx) => execute(src, ctx, noNet),
+    authFor: async (a) => (seen.push(a), a),
+    loadFolder: async (f) => (asked.push(f), folders[f] ?? ""),
+    onStep: (s) => steps.push(s),
+    onVars: () => {},
+    shouldStop: () => false,
+    sleep: async () => {},
+  });
+  assert.deepEqual(sent.slice(0, 5).map((p) => p.auth), [
+    { type: "bearer", token: "root" }, // top: the collection's
+    { type: "none" }, // open/a: its folder says none
+    { type: "none" }, // open/b
+    // (bad/c is not sent at all)
+    { type: "basic", username: "u", password: "p" }, // own: its own, with no folder read for it
+    { type: "bearer", token: "root" }, // nested/d: no settings in nested, so the collection's
+  ]);
+  assert.equal(sent.length, 10); // five a pass, twice
+  // The broken folder is that request's failure, with the folder named; the run goes on, and each folder is read once for the whole run.
+  const failed = steps.filter((s) => !s.ok);
+  assert.equal(failed.length, 2);
+  assert.match(failed[0].error, /settings of the folder "bad" \(folder\.json\) aren't valid JSON/);
+  assert.deepEqual([...new Set(asked)].sort(), ["", "bad", "nested", "open"]);
+  assert.equal(asked.length, new Set(asked).size, "no folder was read twice");
+  assert.equal(seen.length, 10); // authFor saw what was resolved, for every request that got that far
+});

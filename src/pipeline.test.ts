@@ -136,3 +136,40 @@ test("worker results are forced into shape; garbage is rejected", () => {
     assert.equal(cleanHostRequest(bad), null, JSON.stringify(bad));
   }
 });
+
+test("Digest auth in a send: the server's challenge is answered, and the test script sees the answer to that", async () => {
+  const challenge = 'Digest realm="api", nonce="N1", qop="auth"';
+  const answers: ScriptResponseData[] = [{ ...reply, status: 401, headers: [["WWW-Authenticate", challenge]], body: "" }, { ...reply, status: 200, body: '{"in":true}' }];
+  const { sent, call } = setup({
+    request: { ...base, auth: { type: "digest", username: "ann", password: "{{secret}}" } as never },
+    vars: "secret: pw",
+    testScript: `pm.test("signed in", () => pm.expect(pm.response.json().in).to.equal(true)); pm.test("200", () => pm.response.to.have.status(200));`,
+    send: async () => answers[sent.length - 1],
+  });
+  const r = await call();
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[0].auth, { type: "none" });
+  assert.match(sent[1].headers, /^Accept: a\/b\nAuthorization: Digest username="ann", realm="api", nonce="N1", uri="\/a", algorithm=MD5, response="[0-9a-f]{32}", qop=auth, nc=00000001, cnonce="[0-9a-f]{16}"$/);
+  assert.deepEqual(r.out.tests.map((t) => [t.name, t.passed]), [["signed in", true], ["200", true]]); // the 401 never reaches the script
+  assert.equal(r.res?.status, 200);
+});
+
+test("a platform that can't read the challenge makes a 401 an error that says what to do", async () => {
+  const setupHidden = () => {
+    const sent: any[] = [];
+    return {
+      sent,
+      call: () =>
+        sendWithScripts({
+          name: "n", request: { ...base, auth: { type: "digest", username: "a", password: "b" } as never }, preScript: "", testScript: "", vars: "", run,
+          send: async (p) => (sent.push(p), { ...reply, status: 401, headers: [] }),
+          digestHidden: true,
+        }),
+    };
+  };
+  const h = setupHidden();
+  const r = await h.call();
+  assert.equal(r.res, null);
+  assert.match(r.error, /^The server answered 401, but a browser doesn.t let a web page read its Digest challenge/); // no "Error: " in front
+  assert.equal(h.sent.length, 1);
+});

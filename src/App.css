@@ -769,6 +769,15 @@ mark.unknown {
 }
 
 /* Scoped to the <details>: the marks in the fields also have a "dynamic" class, and must not pick any of this up. */
+/* What a request inherits: the panel for changing it opens under the line that says what it uses. */
+details.inherit {
+  margin-top: 6px;
+}
+
+details.inherit > * + * {
+  margin-top: 8px;
+}
+
 details.dynamic {
   margin-top: 6px;
   font-size: 12px;

@@ -49,7 +49,7 @@ test("folders, names, methods, urls, headers and variables", () => {
   assert.deepEqual(notesOf(r), []);
 });
 
-test("auth: inherited from folder and collection, own wins, v2.0 object form, unsupported reported", () => {
+test("auth: the collection and a folder keep theirs for the requests that inherit, own wins, v2.0 object form, unsupported reported", () => {
   const r = collection({
     auth: bearer("root"),
     item: [
@@ -59,17 +59,49 @@ test("auth: inherited from folder and collection, own wins, v2.0 object form, un
         { name: "own key", request: { url: "x", auth: { type: "apikey", apikey: [{ key: "key", value: "k" }, { key: "value", value: "v" }, { key: "in", value: "query" }] } } },
         { name: "explicit none", request: { url: "x", auth: { type: "noauth" } } },
         { name: "oauth", request: { url: "x", auth: { type: "oauth2", oauth2: [{ key: "grant_type", value: "password_credentials" }] } } },
-        { name: "digest", request: { url: "x", auth: { type: "digest" } } },
+        { name: "says inherit", request: { url: "x", auth: { type: "inherit" } } },
+        { name: "G", auth: { type: "inherit" }, item: [{ name: "deep", request: { url: "x" } }] },
       ] },
     ],
   });
   const auth = Object.fromEntries(r.requests.map((q) => [q.path, q.file.auth]));
-  assert.deepEqual(auth["inherits"], { type: "bearer", token: "root" });
-  assert.deepEqual(auth["F/folder basic"], { type: "basic", username: "u", password: "p" });
+  // A request that sets nothing (or says inherit) inherits: the auth is where it was set, not copied into each request.
+  assert.deepEqual(auth["inherits"], { type: "inherit" });
+  assert.deepEqual(auth["F/folder basic"], { type: "inherit" });
+  assert.deepEqual(auth["F/says inherit"], { type: "inherit" });
+  assert.deepEqual(auth["F/G/deep"], { type: "inherit" });
   assert.deepEqual(auth["F/own key"], { type: "apiKey", key: "k", value: "v", in: "query" });
   assert.deepEqual(auth["F/explicit none"], { type: "none" });
   assert.deepEqual(auth["F/oauth"], { type: "none" });
-  assert.deepEqual(notesOf(r), ['1 request(s) use "oauth2 (password_credentials)" auth, which is not supported yet, so they have no auth.', '1 request(s) use "digest" auth, which is not supported yet, so they have no auth.']);
+  // The collection (path "") and each folder that sets auth keep it; a folder that says inherit has nothing to keep.
+  assert.deepEqual(r.folders, [{ path: "", auth: { type: "bearer", token: "root" } }, { path: "F", auth: { type: "basic", username: "u", password: "p" } }]);
+  assert.deepEqual(notesOf(r), ['1 request(s) use "oauth2 (password_credentials)" auth, which is not supported yet, so they have no auth.']);
+});
+
+test("a collection with no auth says so, so requests that inherit don't pick up what the folder they are imported into has", () => {
+  const r = collection({ item: [{ name: "plain", request: { url: "x" } }] });
+  assert.deepEqual(r.requests[0].file.auth, { type: "inherit" });
+  assert.deepEqual(r.folders, [{ path: "", auth: { type: "none" } }]);
+  // auth this app can't do at the collection or a folder: the requests that inherit it are counted, and it comes out as none
+  const odd = collection({ auth: { type: "awsv4", awsv4: [] }, item: [{ name: "a", request: { url: "x" } }, { name: "b", request: { url: "x" } }] });
+  assert.deepEqual(odd.folders, [{ path: "", auth: { type: "none" } }]);
+  assert.deepEqual(notesOf(odd), ['2 request(s) use "awsv4" auth, which is not supported yet, so they have no auth.']);
+});
+
+test("Digest auth is imported with its user name and password; what the server's challenge says is not", () => {
+  const digest = (attrs: Record<string, string>) => ({ type: "digest", digest: Object.entries(attrs).map(([key, value]) => ({ key, value })) });
+  const r = collection({
+    item: [
+      { name: "plain", request: { url: "x", auth: digest({ username: "ann", password: "{{pw}}", algorithm: "MD5", qop: "auth" }) } },
+      { name: "with realm", request: { url: "x", auth: digest({ username: "bob", password: "p", realm: "api", nonce: "n1" }) } },
+      { name: "blank", request: { url: "x", auth: { type: "digest" } } },
+    ],
+  });
+  const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file.auth]));
+  assert.deepEqual(f["plain"], { type: "digest", username: "ann", password: "{{pw}}" });
+  assert.deepEqual(f["with realm"], { type: "digest", username: "bob", password: "p" });
+  assert.deepEqual(f["blank"], { type: "digest", username: "", password: "" });
+  assert.deepEqual(notesOf(r), ["Digest auth takes the realm, nonce and opaque value from the server's challenge, so any set in Postman were left out."]);
 });
 
 test("protocolProfileBehavior becomes request settings: inherited like auth, the nearest one wins, the rest is left", () => {

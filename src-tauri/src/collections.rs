@@ -1,23 +1,29 @@
 //! A collection is a folder; each request is a `<name>.req.json` file in it.
-//! Names use `/` for subfolders, e.g. `users/Get user`.
+//! Names use `/` for subfolders, e.g. `users/Get user`. A folder (and the collection itself) can hold a `folder.json`
+//! with what its requests share: today, their auth.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const EXT: &str = ".req.json";
+const FOLDER_FILE: &str = "folder.json";
+
+/// A name or folder path made only of parts that can't escape the collection or break on Windows.
+fn bad_part(part: &str) -> bool {
+    part.is_empty()
+        || part != part.trim()
+        || part.starts_with('.')
+        || part.ends_with('.')
+        || part.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
+        || part.chars().any(char::is_control)
+        || is_windows_device(part)
+}
 
 /// Maps a request name to its file inside `root`, refusing names that could escape it or that Windows can't store.
 fn request_path(root: &str, name: &str) -> Result<PathBuf, String> {
     let mut path = PathBuf::from(root);
     for part in name.split('/') {
-        let bad = part.is_empty()
-            || part != part.trim()
-            || part.starts_with('.')
-            || part.ends_with('.')
-            || part.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
-            || part.chars().any(char::is_control)
-            || is_windows_device(part);
-        if bad {
+        if bad_part(part) {
             return Err(format!(
                 "Invalid request name \"{name}\": use letters, spaces and / for folders"
             ));
@@ -27,6 +33,23 @@ fn request_path(root: &str, name: &str) -> Result<PathBuf, String> {
     let mut file = path.into_os_string();
     file.push(EXT);
     Ok(file.into())
+}
+
+/// The `folder.json` of a folder inside `root` (`""` is the collection itself), with the same rules for the folder's name.
+fn folder_path(root: &str, folder: &str) -> Result<PathBuf, String> {
+    let mut path = PathBuf::from(root);
+    if !folder.is_empty() {
+        for part in folder.split('/') {
+            if bad_part(part) {
+                return Err(format!(
+                    "Invalid folder name \"{folder}\": use letters, spaces and / for folders"
+                ));
+            }
+            path.push(part);
+        }
+    }
+    path.push(FOLDER_FILE);
+    Ok(path)
 }
 
 /// Windows treats CON, NUL, COM1..9 and so on as devices whatever the extension, so `CON.req.json` can't be a file.
@@ -120,6 +143,34 @@ pub fn delete_request(root: String, name: String) -> Result<(), String> {
     fs::remove_file(&path).map_err(io_err(&path))
 }
 
+/// The text of a folder's `folder.json` (`folder` is `""` for the collection itself), or `""` when it has none.
+#[tauri::command]
+pub fn load_folder(root: String, folder: String) -> Result<String, String> {
+    let path = folder_path(&root, &folder)?;
+    match fs::read_to_string(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        other => other.map_err(io_err(&path)),
+    }
+}
+
+/// Saves a folder's `folder.json`; blank `content` removes it. The folder has to exist already (a request put it there).
+#[tauri::command]
+pub fn save_folder(root: String, folder: String, content: String) -> Result<(), String> {
+    let path = folder_path(&root, &folder)?;
+    if content.trim().is_empty() {
+        return match fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io_err(&path)(e)),
+            _ => Ok(()),
+        };
+    }
+    let dir = path.parent().expect("folder path has a parent");
+    fs::create_dir_all(dir).map_err(io_err(dir))?;
+    // Write a temp file then rename over, so a crash mid-write never leaves a half-written file.
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, content).map_err(io_err(&tmp))?;
+    fs::rename(&tmp, &path).map_err(io_err(&path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,6 +250,40 @@ mod tests {
 
         delete_request(r.clone(), s("users/b")).unwrap();
         assert_eq!(list_requests(r.clone()).unwrap(), ["a", "users/a"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_keeps_its_settings_in_folder_json() {
+        let root = std::env::temp_dir().join(format!("play-request-folder-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let r = root.to_string_lossy().into_owned();
+        let s = |s: &str| s.to_string();
+        save_request(r.clone(), None, s("users/a"), s("A")).unwrap();
+
+        // Nothing saved yet is an empty answer, not an error: for the collection, a folder, and one that doesn't exist.
+        for folder in ["", "users", "nowhere"] {
+            assert_eq!(load_folder(r.clone(), s(folder)).unwrap(), "", "{folder:?}");
+        }
+        save_folder(r.clone(), s(""), s("{\"auth\":1}")).unwrap();
+        save_folder(r.clone(), s("users"), s("{\"auth\":2}")).unwrap();
+        assert_eq!(load_folder(r.clone(), s("")).unwrap(), "{\"auth\":1}");
+        assert_eq!(load_folder(r.clone(), s("users")).unwrap(), "{\"auth\":2}");
+        assert!(root.join("folder.json").is_file() && root.join("users").join("folder.json").is_file());
+        // They are not requests, and they don't hide or rename any.
+        assert_eq!(list_requests(r.clone()).unwrap(), ["users/a"]);
+        // Saving again replaces it; blank removes it (and removing what isn't there is fine).
+        save_folder(r.clone(), s("users"), s("{\"auth\":3}")).unwrap();
+        assert_eq!(load_folder(r.clone(), s("users")).unwrap(), "{\"auth\":3}");
+        save_folder(r.clone(), s("users"), s("  \n")).unwrap();
+        save_folder(r.clone(), s("users"), s("")).unwrap();
+        assert_eq!(load_folder(r.clone(), s("users")).unwrap(), "");
+        assert!(!root.join("users").join("folder.json").exists());
+        // The same rules as for request names: nothing outside the collection, nothing Windows can't store.
+        for bad in ["../x", "a/../b", ".git", "a//b", "a/", "CON", "c:x"] {
+            assert!(load_folder(r.clone(), s(bad)).is_err(), "{bad:?} should be rejected");
+            assert!(save_folder(r.clone(), s(bad), s("{}")).is_err(), "{bad:?} should be rejected");
+        }
         fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -26,6 +26,8 @@ pub fn run() {
             collections::load_request,
             collections::save_request,
             collections::delete_request,
+            collections::load_folder,
+            collections::save_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

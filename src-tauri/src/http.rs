@@ -50,7 +50,7 @@ impl Default for Settings {
 
 /// Mirrors `Auth` in src/Auth.tsx; the shape is also what is saved in `.req.json` files.
 /// Only the chosen type's fields exist, so switching type can't leave a secret behind in the file.
-// shortcut: Digest, OAuth 1 and collection-level inheritance come later.
+// shortcut: OAuth 1 comes later.
 #[derive(Deserialize, Default)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Auth {
@@ -73,6 +73,11 @@ pub enum Auth {
     /// Nothing is added here, and the other fields are ignored.
     #[serde(rename = "oauth2")]
     OAuth2 {},
+    /// Digest needs the server's challenge first: the frontend (src/digest.ts) sends the request, and sends it again with
+    /// the answer as an `Authorization` header typed into `headers`. Nothing is added here.
+    Digest {},
+    /// Replaced by the folder's or collection's auth before the request is sent (src/inherit.ts); nothing is added here.
+    Inherit {},
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -247,6 +252,8 @@ fn build(req: &Req, read: ReadFile) -> Result<reqwest::Request, String> {
             ..
         }
         | Auth::OAuth2 {}
+        | Auth::Digest {}
+        | Auth::Inherit {}
         | Auth::None => {}
     }
     if req.body_type != "none" {
@@ -680,7 +687,21 @@ mod tests {
                 ..
             }
         ));
-        assert!(serde_json::from_str::<Auth>(r#"{"type":"digest"}"#).is_err());
+        assert!(serde_json::from_str::<Auth>(r#"{"type":"mystery"}"#).is_err());
+        // Digest and inherit are the frontend's business (src/digest.ts, src/inherit.ts): they are accepted with their
+        // fields and add nothing to what is sent.
+        for json in [
+            r#"{"type":"digest","username":"ann","password":"pw"}"#,
+            r#"{"type":"inherit"}"#,
+        ] {
+            let auth: Auth = serde_json::from_str(json).unwrap();
+            let sent = prepare_request(Req {
+                auth,
+                ..req("GET", "x.io", "", "none", "", "")
+            })
+            .unwrap();
+            assert!(sent.headers.is_empty(), "{json}");
+        }
         // OAuth 2.0 settings are kept by the frontend; Rust accepts the whole shape and adds nothing itself.
         let oauth: Auth = serde_json::from_str(
             r#"{"type":"oauth2","grant":"client_credentials","tokenUrl":"https://x/t","clientId":"c","clientSecret":"s","scope":"a b","clientAuth":"basic","pkce":true,"redirectUri":"http://127.0.0.1:8765/callback","authUrl":""}"#,

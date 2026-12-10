@@ -1,5 +1,6 @@
 import { parse as parseYaml } from "yaml";
 import type { Example } from "./examples.ts";
+import type { Auth } from "./Auth";
 import {
   addScripts, bump, convertAuth, fileSafe, fillPathVars, formLines, inheritedScriptsNote, isObj, joinScripts, list, noScripts, oneLine,
   orderNote, text, varLines,
@@ -225,6 +226,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
       files: 0, scripts: 0, inheritedScripts: 0, examples: 0, disabledQuery: 0,
     };
     const requests: { path: string; file: RequestFile }[] = [];
+    const folders: { path: string; auth: Auth }[] = [];
     const used = new Set<string>(); // lowercase "folder/name", since Windows ignores case
 
     const claim = (folder: string, wanted: string) => {
@@ -241,7 +243,12 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
       const from = dir === root ? `collection "${oneLine(name)}"` : `folder "${oneLine(text(def?.name) || base(dir))}"`;
       const here = addScripts(scripts, from, scriptCode(def?.scripts, "beforeRequest"), scriptCode(def?.scripts, "afterResponse"));
       const folderAuth = def?.auth;
-      const set = isObj(folderAuth) && text(folderAuth.type) !== "inherit" ? folderAuth : inherited;
+      const folderSets = isObj(folderAuth) && text(folderAuth.type) !== "inherit";
+      const set = folderSets ? folderAuth : inherited;
+      // What a folder (or the collection, folder "") sets is kept for it; requests that don't set their own say "inherit".
+      // The collection always gets an entry: with no auth in the file it is "none", not whatever the folder it lands in has.
+      if (folderSets) folders.push({ path: folder, auth: convertAuth(pmAuth(folderAuth), new Map(), new Set()) });
+      else if (dir === root) folders.push({ path: "", auth: { type: "none" } });
 
       // Requests and sub-folders in one order: Postman numbers them together, so a request can sit between two folders.
       const items: { order: number; name: string; run: () => void }[] = [];
@@ -252,7 +259,10 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
           return;
         }
         const requestAuth = doc.auth;
-        const own = isObj(requestAuth) && text(requestAuth.type) !== "inherit" ? requestAuth : set;
+        const explicit = isObj(requestAuth) && text(requestAuth.type) !== "inherit";
+        const own = explicit ? requestAuth : set;
+        // Converted for every request, so the notes count each one that ends up with an auth this app can't do.
+        const converted = convertAuth(pmAuth(own), counts.unsupportedAuth, counts.authNotes);
         const mine = addScripts(here, "this request", scriptCode(doc.scripts, "beforeRequest"), scriptCode(doc.scripts, "afterResponse"));
         const preScript = joinScripts(mine.pre);
         const testScript = joinScripts(mine.test);
@@ -271,7 +281,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
             headers: headerLines(doc.headers).join("\n"),
             bodyType: body.bodyType,
             body: body.body,
-            auth: convertAuth(pmAuth(own), counts.unsupportedAuth, counts.authNotes),
+            auth: explicit ? converted : { type: "inherit" },
             ...(Object.keys(settings).length ? { settings } : {}),
             preScript,
             testScript,
@@ -313,7 +323,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
     if (index === 0 && otherResources) notes.push(`${otherResources} file(s) kept beside requests (scripts and other resources) were not imported.`);
 
     const vars = variableLines(rootDef?.variables);
-    return { kind: "collection", name, requests, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
+    return { kind: "collection", name, requests, folders, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
   });
 
   if (!collections.length && !environments.length) {

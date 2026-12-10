@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseDataFile, type DataRow } from "../src/data.ts";
 import { isDotenvFile, parseDotenv } from "../src/dotenv.ts";
+import { folderText } from "../src/inherit.ts";
 import { parsePostman, type Imported } from "../src/postman.ts";
 import { isV3File, parseCollectionFolder } from "../src/postmanV3.ts";
 import { UsageError } from "./errors.ts";
@@ -13,6 +14,8 @@ export type Source = {
   /** Request names in run order. */
   names: string[];
   load: (name: string) => Promise<unknown>;
+  /** The text of a folder's `folder.json` (`""` is the collection itself), or `""` when it has none: what requests that inherit their auth read. */
+  loadFolder: (folder: string) => Promise<string>;
   /** The collection's own variables, as environment text (a Postman collection has some; a folder doesn't). */
   vars: string;
   /** Things in a Postman file that can't be imported yet. */
@@ -54,8 +57,26 @@ function allFiles(dir: string, prefix = ""): string[] {
 
 const fromImported = (imported: Extract<Imported, { kind: "collection" }>): Source => {
   const files = new Map(imported.requests.map((r) => [r.path, r.file]));
-  return { label: imported.name, names: [...files.keys()], load: async (name) => files.get(name), vars: imported.env?.vars ?? "", notes: imported.notes };
+  const folders = new Map((imported.folders ?? []).map((f) => [f.path, folderText({ auth: f.auth as never })]));
+  return {
+    label: imported.name,
+    names: [...files.keys()],
+    load: async (name) => files.get(name),
+    loadFolder: async (folder) => folders.get(folder) ?? "",
+    vars: imported.env?.vars ?? "",
+    notes: imported.notes,
+  };
 };
+
+/** A folder's `folder.json` in a collection folder on disk: `""` when it has none (or the folder isn't there). */
+function readFolderFile(root: string, folder: string): string {
+  try {
+    return readFileSync(join(root, ...folder.split("/").filter(Boolean), "folder.json"), "utf8").replace(/^﻿/, "");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT" || (e as NodeJS.ErrnoException).code === "ENOTDIR") return "";
+    throw e;
+  }
+}
 
 /** A collection folder (the app's own format), a Postman Collection v3 folder (YAML files) or a Postman collection file. */
 export function openCollection(path: string): Source {
@@ -87,6 +108,7 @@ export function openCollection(path: string): Source {
       label: basename(resolve(path)),
       names,
       load: async (name) => JSON.parse(readFileSync(join(path, ...name.split("/")) + EXT, "utf8")),
+      loadFolder: async (folder) => readFolderFile(path, folder),
       vars: "",
       notes: [],
     };

@@ -1,4 +1,4 @@
-import { deleteRequest, listRequests, loadRequest, saveRequest, type FileStore } from "./collectionStore.ts";
+import { deleteRequest, listRequests, loadFolder, loadRequest, saveFolder, saveRequest, type FileStore } from "./collectionStore.ts";
 import { indexedDbStore } from "./idbStore.ts";
 import { createAgent } from "./agent.ts";
 import { withAgent } from "./hostAgent.ts";
@@ -88,6 +88,8 @@ export function createWebHost(d: Deps): Host {
     loadRequest: text((root, name) => loadRequest(d.store, root, name)),
     saveRequest: text(({ root, old, name, content }) => saveRequest(d.store, root, old, name, content)),
     deleteRequest: text((root, name) => deleteRequest(d.store, root, name)),
+    loadFolder: text((root, folder) => loadFolder(d.store, root, folder)),
+    saveFolder: text(({ root, folder, content }) => saveFolder(d.store, root, folder, content)),
     // Collections here have no folder to pick: ask for a name, which creates the collection or reopens one closed earlier.
     pickFolder: async (title) => d.prompt(title)?.replace(/[\\/]+/g, "-").trim() || null,
     pickFile: async () => null, // a browser never tells a page where a file is on the disk

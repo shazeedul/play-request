@@ -3,6 +3,7 @@ import { makeBundle } from "./bundle";
 import { download } from "./download";
 import { host } from "./host";
 import { isFolderPath } from "./hostAgent";
+import { foldersAbove } from "./inherit";
 import { fileSafe } from "./postman";
 
 const KEY = "collections";
@@ -68,7 +69,10 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
     try {
       const names = await host.listRequests(root);
       const files = await Promise.all(names.map(async (path) => ({ path, text: await host.loadRequest(root, path) })));
-      const { text, skipped } = makeBundle(label, files);
+      // What the folders share (their auth) goes with it: every folder a request is in, and the collection itself.
+      const above = [...new Set(names.flatMap(foldersAbove))].sort();
+      const folders = (await Promise.all(above.map(async (path) => ({ path, text: await host.loadFolder(root, path) })))).filter((f) => f.text.trim());
+      const { text, skipped } = makeBundle(label, files, folders);
       download(`${fileSafe(label)}.play-request.json`, text);
       setNote(`Exported ${label}: ${files.length - skipped.length} request(s).${skipped.length ? ` Left out because the file isn't valid JSON: ${skipped.join(", ")}.` : ""}`);
     } catch (err) {

@@ -92,6 +92,43 @@ export async function deleteRequest(store: FileStore, root: string, name: string
   await store.remove(root, key);
 }
 
+// A folder's settings (what its requests share) are kept like a file called `.folder` inside it. No request can have a name
+// that starts with a dot, so this never clashes with one, and `listNames` skips dot names, so it never shows up in a list.
+const folderKey = (folder: string) => (folder ? `${folder}/.folder` : ".folder");
+
+function checkFolder(folder: string): void {
+  if (folder === "") return; // the collection itself
+  try {
+    checkName(folder);
+  } catch {
+    throw new Error(`Invalid folder name "${folder}": use letters, spaces and / for folders`);
+  }
+}
+
+/** The text of a folder's settings (`""` is the collection itself), or `""` when it has none. */
+export async function loadFolder(store: FileStore, root: string, folder: string): Promise<string> {
+  checkFolder(folder);
+  return (await store.get(root, folderKey(folder))) ?? "";
+}
+
+/** Saves a folder's settings; blank `content` removes them. */
+export async function saveFolder(store: FileStore, root: string, folder: string, content: string): Promise<void> {
+  checkFolder(folder);
+  if (content.trim() === "") return store.remove(root, folderKey(folder));
+  await store.put(root, folderKey(folder), content);
+}
+
+/** Every folder's settings in a collection as `[folder, text]`, for exporting it. */
+export async function folderSettings(store: FileStore, root: string): Promise<[string, string][]> {
+  const out: [string, string][] = [];
+  for (const key of await store.names(root)) {
+    if (key !== ".folder" && !key.endsWith("/.folder")) continue;
+    const text = await store.get(root, key);
+    if (text) out.push([key === ".folder" ? "" : key.slice(0, -"/.folder".length), text]);
+  }
+  return out.sort(([a], [b]) => compare(a, b));
+}
+
 /** A store in memory: for tests, and as a fallback where the browser has no storage. */
 export function memoryStore(): FileStore {
   const data = new Map<string, Map<string, string>>();

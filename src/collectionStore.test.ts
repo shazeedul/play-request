@@ -78,3 +78,28 @@ test("the list is in the same order as a folder on disk: files first (sorted wit
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a folder's settings are kept beside the requests: never listed, never in the way of a request, removed when blanked", async () => {
+  const { loadFolder, saveFolder, folderSettings } = await import("./collectionStore.ts");
+  const s = memoryStore();
+  await saveRequest(s, "c", null, "users/a", "A");
+  assert.equal(await loadFolder(s, "c", ""), ""); // nothing saved is blank, for the collection, a folder, and a folder that isn't there
+  assert.equal(await loadFolder(s, "c", "users"), "");
+  assert.equal(await loadFolder(s, "c", "nowhere"), "");
+  await saveFolder(s, "c", "", '{"auth":1}');
+  await saveFolder(s, "c", "users", '{"auth":2}');
+  await saveFolder(s, "other", "users", '{"auth":3}');
+  assert.deepEqual([await loadFolder(s, "c", ""), await loadFolder(s, "c", "users"), await loadFolder(s, "other", "users")], ['{"auth":1}', '{"auth":2}', '{"auth":3}']);
+  assert.deepEqual(await listRequests(s, "c"), ["users/a"]); // not a request
+  assert.deepEqual(await folderSettings(s, "c"), [["", '{"auth":1}'], ["users", '{"auth":2}']]);
+  await saveRequest(s, "c", null, "users/folder", "x"); // a request called "folder" is a request, not the settings
+  assert.deepEqual(await listRequests(s, "c"), ["users/a", "users/folder"]);
+  assert.equal(await loadFolder(s, "c", "users"), '{"auth":2}');
+  await saveFolder(s, "c", "users", "  \n"); // blank removes
+  assert.equal(await loadFolder(s, "c", "users"), "");
+  await saveFolder(s, "c", "users", ""); // and removing what isn't there is fine
+  for (const bad of ["../x", "a/../b", ".git", "a//b", "a/", "CON"]) {
+    await assert.rejects(loadFolder(s, "c", bad), /Invalid folder name/, bad);
+    await assert.rejects(saveFolder(s, "c", bad, "{}"), /Invalid folder name/, bad);
+  }
+});

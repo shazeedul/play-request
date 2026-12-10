@@ -38,3 +38,25 @@ test("a hand-edited bundle can't write outside the collection, and odd entries a
   const one = parseBundle(JSON.stringify({ format: "play-request-collection", requests: [{ path: 1 }] }))!;
   assert.deepEqual(one.notes, ["1 entry in the file weren't requests and were left out."]);
 });
+
+test("what the folders share travels with the collection: the collection's own auth and each folder's", () => {
+  const files = [{ path: "Get user", text: req("{{base}}/u") }, { path: "admin/Delete", text: req("{{base}}/d") }];
+  const settings = (auth: unknown) => JSON.stringify({ auth }, null, 2);
+  const { text, skipped } = makeBundle("My API", files, [
+    { path: "", text: settings({ type: "bearer", token: "{{t}}" }) },
+    { path: "admin", text: settings({ type: "none" }) },
+    { path: "broken", text: "{nope" },
+  ]);
+  assert.deepEqual(skipped, ["broken/folder.json"]);
+  const imp = parseBundle(text)!;
+  assert.deepEqual(imp.folders, [{ path: "", auth: { type: "bearer", token: "{{t}}" } }, { path: "admin", auth: { type: "none" } }]);
+  assert.deepEqual(imp.requests.map((r) => r.path), ["Get user", "admin/Delete"]);
+  // A bundle with none has no `folders` at all, as before; a hand-edited one can't write outside the collection or smuggle odd entries in.
+  assert.ok(!("folders" in JSON.parse(makeBundle("x", files).text)));
+  assert.equal(parseBundle(makeBundle("x", files).text)!.folders, undefined);
+  const odd = parseBundle(JSON.stringify({
+    format: "play-request-collection", requests: [],
+    folders: [{ path: "../evil", settings: { auth: { type: "basic" } } }, { path: "a", settings: { auth: "no" } }, { path: 5, settings: {} }, { path: "b", settings: { scripts: 1 } }, null],
+  }))!;
+  assert.deepEqual(odd.folders, [{ path: "Untitled/evil", auth: { type: "basic" } }]);
+});

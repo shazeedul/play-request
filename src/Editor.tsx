@@ -17,6 +17,8 @@ import { fillAll } from "./dynamic";
 import { VarInput, VarTextarea } from "./VarField";
 import { activeLines, allStrings, definedVars, undefinedVars } from "./highlight";
 import { authForSend } from "./oauthFlow";
+import { resolveAuth, type Resolved } from "./inherit";
+import { InheritPanel } from "./InheritPanel";
 import { asBearer, fillVars, tokenStore } from "./oauth";
 import type { Tab } from "./openTabs";
 import { SettingsTab } from "./SettingsTab";
@@ -90,23 +92,43 @@ export function Editor({
   const sendControl = useRef<AbortController | null>(null);
   // Bumped when an OAuth 2.0 token is saved or cleared, so what depends on it is worked out again.
   const [tokenVersion, setTokenVersion] = useState(0);
+  const saveRoot = tab.root ?? roots[0] ?? null;
+  // A request that inherits its auth uses its folder's or the collection's; worked out again when any of them changes.
+  const [inherited, setInherited] = useState<Resolved | null>(null);
+  const [inheritError, setInheritError] = useState("");
+  const [folderVersion, setFolderVersion] = useState(0);
+  const readFolder = (root: string | null) => (folder: string) => (root === null ? Promise.resolve("") : host.loadFolder(root, folder));
+  useEffect(() => {
+    setInherited(null);
+    setInheritError("");
+    if (draft.auth.type !== "inherit") return;
+    let current = true;
+    resolveAuth(draft.auth, name.trim(), readFolder(saveRoot)).then(
+      (r) => current && setInherited(r),
+      (err) => current && setInheritError(err instanceof Error ? err.message : String(err)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [draft.auth.type, saveRoot, name, folderVersion]);
+  const effectiveAuth = (draft.auth.type === "inherit" ? (inherited?.auth ?? NO_AUTH) : draft.auth) as Auth;
+
   // What the Code panel uses: the request as Send would build it, with an OAuth 2.0 setting shown as its saved token.
   const sendable = useMemo(() => {
-    const token = draft.auth.type === "oauth2" ? tokenStore(localStorage).get(fillVars(draft.auth, vars)) : null;
+    const token = effectiveAuth.type === "oauth2" ? tokenStore(localStorage).get(fillVars(effectiveAuth, vars)) : null;
     // Only the request itself: scripts and examples can be large and are not part of what is sent.
     const { method, url, headers, bodyType, body } = draft;
-    return fillAll({ method, url, headers, bodyType, body, auth: asBearer(draft.auth, token), vars }); // {{$guid}} etc. show as sample values
-  }, [draft.method, draft.url, draft.headers, draft.bodyType, draft.body, draft.auth, vars, tokenVersion]);
+    return fillAll({ method, url, headers, bodyType, body, auth: asBearer(effectiveAuth, token), vars }); // {{$guid}} etc. show as sample values
+  }, [draft.method, draft.url, draft.headers, draft.bodyType, draft.body, effectiveAuth, vars, tokenVersion]);
   // Which {{variables}} exist (for the colours), and which used ones don't (for the warning under the URL).
   const defs = useMemo(() => definedVars(vars, [draft.preScript, draft.testScript]), [vars, draft.preScript, draft.testScript]);
   const missing = useMemo(
-    () => undefinedVars([draft.url, activeLines(draft.headers), ...(draft.bodyType === "none" ? [] : [draft.body]), ...allStrings(draft.auth)], defs),
-    [draft.url, draft.headers, draft.bodyType, draft.body, draft.auth, defs],
+    () => undefinedVars([draft.url, activeLines(draft.headers), ...(draft.bodyType === "none" ? [] : [draft.body]), ...allStrings(effectiveAuth)], defs),
+    [draft.url, draft.headers, draft.bodyType, draft.body, effectiveAuth, defs],
   );
   const [codeOpen, setCodeOpen] = useState(false);
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
 
-  const saveRoot = tab.root ?? roots[0] ?? null;
   const dirty = fileText(draft) !== savedText || name !== (tab.saved ?? NEW_NAME);
 
   // The tab shows the name and an unsaved mark.
@@ -183,18 +205,20 @@ export function Editor({
     sendControl.current = control;
     setSending(true);
     try {
-      // OAuth 2.0: use the saved token, refreshing or (for client credentials) fetching one when needed. It is sent as Bearer.
       let auth: Auth = draft.auth;
-      if (auth.type === "oauth2") {
-        try {
+      try {
+        // "Inherit from parent" is read fresh from the folders now, so what was just saved there is what is sent.
+        auth = (await resolveAuth(auth, name.trim(), readFolder(saveRoot))).auth as Auth;
+        // OAuth 2.0: use the saved token, refreshing or (for client credentials) fetching one when needed. It is sent as Bearer.
+        if (auth.type === "oauth2") {
           auth = (await authForSend(auth, vars)) as Auth;
           setTokenVersion((v) => v + 1);
-        } catch (err) {
-          setRes(null);
-          setScriptOut(null);
-          setError(err instanceof Error ? err.message : String(err));
-          return;
         }
+      } catch (err) {
+        setRes(null);
+        setScriptOut(null);
+        setError(err instanceof Error ? err.message : String(err));
+        return;
       }
       const r = await sendWithScripts({
         name,
@@ -204,6 +228,7 @@ export function Editor({
         vars,
         send: (payload) => host.send(payload, control.signal),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
+        digestHidden: host.platform.web && !host.platform.engine,
       });
       // Variables set by scripts are saved in the active environment; with none selected, one is created for them.
       if (r.vars !== vars) {
@@ -307,12 +332,18 @@ export function Editor({
             {notice.text}
           </p>
         )}
+        {codeOpen && effectiveAuth.type === "digest" && (
+          <p className="hint">
+            Digest auth is worked out from the server's reply, so these snippets show the first request, without it. Libraries such as
+            curl (<code>--digest -u name:password</code>) and Python's <code>requests</code> (<code>HTTPDigestAuth</code>) do the second step for you.
+          </p>
+        )}
         {codeOpen && <CodePanel req={sendable} />}
 
         <section>
           <Tabs
             tabs={[
-              ["auth", draft.auth.type === "none" ? "Auth" : "Auth ●"],
+              ["auth", effectiveAuth.type === "none" ? "Auth" : "Auth ●"],
               ["headers", "Headers"],
               ["body", "Body"],
               ["pre", draft.preScript.trim() ? "Pre-request ●" : "Pre-request"],
@@ -324,7 +355,19 @@ export function Editor({
             onChange={setReqTab}
           />
           {reqTab === "auth" ? (
-            <AuthEditor auth={draft.auth} onChange={(auth) => set({ auth })} vars={vars} onToken={() => setTokenVersion((v) => v + 1)} />
+            <AuthEditor auth={draft.auth} onChange={(auth) => set({ auth })} vars={vars} onToken={() => setTokenVersion((v) => v + 1)}>
+              {draft.auth.type === "inherit" && (
+                <InheritPanel
+                  root={saveRoot}
+                  name={name.trim()}
+                  resolved={inherited}
+                  error={inheritError}
+                  vars={vars}
+                  onChanged={() => setFolderVersion((v) => v + 1)}
+                  onToken={() => setTokenVersion((v) => v + 1)}
+                />
+              )}
+            </AuthEditor>
           ) : reqTab === "pre" ? (
             <ScriptEditor kind="prerequest" value={draft.preScript} onChange={(preScript) => set({ preScript })} />
           ) : reqTab === "tests" ? (

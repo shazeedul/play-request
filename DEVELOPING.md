@@ -48,6 +48,8 @@ src/                the UI and all shared logic (TypeScript)
   request.ts        builds the request that is sent: variables, auth, body, defaults
   runner.ts         the collection runner's logic (pure; everything outside is passed in)
   pipeline.ts       one send: pre-request script, send, test script
+  digest.ts         Digest auth: sends, reads the 401 challenge, sends again with the answer (above `send`, so every platform
+                    does it the same way);  inherit.ts: "Inherit from parent", read from each folder's folder.json
   scriptCore.ts     the pm.* script API; script.worker.ts runs it in a Web Worker
   postman.ts        Postman v2.1 import;  curl.ts, snippets.ts: cURL import and code snippets
   body.ts           what a response body is, its formatting and colouring, and the Preview page's safety policy;
@@ -61,7 +63,7 @@ src/                the UI and all shared logic (TypeScript)
   *.test.ts         tests, next to the code they test
 cli/                the command-line runner (Node), using the same src/ logic
 src-tauri/          the desktop app's Rust side
-  src/http.rs       send and prepare_request;  collections.rs: request files;  oauth.rs: the redirect listener
+  src/http.rs       send and prepare_request;  collections.rs: request files and folder.json;  oauth.rs: the redirect listener
   src/mock.rs       the local mock server;  lib.rs: registers every command
   src/agent.rs      the local agent: the same commands over 127.0.0.1 with a pairing code, and agent_start / agent_stop /
                     agent_status so the desktop app can run it itself;  src/bin/play-request-agent.rs starts it standalone
@@ -69,8 +71,12 @@ src-tauri/          the desktop app's Rust side
 vite.config.ts      one config for the desktop and web builds (--mode web swaps the host)
 ```
 
-A collection is a folder of `<name>.req.json` files (a `/` in a name is a sub-folder). Environments, OAuth tokens and the
-list of open collections are kept in the webview's `localStorage`.
+A collection is a folder of `<name>.req.json` files (a `/` in a name is a sub-folder). A folder, and the collection folder
+itself, may also hold a `folder.json` with what its requests share: `{ "auth": { "type": "bearer", "token": "{{token}}" } }`
+(any auth type of the Auth tab, including `none`, which stops the search, and `inherit`, which passes it up). A request whose
+auth is `{ "type": "inherit" }` uses the nearest one above it, and none when nothing above sets one. In the browser's own
+storage the same text is kept as a hidden entry beside the folder's requests. Environments, OAuth tokens and the list of open
+collections are kept in the webview's `localStorage`.
 
 ## Run
 

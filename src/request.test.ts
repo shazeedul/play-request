@@ -65,7 +65,13 @@ test("problems are reported plainly", () => {
   assert.throws(() => prepareRequest(req({ url: "http://" })), /^Error: Invalid URL "http:\/\/"/);
   assert.throws(() => prepareRequest(req({ url: "http://exa mple.com" })), /Invalid URL/);
   assert.throws(() => prepareRequest(req({ method: "GE T" })), /Invalid method "GE T"/);
-  assert.throws(() => prepareRequest(req({ auth: { type: "digest" } })), /Unsupported auth type "digest"/);
+  assert.throws(() => prepareRequest(req({ auth: { type: "mystery" } })), /Unsupported auth type "mystery"/);
+});
+
+test("digest and inherit add nothing themselves: the challenge isn't known yet, and the folder's auth has been put in already", () => {
+  for (const auth of [{ type: "digest", username: "ann", password: "pw" }, { type: "inherit" }]) {
+    assert.deepEqual(prepareRequest(req({ auth })).headers, [], auth.type);
+  }
 });
 
 // The three tests below repeat the inputs and expected strings of the Rust tests in src-tauri/src/http.rs, which build the

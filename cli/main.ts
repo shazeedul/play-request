@@ -124,6 +124,7 @@ async function main(argv: string[]): Promise<number> {
     send,
     run: makeRun(send),
     authFor: makeAuthFor(send),
+    loadFolder: source.loadFolder,
     onStep: (step) => {
       steps.push(step);
       if (show) out(formatStep(step, { color, multi }));

@@ -10,7 +10,8 @@ export const CANCELLED = "Request cancelled.";
 /** The parts of the host that are Rust commands. */
 export type EngineCalls = Pick<
   Host,
-  "send" | "prepareRequest" | "listRequests" | "loadRequest" | "saveRequest" | "deleteRequest" | "oauthListen" | "oauthWait" | "oauthCancel" | "mockStart" | "mockStop" | "mockLog"
+  | "send" | "prepareRequest" | "listRequests" | "loadRequest" | "saveRequest" | "deleteRequest" | "loadFolder" | "saveFolder"
+  | "oauthListen" | "oauthWait" | "oauthCancel" | "mockStart" | "mockStop" | "mockLog"
 >;
 
 /**
@@ -34,6 +35,8 @@ export function engineCalls(invoke: Invoke): EngineCalls {
     loadRequest: (root, name) => invoke("load_request", { root, name }),
     saveRequest: ({ root, old, name, content }) => invoke("save_request", { root, old, name, content }),
     deleteRequest: (root, name) => invoke("delete_request", { root, name }),
+    loadFolder: (root, folder) => invoke("load_folder", { root, folder }),
+    saveFolder: ({ root, folder, content }) => invoke("save_folder", { root, folder, content }),
     oauthListen: (port) => invoke("oauth_listen", { port }),
     oauthWait: (path, state, timeoutSecs) => invoke("oauth_wait", { path, state, timeoutSecs }),
     oauthCancel: () => invoke("oauth_cancel"),

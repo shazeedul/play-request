@@ -1,5 +1,6 @@
 import { isBodyType } from "./bodyTypes.ts";
 import type { DataRow } from "./data.ts";
+import { cachedLoader, resolveAuth, type FolderLoader } from "./inherit.ts";
 import { sendWithScripts, type RunScript, type ScriptOutput } from "./pipeline.ts";
 import type { ScriptResponseData } from "./scriptCore.ts";
 import { cleanSettings, type RequestSettings } from "./settings.ts";
@@ -81,6 +82,10 @@ export async function runCollection(a: {
   run: RunScript;
   /** Turns a request's auth into what is sent (an OAuth 2.0 setting into a token). May throw. */
   authFor: (auth: unknown, vars: string) => Promise<unknown>;
+  /** Reads a folder's settings file (`""` is the collection itself; `""` back when it has none), for requests that inherit their auth. */
+  loadFolder?: FolderLoader;
+  /** This platform can't show the server's Digest challenge (see `sendWithScripts`). */
+  digestHidden?: boolean;
   onStep: (step: Step) => void;
   /** Called with the new environment text whenever a request's scripts changed it. */
   onVars: (vars: string) => void;
@@ -94,6 +99,7 @@ export async function runCollection(a: {
   const rows = options.data;
   const total = rows.length ? Math.min(Math.max(1, options.iterations), rows.length) : Math.max(1, options.iterations);
   const maxJumps = a.maxJumps ?? MAX_JUMPS;
+  const folders = cachedLoader(a.loadFolder ?? (async () => "")); // each folder is read once for the whole run
   const failed = (iteration: number, name: string, error: string): Step => ({ iteration, name, ok: false, res: null, error, out: { tests: [], logs: [], error: "" }, ms: 0 });
   let vars = a.vars;
 
@@ -109,7 +115,8 @@ export async function runCollection(a: {
       let next: string | null | undefined;
       try {
         const req = normalizeRequest(await a.load(name));
-        const auth = await a.authFor(req.auth, vars);
+        const inherited = await resolveAuth(req.auth, name, folders);
+        const auth = await a.authFor(inherited.auth, vars);
         const r = await sendWithScripts({
           name,
           request: { method: req.method, url: req.url, headers: req.headers, bodyType: req.bodyType, body: req.body, auth, settings: req.settings },
@@ -121,6 +128,7 @@ export async function runCollection(a: {
           iterationCount: total,
           send: a.send,
           run: a.run,
+          digestHidden: a.digestHidden,
         });
         if (r.vars !== vars) {
           vars = r.vars;

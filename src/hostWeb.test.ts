@@ -130,7 +130,7 @@ test("a send can be cancelled, before or after it starts", async () => {
 test("problems building the request are plain text too", async () => {
   const { host, calls } = webHost();
   await assert.rejects(host.send({ ...base, url: "http://" }), (e) => typeof e === "string" && e.startsWith('Invalid URL "http://"'));
-  assert.equal(await failure(host.send({ ...base, auth: { type: "digest" } })), 'Unsupported auth type "digest".');
+  assert.equal(await failure(host.send({ ...base, auth: { type: "mystery" } })), 'Unsupported auth type "mystery".');
   assert.equal(calls.length, 0, "nothing was sent");
   const p = await host.prepareRequest({ ...base, method: "POST", bodyType: "text", body: "hi", vars: "" });
   assert.deepEqual(p, { method: "POST", url: "http://api.test/x", headers: [["Content-Type", "text/plain"]], body: "hi" });
@@ -177,4 +177,16 @@ test("the web host offers exactly what the desktop host does", () => {
   const web = createWebHost({ store: memoryStore(), fetch, prompt: () => null, openLink: () => {}, pageProtocol: () => "http:" });
   const desktop = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, pickFile: async () => null, openUrl: async () => {} });
   assert.deepEqual(Object.keys(web).sort(), Object.keys(desktop).sort());
+});
+
+test("a folder's settings are kept in the browser's store like the files of a collection", async () => {
+  const { host } = webHost();
+  assert.equal(await host.loadFolder("demo", ""), "");
+  await host.saveRequest({ root: "demo", old: null, name: "users/Get", content: "{}" });
+  await host.saveFolder({ root: "demo", folder: "users", content: '{"auth":{"type":"none"}}' });
+  assert.equal(await host.loadFolder("demo", "users"), '{"auth":{"type":"none"}}');
+  assert.deepEqual(await host.listRequests("demo"), ["users/Get"]);
+  assert.equal(await failure(host.loadFolder("demo", "../x")), 'Invalid folder name "../x": use letters, spaces and / for folders');
+  await host.saveFolder({ root: "demo", folder: "users", content: "" });
+  assert.equal(await host.loadFolder("demo", "users"), "");
 });

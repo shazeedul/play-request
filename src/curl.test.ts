@@ -151,3 +151,14 @@ test("clear errors", () => {
   assert.throws(() => parseCurl("curl -s -L"), /no URL/);
   assert.throws(() => parseCurl(""), /doesn't start with curl/);
 });
+
+test("--digest turns --user into Digest auth, and does nothing without one", () => {
+  assert.deepEqual(parseCurl("curl --digest -u ann:p:w https://x.io/a").request.auth, { type: "digest", username: "ann", password: "p:w" });
+  assert.deepEqual(parseCurl("curl -u ann:pw --digest https://x.io/a").request.auth, { type: "digest", username: "ann", password: "pw" }); // either order
+  assert.deepEqual(parseCurl("curl --digest -u ann https://x.io/a").request.auth, { type: "digest", username: "ann", password: "" });
+  const lone = parseCurl("curl --digest https://x.io/a");
+  assert.deepEqual(lone.request.auth, { type: "none" });
+  assert.deepEqual(lone.notes, ["--digest only does something with --user name:password, so it was left out."]);
+  assert.deepEqual(parseCurl("curl -u ann:pw https://x.io/a").request.auth, { type: "basic", username: "ann", password: "pw" }); // Basic as before
+  assert.deepEqual(parseCurl("curl --digest -u ann:pw https://x.io/a").notes, []); // and it is no longer an ignored option
+});
