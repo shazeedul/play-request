@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => ({
     alias: mode === "web" ? [{ find: /^\.\/hostTauri$/, replacement: fileURLToPath(new URL("./src/hostWeb.ts", import.meta.url)) }] : [],
   },
 
+  // Never inline assets as data: URLs: the desktop app's CSP only allows its own files, so a small font file would be blocked.
+  build: { assetsInlineLimit: 0 },
+
   // The script worker's libraries are only found once a script first runs; pre-bundling them stops the dev server
   // from reloading the page at that moment.
   optimizeDeps: { include: ["chai", "lodash", "crypto-es", "uuid"] },

@@ -3,14 +3,14 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-09, after the body types.
+**Last updated:** 2026-12-10, after the Deck theme (step 1).
 
 ## Now
 
 | Status | Task | Notes |
 |---|---|---|
 | In progress | — | Nothing is being worked on. |
-| Running | — | No dev app, build, test run or background job is running. |
+| Running | — | No dev app, build, test run or background job is running. (The preview server on port 4173 is the user's own.) |
 
 *In progress* = work started and not finished. *Running* = a process that is executing right now (dev app, long build,
 background job); name it and say how to stop it.
@@ -34,7 +34,8 @@ background job); name it and say how to stop it.
 | Mock server | Local server answering from saved examples, match rules, delay, CORS switch, request log | Rust tests and app run |
 | Request building in TypeScript | `src/request.ts`: variables, auth, body and defaults, with the Rust tests' cases. The CLI and later the web app use it; the desktop app still sends through Rust | Tests |
 | Host interface | `src/host.ts`: the UI reaches the platform (send, collection files, OAuth, mock, folder picker) only through it; `src/hostTauri.ts` is the desktop implementation, and a test holds every call to the Rust command signatures. A web build adds its own implementation | 3 tests; 10 app smoke runs |
-| UI design options | Three UI directions for the app, each as a Desktop and a Web image (A Dispatch, B Deck, C Bloom), sent in the chat. Design only: nothing in the app is restyled yet | Rendered and reviewed; not published anywhere |
+| UI design options | Three UI directions for the app, each as a Desktop and a Web image (A Dispatch, B Deck, C Bloom), sent in the chat. B Deck was chosen | Rendered and reviewed; not published anywhere |
+| Deck theme (step 1 of 3) | `src/App.css` rebuilt on colour variables: dark is the native look, light follows the system setting. Amber Send button, tabs with a line under the open one, restyled buttons, fields, sidebar and response status, JetBrains Mono (bundled, no CDN) for URLs, bodies and code. No layout change. `vite.config.ts` no longer inlines small assets, so the desktop app's CSP can't block a font | Both builds clean; web build looked at in light and dark in a browser; the {{variable}} highlight test (22 checks, including that the overlay lines up with the field) passes in the real desktop app built with the production CSP |
 | Developer guide | `DEVELOPING.md`: setup, a cheat sheet of commands, run, build, test (all of it, and each piece), how to check the real app, rules of the codebase, troubleshooting. Linked from the README | Commands in it were run, including a release build (15 minutes the first time, program 7.6 MB); tests also pass on Node 22.23, 24.23 and 26.14. Not tried: the installer step of `pnpm tauri build`, and running the release program |
 | Web alpha | `pnpm build:web` makes a static site: browser `fetch` for requests (a plain message when CORS or the network blocks one), collections in IndexedDB under the same rules as the desktop folders, Export to one file and Import of it, no Mock button, OAuth code grant says it needs the desktop app. Imports a Postman collection, runs it in the runner, and keeps it after a reload | 14 tests; run in a real browser against a CORS and a non-CORS server |
 | Command-line runner | `pnpm cli run <folder or Postman .json>`: environment, data file, iterations, delay, `--bail`, `--folder`, cli/json/junit reports, exit codes, OAuth client credentials, scripts in worker threads | 13 tests, including real runs against a local server |
@@ -66,6 +67,6 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | 1 | MVP gaps above, starting with request settings (timeout, redirects, cancel), then file uploads, binary and GraphQL bodies, then Collection 3.0 import | MVP |
 | 2 | Web v1: the local agent that gets around CORS (with pairing), File System Access folders, an OAuth callback page, PWA install | Web v1 |
 | 3 | CLI follow-ups: `request` and `lint` commands, a GitHub Action example, publishing to npm | v1 |
-| 4 | Pick one of the three UI directions and restyle the app to match (the app still has the browser's default styling) | UI |
+| 4 | Deck, step 2: split request/response layout (stacked on narrow windows) and open-request tabs; step 3: run bar and command bar. Also a manual light/dark switch if wanted | UI |
 
 The order is a suggestion; change it when priorities change.

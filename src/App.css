@@ -1,10 +1,44 @@
+/* The Deck theme. Every colour below is light-dark(light, dark), so the app follows the system theme: dark is the
+   native look, light is its sibling. Change a colour here, never in a rule further down. */
 :root {
   color-scheme: light dark;
-  font: 14px/1.4 system-ui, sans-serif;
+  accent-color: var(--accent);
+
+  --side: light-dark(#f2f0f8, #19151f); /* sidebar */
+  --main: light-dark(#ffffff, #1f1a29); /* working area */
+  --field: light-dark(#f6f4fb, #17131e); /* text fields, response body, code */
+  --panel: light-dark(#efecf6, #272136); /* buttons */
+  --raised: light-dark(#e4e0ef, #2d2640); /* hover, the open request */
+  --line: light-dark(#d6d1e4, #352e48);
+  --ink: light-dark(#1b1726, #eeeaf8);
+  --dim: light-dark(#51496a, #b3acc8);
+  --faint: light-dark(#6a627f, #978fb0);
+  --accent: light-dark(#f5a524, #ffb547);
+  --accent-ink: #1c1304; /* text on the accent, in both themes */
+  --ok: light-dark(#0b7a55, #5ee6c8);
+  --ok-bg: light-dark(#dcf3ec, #17383a);
+  --bad: light-dark(#c0243a, #ff7d96);
+  --bad-bg: light-dark(#fbe3e8, #42202c);
+  --warn: light-dark(#8a5a00, #ffc15e);
+  --mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
+
+  background: var(--main);
+  color: var(--ink);
+  font: 14px/1.5 system-ui, "Segoe UI", sans-serif;
 }
 
 body {
   margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+::placeholder {
+  color: var(--faint);
+  opacity: 1;
 }
 
 .app {
@@ -18,7 +52,8 @@ aside {
   flex-shrink: 0;
   overflow: auto;
   padding: 12px;
-  border-right: 1px solid #8884;
+  background: var(--side);
+  border-right: 1px solid var(--line);
 }
 
 .actions {
@@ -33,7 +68,8 @@ aside {
   box-sizing: border-box;
   width: 100%;
   padding: 6px 28px 6px 8px;
-  border: 1px solid #8884;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   font-size: 12px;
 }
 
@@ -66,6 +102,9 @@ aside .notes ul {
 
 .collection button {
   padding: 0 8px;
+  border-color: transparent;
+  background: none;
+  color: var(--dim);
 }
 
 aside ul {
@@ -76,15 +115,23 @@ aside ul {
 
 aside li button {
   width: 100%;
-  padding: 3px 6px;
+  padding: 4px 8px;
   border: 0;
   background: none;
+  color: var(--dim);
   text-align: left;
   overflow-wrap: anywhere;
 }
 
+aside li button:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
 aside li button[aria-current="true"] {
-  background: #8883;
+  background: var(--raised);
+  box-shadow: inset 3px 0 var(--accent);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -98,12 +145,49 @@ main {
   padding: 12px;
 }
 
+main[hidden] {
+  display: none;
+}
+
+/* Controls */
 input,
 select,
 textarea,
 button {
   font: inherit;
-  padding: 6px 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+}
+
+input:not([type="checkbox"], [type="radio"]),
+select,
+textarea {
+  background: var(--field);
+}
+
+/* a text field shows focus as an accent border, not the default outline on top of its border */
+input:not([type="checkbox"], [type="radio"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  outline: none;
+}
+
+button {
+  background: var(--panel);
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--raised);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .bar {
@@ -123,19 +207,30 @@ button {
   white-space: nowrap;
 }
 
+/* the one primary action of a bar: Send */
+.bar > button[type="submit"] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.bar > button[type="submit"]:hover:enabled {
+  filter: brightness(1.08);
+}
+
+.bar > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+
 .hint {
   margin: 6px 0 0;
-  opacity: 0.7;
+  color: var(--dim);
 }
 
 .oauth {
   margin-top: 6px;
-}
-
-/* {{variable}} fields: a transparent field over a copy of its text with the variables marked (see VarField.tsx). The
-   copy must match the field's box, font and wrapping exactly, so they share one rule. */
-main[hidden] {
-  display: none;
 }
 
 /* the collection runner and the mock server panel */
@@ -166,7 +261,7 @@ table.routes td {
 }
 
 table.routes tr.bad td {
-  color: light-dark(#cf222e, #f85149);
+  color: var(--bad);
 }
 
 .runner h2,
@@ -182,7 +277,8 @@ table.routes tr.bad td {
   padding: 6px 8px;
   overflow: auto;
   list-style: none;
-  border: 1px solid #8884;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 
 .run-list label,
@@ -219,7 +315,7 @@ table.routes tr.bad td {
 }
 
 .steps li {
-  border-bottom: 1px solid #8883;
+  border-bottom: 1px solid var(--line);
 }
 
 .step-head {
@@ -229,6 +325,7 @@ table.routes tr.bad td {
   align-items: baseline;
   padding: 6px 4px;
   border: 0;
+  border-radius: 0;
   background: none;
   text-align: left;
 }
@@ -239,17 +336,19 @@ table.routes tr.bad td {
 }
 
 .steps li.ok .step-head strong {
-  color: light-dark(#1a7f37, #3fb950);
+  color: var(--ok);
 }
 
 .steps li.bad .step-head strong {
-  color: light-dark(#cf222e, #f85149);
+  color: var(--bad);
 }
 
 .step-body {
   padding: 4px 8px 10px;
 }
 
+/* {{variable}} fields: a transparent field over a copy of its text with the variables marked (see VarField.tsx). The
+   copy must match the field's box, font and wrapping exactly, so they share one rule. */
 .varbox {
   position: relative;
 }
@@ -275,10 +374,10 @@ table.routes tr.bad td {
   box-sizing: border-box;
   width: 100%;
   margin: 0;
-  padding: 6px 8px;
-  border: 1px solid #767676;
-  border-radius: 2px;
-  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 13px/1.5 var(--mono);
 }
 
 .varbox input,
@@ -288,21 +387,21 @@ table.routes tr.bad td {
   position: relative;
   background: transparent;
   color: transparent;
-  caret-color: CanvasText;
+  caret-color: var(--ink);
 }
 
 .varbox input::selection,
 .varbox textarea::selection {
   color: transparent;
-  background: #3b82f655;
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 .varbox .backdrop {
   position: absolute;
   inset: 0;
   border-color: transparent;
-  background: Field;
-  color: FieldText;
+  background: var(--field);
+  color: var(--ink);
   overflow: hidden;
   pointer-events: none;
   white-space: pre-wrap;
@@ -318,11 +417,6 @@ table.routes tr.bad td {
 
 .varbox .backdrop.line span {
   flex: none;
-}
-
-.varbox.area textarea,
-.varbox.area .backdrop {
-  font-family: ui-monospace, monospace;
 }
 
 .varbox.area textarea {
@@ -342,15 +436,16 @@ table.routes tr.bad td {
   max-width: 100%;
   max-height: 220px;
   margin: 0;
-  padding: 2px;
+  padding: 4px;
   overflow-x: hidden; /* the scrollbar's own width must not make a horizontal one appear */
   overflow-y: auto;
   list-style: none;
-  background: Field;
-  color: FieldText;
-  border: 1px solid #767676;
-  border-radius: 3px;
-  box-shadow: 0 4px 14px #0004;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px #0005;
+  font: 13px/1.5 var(--mono);
 }
 
 .suggest li {
@@ -359,12 +454,13 @@ table.routes tr.bad td {
   gap: 16px;
   padding: 3px 8px 3px 6px;
   border-left: 3px solid transparent;
+  border-radius: 4px;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .suggest li small {
-  opacity: 0.7;
+  color: var(--dim);
 }
 
 .suggest li.kind-env {
@@ -380,8 +476,7 @@ table.routes tr.bad td {
 }
 
 .suggest li[aria-selected="true"] {
-  background: Highlight;
-  color: HighlightText;
+  background: var(--raised);
 }
 
 mark.var {
@@ -458,7 +553,7 @@ textarea.script {
 
 .console {
   padding-top: 8px;
-  border-top: 1px solid #8884;
+  border-top: 1px solid var(--line);
 }
 
 .code pre {
@@ -466,7 +561,9 @@ textarea.script {
   margin-top: 6px;
   padding: 8px;
   overflow: auto;
-  border: 1px solid #8884;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
   white-space: pre;
   word-break: normal;
 }
@@ -481,19 +578,42 @@ textarea {
   width: 100%;
   min-height: 120px;
   margin-top: 6px;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
+  font-size: 13px;
   resize: vertical;
 }
 
+code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+
+/* Tabs: a line under the open one */
 nav {
   display: flex;
-  gap: 4px;
-  margin-bottom: 6px;
+  gap: 2px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+nav button {
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--dim);
+}
+
+nav button:hover {
+  background: none;
+  color: var(--ink);
 }
 
 nav button[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
-  text-decoration: underline;
 }
 
 .response {
@@ -509,6 +629,19 @@ nav button[aria-pressed="true"] {
   align-items: center;
   gap: 16px;
   margin-bottom: 6px;
+}
+
+.meta strong {
+  padding: 1px 10px;
+  border-radius: 6px;
+}
+
+.meta strong.ok {
+  background: var(--ok-bg);
+}
+
+.meta strong.bad {
+  background: var(--bad-bg);
 }
 
 .inline-form {
@@ -537,7 +670,8 @@ nav button[aria-pressed="true"] {
 .example-view {
   margin-top: 6px;
   padding: 8px;
-  border: 1px solid #8884;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 
 .example-view .out {
@@ -545,12 +679,12 @@ nav button[aria-pressed="true"] {
 }
 
 .ok {
-  color: light-dark(#1a7f37, #3fb950);
+  color: var(--ok);
 }
 
 .bad,
 .error {
-  color: light-dark(#cf222e, #f85149);
+  color: var(--bad);
 }
 
 .error,
@@ -560,19 +694,22 @@ nav button[aria-pressed="true"] {
 }
 
 .warn {
-  color: light-dark(#9a6700, #d29922);
+  color: var(--warn);
 }
 
 .out {
   flex: 1;
   overflow: auto;
   padding: 8px;
-  border: 1px solid #8884;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
 }
 
 pre {
   margin: 0;
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
+  font-size: 13px;
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -582,4 +719,9 @@ td {
   padding: 2px 16px 2px 0;
   text-align: left;
   vertical-align: top;
+}
+
+th {
+  color: var(--dim);
+  font-weight: 500;
 }
