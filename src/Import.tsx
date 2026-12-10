@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { host } from "./host";
 import { parseBundle } from "./bundle";
-import { fileSafe, parsePostman } from "./postman";
+import { dotenvName, isDotenvFile, parseDotenv } from "./dotenv";
+import { fileSafe, parsePostman, type Imported } from "./postman";
+import { parseCollectionFolder, type SourceFile } from "./postmanV3";
 import type { Env } from "./Environments";
 
 type Props = {
@@ -13,55 +15,66 @@ type Props = {
   onImported: () => void;
 };
 
-/** Imports Postman collection (v2.0/v2.1) and environment JSON files. */
+const YAML = /\.ya?ml$/i;
+// A folder picked for import can hold anything; these are never part of a collection.
+const SKIP = /(^|\/)(node_modules|\.git)\//;
+
+/**
+ * Imports Postman files: collections (v2.0/v2.1 JSON) and environments, a Collection v3 folder (YAML files), `.env` files,
+ * and collections exported from this app. The same code on the desktop and in the browser.
+ */
 export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const folder = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
 
-  async function importFiles(files: File[]) {
+  /** Saves what was read: environments are handed back, a collection's requests are written into the open collection. */
+  async function apply(imps: Imported[], label: string, out: string[], envs: Env[]) {
+    for (const imp of imps) {
+      if (imp.kind === "environment") {
+        envs.push(imp.env);
+        out.push(`Added environment "${imp.env.name}".`);
+        continue;
+      }
+      if (!root) {
+        out.push(`${label}: ${host.platform.web ? "add a collection" : "open a collection folder"} first; imported requests are saved into it.`);
+        continue;
+      }
+      // Each import gets its own subfolder; re-importing makes "Name (2)" rather than overwriting anything.
+      const existing = (await host.listRequests(root)).map((n) => n.toLowerCase());
+      const base = fileSafe(imp.name);
+      let top = base;
+      for (let n = 2; existing.some((e) => e.startsWith(top.toLowerCase() + "/")); n++) top = `${base} (${n})`;
+
+      let saved = 0;
+      let firstError = "";
+      for (const { path, file: content } of imp.requests) {
+        try {
+          await host.saveRequest({ root, old: null, name: `${top}/${path}`, content: JSON.stringify(content, null, 2) + "\n" });
+          saved++;
+        } catch (err) {
+          firstError ||= String(err);
+        }
+      }
+      out.push(`Imported "${imp.name}": ${saved} of ${imp.requests.length} requests into ${top}/ in ${rootLabel}.`);
+      if (firstError) out.push(`Some requests could not be saved. First error: ${firstError}`);
+      out.push(...imp.notes);
+      if (imp.env) {
+        envs.push(imp.env);
+        out.push(`Added environment "${imp.env.name}" from the collection's variables.`);
+      }
+    }
+  }
+
+  async function run(work: (out: string[], envs: Env[]) => Promise<void>) {
     setBusy(true);
     const out: string[] = [];
     const envs: Env[] = [];
-    for (const file of files) {
-      try {
-        const source = await file.text();
-        const imp = parseBundle(source) ?? parsePostman(source); // a collection exported from this app, or a Postman file
-        if (imp.kind === "environment") {
-          envs.push(imp.env);
-          out.push(`Added environment "${imp.env.name}".`);
-          continue;
-        }
-        if (!root) {
-          out.push(`${file.name}: ${host.platform.web ? "add a collection" : "open a collection folder"} first; imported requests are saved into it.`);
-          continue;
-        }
-        // Each import gets its own subfolder; re-importing makes "Name (2)" rather than overwriting anything.
-        const existing = (await host.listRequests(root)).map((n) => n.toLowerCase());
-        const base = fileSafe(imp.name);
-        let top = base;
-        for (let n = 2; existing.some((e) => e.startsWith(top.toLowerCase() + "/")); n++) top = `${base} (${n})`;
-
-        let saved = 0;
-        let firstError = "";
-        for (const { path, file: content } of imp.requests) {
-          try {
-            await host.saveRequest({ root, old: null, name: `${top}/${path}`, content: JSON.stringify(content, null, 2) + "\n" });
-            saved++;
-          } catch (err) {
-            firstError ||= String(err);
-          }
-        }
-        out.push(`Imported "${imp.name}": ${saved} of ${imp.requests.length} requests into ${top}/ in ${rootLabel}.`);
-        if (firstError) out.push(`Some requests could not be saved. First error: ${firstError}`);
-        out.push(...imp.notes);
-        if (imp.env) {
-          envs.push(imp.env);
-          out.push(`Added environment "${imp.env.name}" from the collection's variables.`);
-        }
-      } catch (err) {
-        out.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
-      }
+    try {
+      await work(out, envs);
+    } catch (err) {
+      out.push(err instanceof Error ? err.message : String(err));
     }
     if (envs.length) addEnvs(envs);
     onImported();
@@ -69,22 +82,76 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
     setBusy(false);
   }
 
+  const importFiles = (files: File[]) =>
+    run(async (out, envs) => {
+      for (const file of files) {
+        try {
+          const source = await file.text();
+          if (isDotenvFile(file.name)) {
+            const { vars, skipped } = parseDotenv(source);
+            envs.push({ name: dotenvName(file.name), vars });
+            out.push(`Added environment "${dotenvName(file.name)}" with ${vars ? vars.split("\n").length : 0} variable(s) from ${file.name}.`);
+            if (skipped) out.push(`${skipped} line(s) of ${file.name} weren't KEY=value, so they were skipped.`);
+          } else if (YAML.test(file.name)) {
+            await apply(parseCollectionFolder([{ path: file.name, text: source }]), file.name, out, envs);
+          } else {
+            await apply([parseBundle(source) ?? parsePostman(source)], file.name, out, envs); // a collection exported from this app, or a Postman file
+          }
+        } catch (err) {
+          out.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    });
+
+  // A Collection v3 is a folder of YAML files: read them all, with their paths, and let the importer find the collections.
+  const importFolder = (files: File[]) =>
+    run(async (out, envs) => {
+      const wanted = files.filter((f) => YAML.test(f.name) && !SKIP.test(relative(f)));
+      if (!wanted.length) {
+        out.push("That folder has no YAML files. A Postman Collection v3 folder holds *.request.yaml files and a .resources/definition.yaml.");
+        return;
+      }
+      const sources: SourceFile[] = await Promise.all(wanted.map(async (f) => ({ path: relative(f), text: await f.text() })));
+      const name = relative(wanted[0]).split("/")[0] || "folder";
+      await apply(parseCollectionFolder(sources), name, out, envs);
+    });
+
   return (
     <>
-      <button type="button" disabled={busy} title="Postman collections and environments, or a collection exported from this app" onClick={() => input.current?.click()}>
-        {busy ? "Importing…" : "Import Postman file"}
+      <button
+        type="button"
+        disabled={busy}
+        title="Postman collections and environments (.json), a .env file, or a collection exported from this app"
+        onClick={() => input.current?.click()}
+      >
+        {busy ? "Importing…" : "Import file"}
       </button>
       <input
         ref={input}
         type="file"
-        accept=".json,application/json"
+        accept=".json,.env,.yaml,.yml,application/json"
         multiple
         hidden
-        aria-label="Postman file"
+        aria-label="File to import"
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = ""; // so picking the same file again still fires
           if (files.length) importFiles(files);
+        }}
+      />
+      <button type="button" disabled={busy} title="A Postman Collection v3 folder (YAML files, as Postman keeps them in Git)" onClick={() => folder.current?.click()}>
+        Import folder
+      </button>
+      <input
+        ref={folder}
+        type="file"
+        hidden
+        aria-label="Folder to import"
+        {...({ webkitdirectory: "" } as object)}
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          if (files.length) importFolder(files);
         }}
       />
       {lines.length > 0 && (
@@ -102,3 +169,6 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
     </>
   );
 }
+
+/** A picked folder's file with its path from the folder you picked (the folder's own name first), `/` separated. */
+const relative = (f: File) => (f.webkitRelativePath || f.name).replace(/\\/g, "/");

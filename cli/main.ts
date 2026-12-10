@@ -15,10 +15,10 @@ const HELP = `play-request: run a collection from the command line
 Usage:
   play-request run <collection> [options]
 
-<collection> is a collection folder (the app's own format) or a Postman collection .json file.
+<collection> is a collection folder (the app's own format), a Postman Collection v3 folder (YAML files), or a Postman collection .json file.
 
 Options:
-  -e, --environment <file>        environment: "key: value" lines, or a Postman environment .json
+  -e, --environment <file>        environment: "key: value" lines, a Postman environment (.json or .environment.yaml), or a .env file
       --env-var <key=value>       set one variable, taking priority over the environment (repeat for more)
   -d, --iteration-data <file>     CSV or JSON data file; one row per iteration
   -n, --iteration-count <n>       times to run the collection (with data: at most the number of rows)

@@ -7,6 +7,8 @@ const collection = (c: object) => {
   assert.equal(r.kind, "collection");
   return r as Extract<Imported, { kind: "collection" }>;
 };
+/** The notes, without the one about order (the fixtures here are in no particular order; that note has its own test). */
+const notesOf = (r: { notes: string[] }) => r.notes.filter((n) => !n.startsWith("Postman runs these requests in its own order"));
 const bearer = (token: string) => ({ type: "bearer", bearer: [{ key: "token", value: token, type: "string" }] });
 
 test("fileSafe makes names the collection folder accepts", () => {
@@ -44,7 +46,7 @@ test("folders, names, methods, urls, headers and variables", () => {
   assert.deepEqual([built.method, built.url], ["GET", "https://api.x.io:8443/v1/items?q=1"]);
   assert.equal(str.url, "http://old.example/x");
   assert.deepEqual(r.env, { name: "API (variables)", vars: "baseUrl: https://x.io\n// off: 1" });
-  assert.deepEqual(r.notes, []);
+  assert.deepEqual(notesOf(r), []);
 });
 
 test("auth: inherited from folder and collection, own wins, v2.0 object form, unsupported reported", () => {
@@ -67,7 +69,7 @@ test("auth: inherited from folder and collection, own wins, v2.0 object form, un
   assert.deepEqual(auth["F/own key"], { type: "apiKey", key: "k", value: "v", in: "query" });
   assert.deepEqual(auth["F/explicit none"], { type: "none" });
   assert.deepEqual(auth["F/oauth"], { type: "none" });
-  assert.deepEqual(r.notes, ['1 request(s) use "oauth2 (password_credentials)" auth, which is not supported yet, so they have no auth.', '1 request(s) use "digest" auth, which is not supported yet, so they have no auth.']);
+  assert.deepEqual(notesOf(r), ['1 request(s) use "oauth2 (password_credentials)" auth, which is not supported yet, so they have no auth.', '1 request(s) use "digest" auth, which is not supported yet, so they have no auth.']);
 });
 
 test("protocolProfileBehavior becomes request settings: inherited like auth, the nearest one wins, the rest is left", () => {
@@ -115,7 +117,7 @@ test("OAuth 2.0 settings are imported for client credentials and authorization c
   assert.equal(f["pkce"].type === "oauth2" && f["pkce"].pkce, true);
   assert.deepEqual(f["pasted"], { type: "bearer", token: "tok-1" });
   assert.deepEqual(f["implicit"], { type: "none" });
-  assert.deepEqual(r.notes, [
+  assert.deepEqual(notesOf(r), [
     '1 request(s) use "oauth2 (implicit)" auth, which is not supported yet, so they have no auth.',
     "OAuth 2.0 requests that add the token to the query string send it as an Authorization header instead.",
     "The OAuth 2.0 callback URL was set to http://127.0.0.1:8765/callback; register that with your provider.",
@@ -163,7 +165,7 @@ test("bodies: raw languages, forms as editable lines (what can't fit is counted)
   assert.deepEqual([f["fields"].bodyType, f["fields"].body], ["formdata", "name: Ann\ndoc: @a.pdf\n// off: 1\nj: {}"]);
   assert.deepEqual([f["multipart"].bodyType, f["gql"].body], ["none", ""]); // no fields, no body
   assert.deepEqual([f["gql2"].testScript, f["multipart"].preScript], ["x", ""]); // blank lines are no script
-  assert.deepEqual(r.notes, [
+  assert.deepEqual(notesOf(r), [
     "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
     "1 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
     '2 request(s) have a "graphql" body, which is not supported yet, so the body was left empty.',
@@ -204,7 +206,7 @@ test("files: a file field is `name: @path` (one line per file), a binary body is
   assert.deepEqual([f["binary"].bodyType, f["binary"].body], ["binary", "/data/blob.bin"]);
   assert.deepEqual([f["binary without a file"].bodyType, f["binary without a file"].body], ["none", ""]);
   assert.deepEqual([f["urlencoded"].bodyType, f["urlencoded"].body], ["urlencoded", "handle: @bob"]);
-  assert.deepEqual(r.notes, [
+  assert.deepEqual(notesOf(r), [
     "1 request(s) have a binary body with no file chosen, so the body was left empty.",
     "5 file(s) in request bodies are referenced by the path they had in Postman. Check that each is at that path on this computer (the desktop app and the command line read them; a browser can't).",
     "2 form field(s) were left out: a file field with no file chosen.",
@@ -225,7 +227,7 @@ test("request-level scripts are imported, folder- and collection-level ones are 
   const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
   assert.deepEqual([f["F/both"].preScript, f["F/both"].testScript], ["const a = 1;\npm.environment.set('a', a);", "pm.test('x', () => {});"]);
   assert.deepEqual([f["plain"].preScript, f["plain"].testScript], ["", ""]);
-  assert.deepEqual(r.notes, [
+  assert.deepEqual(notesOf(r), [
     "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
     "2 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
   ]);
@@ -253,7 +255,7 @@ test("saved examples are imported with their request and response", () => {
     { name: "Example", savedAt: "", request: { method: "GET", url: "", bodyType: "none", body: "" }, response: { status: 200, statusText: "OK", headers: [], body: "" } },
   ]);
   assert.deepEqual(plain.examples, []);
-  assert.deepEqual(r.notes, ["3 saved example(s) were imported with their requests (Examples tab)."]);
+  assert.deepEqual(notesOf(r), ["3 saved example(s) were imported with their requests (Examples tab)."]);
 });
 
 test("environment files, API wrapper, and clear errors", () => {

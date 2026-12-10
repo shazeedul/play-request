@@ -33,11 +33,40 @@ export type Imported =
   | { kind: "environment"; env: ImportedEnv };
 
 type J = Record<string, unknown>;
-const isObj = (v: unknown): v is J => typeof v === "object" && v !== null && !Array.isArray(v);
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const text = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
-const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ");
-const bump = (m: Map<string, number>, key: string) => m.set(key, (m.get(key) ?? 0) + 1);
+export const isObj = (v: unknown): v is J => typeof v === "object" && v !== null && !Array.isArray(v);
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+export const text = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+export const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ");
+export const bump = (m: Map<string, number>, key: string) => m.set(key, (m.get(key) ?? 0) + 1);
+
+/**
+ * A note when Postman's order of requests is not the order this app runs them in. Here each folder's own requests come
+ * first (by file name), then its sub-folders, the same as the runner's list; Postman may put a request between two folders.
+ * `paths` are the imported requests in Postman's order.
+ */
+export function orderNote(paths: string[]): string | null {
+  type Node = { files: string[]; dirs: Map<string, Node> };
+  const root: Node = { files: [], dirs: new Map() };
+  for (const p of paths) {
+    const parts = p.split("/");
+    let node = root;
+    for (const d of parts.slice(0, -1)) {
+      if (!node.dirs.has(d)) node.dirs.set(d, { files: [], dirs: new Map() });
+      node = node.dirs.get(d)!;
+    }
+    node.files.push(parts[parts.length - 1]);
+  }
+  const lower = (s: string) => s.toLowerCase();
+  const out: string[] = [];
+  const walk = (node: Node, prefix: string) => {
+    for (const f of node.files.sort((a, b) => (lower(a + ".req.json") < lower(b + ".req.json") ? -1 : 1))) out.push(prefix + f);
+    for (const [d, child] of [...node.dirs].sort(([a], [b]) => (lower(a) < lower(b) ? -1 : 1))) walk(child, `${prefix}${d}/`);
+  };
+  walk(root, "");
+  return out.join("\n") === paths.join("\n")
+    ? null
+    : "Postman runs these requests in its own order, which isn't kept: here they run by name, each folder's own requests first and then its sub-folders. Put numbers at the start of names (01 Login) to control the order.";
+}
 
 /** Windows treats these names (with any extension) as devices, not files. */
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -69,7 +98,7 @@ export function parsePostman(source: string): Imported {
 }
 
 /** Environment/variable list as `key: value` lines; disabled ones become `//` comment lines, which this app skips. */
-function varLines(values: unknown[]): string {
+export function varLines(values: unknown[]): string {
   return values
     .filter(isObj)
     .filter((v) => text(v.key))
@@ -158,6 +187,8 @@ function convertCollection(c: J): Imported {
   }
   if (importedFiles) notes.push(`${importedFiles} file(s) in request bodies are referenced by the path they had in Postman. Check that each is at that path on this computer (the desktop app and the command line read them; a browser can't).`);
   for (const [what, n] of formFieldNotes) notes.push(`${n} form field(s) ${what}.`);
+  const order = orderNote(requests.map((r) => r.path));
+  if (order) notes.push(order);
 
   const vars = varLines(list(c.variable));
   return { kind: "collection", name, requests, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
@@ -220,7 +251,7 @@ function attrs(v: unknown): Record<string, string> {
   return out;
 }
 
-function convertAuth(pm: unknown, unsupported: Map<string, number>, notes: Set<string>): Auth {
+export function convertAuth(pm: unknown, unsupported: Map<string, number>, notes: Set<string>): Auth {
   if (!isObj(pm)) return { type: "none" };
   const type = text(pm.type);
   const a = attrs(pm[type]);
@@ -277,9 +308,13 @@ function urlOf(u: unknown): string {
       .join("&");
     url = `${u.protocol ? text(u.protocol) + "://" : ""}${host}${u.port ? ":" + text(u.port) : ""}${path ? "/" + path : ""}${query ? "?" + query : ""}`;
   }
-  // Path variables (`/users/:id`) have no field of their own here, so fill in the value Postman had.
-  for (const v of list(u.variable)) {
-    if (isObj(v) && text(v.key) && text(v.value)) {
+  return fillPathVars(url, list(u.variable));
+}
+
+/** Path variables (`/users/:id`) have no field of their own here, so fill in the value Postman had. */
+export function fillPathVars(url: string, vars: unknown[]): string {
+  for (const v of vars) {
+    if (isObj(v) && v.disabled !== true && text(v.key) && text(v.value)) {
       url = url.replace(new RegExp(`(?<=/):${text(v.key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[/?#]|$)`, "g"), () => text(v.value));
     }
   }
@@ -308,7 +343,7 @@ const RAW_BODY: Record<string, string> = { json: "json", xml: "xml", html: "html
  * Form fields as `name: value` lines, the form body's text. A disabled field is kept, commented out. A field the line
  * format can't hold is left out, and `notes` counts what was lost so the import summary can say so.
  */
-function formLines(fields: unknown[], mode: "urlencoded" | "formdata", notes: Map<string, number>, onFile?: () => void): string[] {
+export function formLines(fields: unknown[], mode: "urlencoded" | "formdata", notes: Map<string, number>, onFile?: () => void): string[] {
   const lines: string[] = [];
   for (const f of fields) {
     if (!isObj(f) || !text(f.key)) continue;

@@ -294,6 +294,49 @@ test("files: a multipart file field and a binary body are read from disk and sen
   assert.equal(hits.length, 4, "the missing file's request was never sent");
 });
 
+test("a Postman Collection v3 folder runs directly, in its order, with its variables and an environment from a .env or YAML file", async () => {
+  hits.length = 0;
+  const dir = join(work, "v3");
+  const put = (rel: string, text: string) => {
+    const p = join(dir, ...rel.split("/"));
+    mkdirSync(join(p, ".."), { recursive: true });
+    writeFileSync(p, text);
+  };
+  put("Shop/.resources/definition.yaml", `$kind: collection\nname: Shop\nvariables:\n  base: "${base}"\n`);
+  put("Shop/01 Auth/.resources/definition.yaml", "$kind: collection\nname: 01 Auth\norder: 1000\n");
+  put("Shop/01 Auth/Login.request.yaml", [
+    "$kind: http-request", "name: Login", "method: POST", 'url: "{{base}}/login"', "order: 1000",
+    "scripts:", "  - type: afterResponse", "    code: |-",
+    "      pm.test('has a token', () => pm.expect(pm.response.json().token).to.be.a('string'));",
+    "      pm.environment.set('token', pm.response.json().token);", "",
+  ].join("\n"));
+  put("Shop/02 Me.request.yaml", [
+    "$kind: http-request", "name: 02 Me", 'url: "{{base}}/me"', "order: 2000", "headers:", "  Authorization: Bearer {{token}}",
+    "scripts:", "  - type: afterResponse", "    code: pm.test('signed in', () => pm.response.to.have.status(200));", "",
+  ].join("\n"));
+  put("Shop/03 Who.request.yaml", `$kind: http-request\nname: 03 Who\nurl: "{{base}}/user/{{who}}"\norder: 3000\nscripts:\n  - type: afterResponse\n    code: pm.test('from the environment', () => pm.expect(pm.response.json().name).to.equal('Ann'));\n`);
+  put("Other/.resources/definition.yaml", "$kind: collection\nname: Other\n");
+  put("Other/Ping.request.yaml", "$kind: http-request\nname: Ping\nurl: x.io\n");
+  const dotenv = file("who.env", "# who\nwho=Ann\n");
+  const yamlEnv = file("who.environment.yaml", "name: Who\nvalues:\n  - key: who\n    value: Ann\n    enabled: true\n");
+
+  const r = await cli(["run", join(dir, "Shop"), "-e", dotenv, "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(urls(), ["/login", "/me", "/user/Ann"]); // in the order the files say, 01 Auth first
+  assert.match(r.out, /✓ 01 Auth\/Login {2}200 OK/);
+  assert.match(r.out, /requests {2}3 total, 0 failed/);
+
+  hits.length = 0;
+  const again = await cli(["run", join(dir, "Shop"), "-e", yamlEnv, "--no-color"]);
+  assert.equal(again.code, 0, again.out + again.err);
+  assert.deepEqual(urls(), ["/login", "/me", "/user/Ann"]);
+
+  // A folder with two collections asks for one; a folder of this app's own request files is still its own format.
+  const both = await cli(["run", dir, "--no-color"]);
+  assert.equal(both.code, 2);
+  assert.match(both.err, /holds 2 collections \(Other, Shop\)\. Pass the folder of one of them\./);
+});
+
 test("request settings: a redirect is followed or shown, and a slow server times out after the request's own timeout", async () => {
   hits.length = 0;
   const dir = collection({
