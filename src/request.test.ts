@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepareRequest, scriptPayload, type Payload } from "./request.ts";
+import { mimeFor } from "./mime.ts";
+import { filesIn, prepareRequest, scriptPayload, type Payload } from "./request.ts";
 
 // Mirrors the tests in src-tauri/src/http.rs, so the Rust and TypeScript builders are held to the same cases.
 const req = (o: Partial<Payload> = {}): Payload => ({ method: "GET", url: "x.io", headers: "", bodyType: "none", body: "", vars: "", ...o });
@@ -102,6 +103,66 @@ test("multipart body: a part per field, its own content type, a fresh boundary (
   const b2 = header(again, "content-type")!.replace("multipart/form-data; boundary=", "");
   assert.notEqual(b2, b);
   assert.equal(again.body, `--${b2}--\r\n`); // no fields is still a valid, empty multipart body
+});
+
+// The same inputs and expected bytes as the file tests in http.rs: the two builders must agree.
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0x2d, 0x2d, 0x65, 0x6e, 0x64]); // \x89PNG\r\n\x1a\n\x00\xff--end
+const disk: Record<string, Uint8Array> = { "/d/pic.PNG": PNG, "/d/blob.bin": Uint8Array.from([0, 1, 2, 0xfe, 0xff]) };
+const readFile = (path: string) => {
+  if (!(path in disk)) throw new Error(`Can't read the file "${path}": no such file`);
+  return disk[path];
+};
+const bytesOf = (...chunks: (string | Uint8Array)[]) => Uint8Array.from(chunks.flatMap((c) => (typeof c === "string" ? [...new TextEncoder().encode(c)] : [...c])));
+
+test("multipart files: a file part with its name and media type, text parts as before, \\@ for a literal @ (same bytes as http.rs)", () => {
+  const form = req({ method: "POST", bodyType: "formdata", vars: "dir: /d", body: 'note: hello\nphoto: @{{dir}}/pic.PNG\nat: \\@bob\n"q": @{{dir}}/pic.PNG' });
+  const p = prepareRequest(form, readFile);
+  const b = header(p, "content-type")!.replace("multipart/form-data; boundary=", "");
+  assert.deepEqual(
+    p.bytes,
+    bytesOf(
+      `--${b}\r\nContent-Disposition: form-data; name="note"\r\n\r\nhello\r\n`,
+      `--${b}\r\nContent-Disposition: form-data; name="photo"; filename="pic.PNG"\r\nContent-Type: image/png\r\n\r\n`, PNG,
+      `\r\n--${b}\r\nContent-Disposition: form-data; name="at"\r\n\r\n@bob\r\n`,
+      `--${b}\r\nContent-Disposition: form-data; name="%22q%22"; filename="pic.PNG"\r\nContent-Type: image/png\r\n\r\n`, PNG,
+      `\r\n--${b}--\r\n`,
+    ),
+  );
+  // Without a way to read files, nothing is read: `body` stands in for each file, with the same boundary.
+  const snippet = prepareRequest(form);
+  assert.equal(snippet.bytes, undefined);
+  assert.match(snippet.body!, /name="photo"; filename="pic\.PNG"\r\nContent-Type: image\/png\r\n\r\n<file: \/d\/pic\.PNG>\r\n/);
+  assert.ok(p.body!.includes("<file: /d/pic.PNG>") && !p.body!.includes("PNG\r\n\x1a"), "the stand-in is text, whatever the file holds");
+  assert.ok(p.body!.includes(`--${b}--`), "and it has the same boundary as the bytes");
+  // A form with no file has no bytes of its own, even when files could be read.
+  assert.equal(prepareRequest(req({ bodyType: "formdata", body: "a: 1" }), readFile).bytes, undefined);
+  // urlencoded forms never treat @ as a file.
+  assert.equal(prepareRequest(req({ bodyType: "urlencoded", body: "a: @b" }), readFile).body, "a=%40b");
+});
+
+test("a binary body is the file as it is, with octet-stream unless a Content-Type is typed (same as http.rs)", () => {
+  const p = prepareRequest(req({ method: "POST", bodyType: "binary", body: " {{f}} ", vars: "f: /d/blob.bin" }), readFile);
+  assert.deepEqual(p.bytes, disk["/d/blob.bin"]);
+  assert.equal(header(p, "content-type"), "application/octet-stream");
+  assert.equal(p.body, "<file: /d/blob.bin>");
+  assert.equal(header(prepareRequest(req({ bodyType: "binary", body: "/d/blob.bin", headers: "Content-Type: image/png" }), readFile), "content-type"), "image/png");
+  assert.equal(prepareRequest(req({ bodyType: "binary", body: "/d/blob.bin" })).bytes, undefined);
+});
+
+test("file problems are plain messages; filesIn lists the paths a request would send", () => {
+  assert.throws(() => prepareRequest(req({ bodyType: "formdata", body: "f: @/d/gone.png" }), readFile), /^Error: Can't read the file "\/d\/gone\.png"/);
+  assert.throws(() => prepareRequest(req({ bodyType: "formdata", body: "f: @  " })), /The file field "f" has no file/);
+  assert.throws(() => prepareRequest(req({ bodyType: "binary", body: "   " })), /Choose a file for the Binary body\./);
+  assert.deepEqual(filesIn(req({ bodyType: "formdata", body: "a: 1\nf: @{{d}}/x.png\ng: \\@no\nh: @", vars: "d: /d" })), ["/d/x.png"]);
+  assert.deepEqual(filesIn(req({ bodyType: "binary", body: " /d/blob.bin " })), ["/d/blob.bin"]);
+  assert.deepEqual(filesIn(req({ bodyType: "json", body: "@x" })), []);
+  assert.deepEqual(filesIn(req({ bodyType: "binary", body: "" })), []);
+});
+
+test("media types come from the extension (same table as http.rs)", () => {
+  for (const [file, mime] of [["a.png", "image/png"], ["A.JPG", "image/jpeg"], ["x.jpeg", "image/jpeg"], ["doc.pdf", "application/pdf"], ["data.csv", "text/csv"], ["page.htm", "text/html"], ["pack.tar.gz", "application/octet-stream"], ["README", "application/octet-stream"], [".png", "image/png"]]) {
+    assert.equal(mimeFor(file), mime, file);
+  }
 });
 
 test("scriptPayload: pm.sendRequest goes out as a text body with its headers on one line each, and no auth", () => {

@@ -129,7 +129,8 @@ pub struct Prepared {
 
 #[tauri::command]
 pub fn prepare_request(req: Req) -> Result<Prepared, String> {
-    let request = build(&req)?;
+    // Files are not read here (this runs as you type): a snippet shows where each one would go.
+    let request = build(&req, &placeholder)?;
     Ok(Prepared {
         method: request.method().to_string(),
         url: request.url().to_string(),
@@ -163,8 +164,20 @@ fn title_case(name: &str) -> String {
         .join("-")
 }
 
+/// Reads a file for a request body: a file field of a multipart form, or a binary body.
+type ReadFile<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, String>;
+
+// shortcut: a whole file is read into memory before it is sent; stream it if uploads of gigabytes are ever needed.
+fn read_from_disk(path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| format!("Can't read the file \"{path}\": {e}"))
+}
+
+fn placeholder(path: &str) -> Result<Vec<u8>, String> {
+    Ok(format!("<file: {path}>").into_bytes())
+}
+
 /// Applies variables, auth and defaults to the editor's request. Used for both sending and snippets.
-fn build(req: &Req) -> Result<reqwest::Request, String> {
+fn build(req: &Req, read: ReadFile) -> Result<reqwest::Request, String> {
     let vars = parse_pairs(&req.vars);
     let url = resolve(&req.url, &vars);
     let url = url.trim();
@@ -237,7 +250,7 @@ fn build(req: &Req) -> Result<reqwest::Request, String> {
         | Auth::None => {}
     }
     if req.body_type != "none" {
-        let (body, forced) = body_of(&req.body_type, &req.body, &vars);
+        let (body, forced) = body_of(&req.body_type, &req.body, &vars, read)?;
         let typed_type = headers
             .iter()
             .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
@@ -263,13 +276,20 @@ fn default_content_type(body_type: &str) -> &'static str {
         "html" => "text/html",
         "javascript" => "application/javascript",
         "urlencoded" => "application/x-www-form-urlencoded",
+        "binary" => "application/octet-stream",
         _ => "text/plain",
     }
 }
 
 /// The body as it goes on the wire, and the Content-Type it must carry when that depends on the body (multipart's
-/// boundary). A form body is `name: value` lines; variables are filled in per field, then the field is encoded.
-fn body_of(body_type: &str, text: &str, vars: &[(String, String)]) -> (String, Option<String>) {
+/// boundary). A form body is `name: value` lines; variables are filled in per field, then the field is encoded. A
+/// multipart value that starts with `@` is a file (see `parts`); a binary body is the path of one.
+fn body_of(
+    body_type: &str,
+    text: &str,
+    vars: &[(String, String)],
+    read: ReadFile,
+) -> Result<(Vec<u8>, Option<String>), String> {
     let fields = || -> Vec<(String, String)> {
         parse_pairs(text)
             .into_iter()
@@ -277,51 +297,137 @@ fn body_of(body_type: &str, text: &str, vars: &[(String, String)]) -> (String, O
             .collect()
     };
     match body_type {
-        "urlencoded" => (
+        "urlencoded" => Ok((
             form_urlencoded::Serializer::new(String::new())
                 .extend_pairs(&fields())
-                .finish(),
+                .finish()
+                .into_bytes(),
             None,
-        ),
+        )),
         "formdata" => {
-            let fields = fields();
-            let boundary = new_boundary(&fields);
+            let parts = parts(&fields(), read)?;
+            let boundary = new_boundary(&parts);
             let content_type = format!("multipart/form-data; boundary={boundary}");
-            (multipart(&fields, &boundary), Some(content_type))
+            Ok((multipart(&parts, &boundary), Some(content_type)))
         }
-        _ => (resolve(text, vars), None),
+        "binary" => {
+            let path = resolve(text, vars);
+            let path = path.trim();
+            if path.is_empty() {
+                return Err("Choose a file for the Binary body.".to_string());
+            }
+            Ok((read(path)?, None))
+        }
+        _ => Ok((resolve(text, vars).into_bytes(), None)),
     }
 }
 
-/// A multipart body of text fields: one part per field, CRLF line ends, closed by `--boundary--`.
-fn multipart(fields: &[(String, String)], boundary: &str) -> String {
-    let mut out = String::new();
-    for (name, value) in fields {
-        // A quote or line break in a name would end its quoted string, so those are percent-escaped (as browsers do).
-        let name = name
-            .replace('\r', "%0D")
-            .replace('\n', "%0A")
-            .replace('"', "%22");
-        out.push_str(&format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
-        ));
+/// One field of a multipart form: text, or a file (then it has a file name and a media type).
+struct Part {
+    name: String,
+    file: Option<(String, &'static str)>,
+    data: Vec<u8>,
+}
+
+/// The fields of a multipart form. A value that starts with `@` is a file to send (`photo: @C:\pics\me.png`, like curl's
+/// -F); a value that starts with `\@` is a text value that starts with an @.
+fn parts(fields: &[(String, String)], read: ReadFile) -> Result<Vec<Part>, String> {
+    fields
+        .iter()
+        .map(|(name, value)| {
+            let Some(path) = value.strip_prefix('@') else {
+                let text = value
+                    .strip_prefix('\\')
+                    .filter(|rest| rest.starts_with('@'))
+                    .unwrap_or(value);
+                return Ok(Part {
+                    name: name.clone(),
+                    file: None,
+                    data: text.as_bytes().to_vec(),
+                });
+            };
+            let path = path.trim();
+            if path.is_empty() {
+                return Err(format!(
+                    "The file field \"{name}\" has no file. Write it as {name}: @path, or \\@ for a text value that starts with @."
+                ));
+            }
+            let file = path.rsplit(['/', '\\']).next().unwrap_or(path).to_string();
+            let mime = mime_for(&file);
+            Ok(Part {
+                name: name.clone(),
+                data: read(path)?,
+                file: Some((file, mime)),
+            })
+        })
+        .collect()
+}
+
+/// The media type a file is sent as, from its extension (same table as `mimeFor` in src/mime.ts).
+fn mime_for(file: &str) -> &'static str {
+    let ext = file.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "txt" | "log" => "text/plain",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "html" | "htm" => "text/html",
+        "zip" => "application/zip",
+        "mp3" => "audio/mpeg",
+        "mp4" => "video/mp4",
+        _ => "application/octet-stream",
     }
-    out.push_str(&format!("--{boundary}--\r\n"));
+}
+
+/// A multipart body: one part per field, CRLF line ends, closed by `--boundary--`.
+fn multipart(parts: &[Part], boundary: &str) -> Vec<u8> {
+    // A quote or line break in a name would end its quoted string, so those are percent-escaped (as browsers do).
+    let escape = |s: &str| {
+        s.replace('\r', "%0D")
+            .replace('\n', "%0A")
+            .replace('"', "%22")
+    };
+    let mut out = Vec::new();
+    for part in parts {
+        out.extend(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"",
+                escape(&part.name)
+            )
+            .bytes(),
+        );
+        if let Some((file, mime)) = &part.file {
+            out.extend(
+                format!("; filename=\"{}\"\r\nContent-Type: {mime}", escape(file)).bytes(),
+            );
+        }
+        out.extend(b"\r\n\r\n");
+        out.extend(&part.data);
+        out.extend(b"\r\n");
+    }
+    out.extend(format!("--{boundary}--\r\n").bytes());
     out
 }
 
-/// A random boundary that appears nowhere in the fields (std's hasher seeds are random, so no extra crate is needed).
-fn new_boundary(fields: &[(String, String)]) -> String {
+/// A random boundary that appears nowhere in the parts (std's hasher seeds are random, so no extra crate is needed).
+fn new_boundary(parts: &[Part]) -> String {
     use std::hash::{BuildHasher, Hasher};
+    let contains = |hay: &[u8], needle: &[u8]| hay.windows(needle.len()).any(|w| w == needle);
     loop {
         let n = std::collections::hash_map::RandomState::new()
             .build_hasher()
             .finish();
         let boundary = format!("----PlayRequestBoundary{n:016x}");
-        if !fields
-            .iter()
-            .any(|(k, v)| k.contains(&boundary) || v.contains(&boundary))
-        {
+        if !parts.iter().any(|p| {
+            contains(p.name.as_bytes(), boundary.as_bytes())
+                || contains(&p.data, boundary.as_bytes())
+        }) {
             return boundary;
         }
     }
@@ -329,7 +435,7 @@ fn new_boundary(fields: &[(String, String)]) -> String {
 
 #[tauri::command]
 pub async fn send(req: Req) -> Result<Res, String> {
-    let request = build(&req)?;
+    let request = build(&req, &read_from_disk)?;
     let client = client_for(&req.settings);
     let secs = req.settings.timeout_secs;
     // A timeout says so, with what to change; anything else shows the whole chain of causes.
@@ -469,8 +575,15 @@ mod tests {
         }
     }
 
-    /// Serves one canned response and returns the raw request it received.
+    /// Serves one canned response and returns the raw request it received, as text.
     fn serve_once(response: &'static str) -> (String, std::thread::JoinHandle<String>) {
+        let (addr, bytes) = serve_bytes(response);
+        let text = std::thread::spawn(move || String::from_utf8(bytes.join().unwrap()).unwrap());
+        (addr, text)
+    }
+
+    /// The same, as bytes: a file in the request isn't text.
+    fn serve_bytes(response: &'static str) -> (String, std::thread::JoinHandle<Vec<u8>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap().to_string();
         let handle = std::thread::spawn(move || {
@@ -499,7 +612,7 @@ mod tests {
                 }
             }
             stream.write_all(response.as_bytes()).unwrap();
-            String::from_utf8(raw).unwrap()
+            raw
         });
         (addr, handle)
     }
@@ -925,6 +1038,120 @@ mod tests {
             drop(stream);
         });
         addr
+    }
+
+    /// A file with these bytes, in a folder of its own; returns its path (with `/`, which every platform accepts).
+    fn temp_file(name: &str, bytes: &[u8]) -> String {
+        let dir = std::env::temp_dir().join(format!("play-request-test-{}-{}", std::process::id(), name));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path.to_string_lossy().replace('\\', "/")
+    }
+
+    /// Sends `req` to a server that answers 200, and returns the bytes it received.
+    fn received_bytes(req: impl FnOnce(&str) -> Req) -> Vec<u8> {
+        let (addr, server) =
+            serve_bytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        tauri::async_runtime::block_on(send(req(&addr))).unwrap();
+        server.join().unwrap()
+    }
+
+    // The bodies below are also built in src/request.ts (for the command line); src/request.test.ts repeats these inputs.
+    #[test]
+    fn multipart_files_are_sent_as_file_parts() {
+        let png: &[u8] = b"\x89PNG\r\n\x1a\n\x00\xff--end";
+        let path = temp_file("pic.PNG", png);
+        let raw = received_bytes(|a| Req {
+            vars: format!("dir: {}", path.rsplit_once('/').unwrap().0),
+            ..req(
+                "POST",
+                a,
+                "",
+                "formdata",
+                "note: hello\nphoto: @{{dir}}/pic.PNG\nat: \\@bob\n\"q\": @{{dir}}/pic.PNG",
+                "",
+            )
+        });
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        let boundary = text
+            .lines()
+            .find_map(|l| l.strip_prefix("content-type: multipart/form-data; boundary="))
+            .expect("a multipart content type")
+            .to_string();
+        let body_start = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+        let mut want = Vec::new();
+        want.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\nhello\r\n").bytes());
+        want.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"pic.PNG\"\r\nContent-Type: image/png\r\n\r\n").bytes());
+        want.extend(png);
+        want.extend(format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"at\"\r\n\r\n@bob\r\n").bytes());
+        want.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"%22q%22\"; filename=\"pic.PNG\"\r\nContent-Type: image/png\r\n\r\n").bytes());
+        want.extend(png);
+        want.extend(format!("\r\n--{boundary}--\r\n").bytes());
+        assert_eq!(&raw[body_start..], &want[..], "{text}");
+    }
+
+    #[test]
+    fn a_binary_body_is_the_file_as_it_is() {
+        let bytes: &[u8] = b"\x00\x01\x02\xfe\xff binary \r\n";
+        let path = temp_file("blob.bin", bytes);
+        let raw = received_bytes(|a| Req {
+            vars: format!("f: {path}"),
+            ..req("POST", a, "", "binary", " {{f}} ", "")
+        });
+        let body_start = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+        assert_eq!(&raw[body_start..], bytes);
+        let head = String::from_utf8_lossy(&raw[..body_start]).to_ascii_lowercase();
+        assert!(head.contains("content-type: application/octet-stream"), "{head}");
+        assert!(head.contains(&format!("content-length: {}", bytes.len())), "{head}");
+
+        // A Content-Type typed by hand wins.
+        let raw = received_bytes(|a| req("PUT", a, "Content-Type: image/png", "binary", &path, ""));
+        let head = String::from_utf8_lossy(&raw).to_ascii_lowercase();
+        assert!(head.contains("content-type: image/png"), "{head}");
+        assert!(!head.contains("octet-stream"), "{head}");
+    }
+
+    #[test]
+    fn file_problems_are_reported_plainly_and_snippets_never_read_files() {
+        let missing = "http://x.io/".to_string();
+        let sent = |body_type: &str, body: &str| {
+            tauri::async_runtime::block_on(send(req("POST", &missing, "", body_type, body, ""))).unwrap_err()
+        };
+        let err = sent("formdata", "f: @/no/such/file.png");
+        assert!(err.starts_with("Can't read the file \"/no/such/file.png\": "), "{err}");
+        assert!(sent("binary", "/no/such/blob").starts_with("Can't read the file"));
+        let err = sent("formdata", "f: @  ");
+        assert!(err.contains("The file field \"f\" has no file"), "{err}");
+        assert_eq!(sent("binary", "   "), "Choose a file for the Binary body.");
+
+        // Code snippets are built as you type, so a file is not read; its place is marked.
+        let p = prepare_request(req("POST", "x.io", "", "formdata", "a: 1\nf: @/no/such/file.png", "")).unwrap();
+        let body = p.body.unwrap();
+        assert!(body.contains("name=\"f\"; filename=\"file.png\"\r\nContent-Type: image/png\r\n\r\n<file: /no/such/file.png>\r\n"), "{body}");
+        let p = prepare_request(req("POST", "x.io", "", "binary", "/no/blob.bin", "")).unwrap();
+        assert_eq!(p.body.as_deref(), Some("<file: /no/blob.bin>"));
+        assert_eq!(header_of(&p, "Content-Type").as_deref(), Some("application/octet-stream"));
+        // urlencoded forms never treat @ as a file.
+        let p = prepare_request(req("POST", "x.io", "", "urlencoded", "a: @b", "")).unwrap();
+        assert_eq!(p.body.as_deref(), Some("a=%40b"));
+    }
+
+    #[test]
+    fn media_types_come_from_the_extension() {
+        for (file, mime) in [
+            ("a.png", "image/png"),
+            ("A.JPG", "image/jpeg"),
+            ("x.jpeg", "image/jpeg"),
+            ("doc.pdf", "application/pdf"),
+            ("data.csv", "text/csv"),
+            ("page.htm", "text/html"),
+            ("pack.tar.gz", "application/octet-stream"),
+            ("README", "application/octet-stream"),
+            (".png", "image/png"),
+        ] {
+            assert_eq!(mime_for(file), mime, "{file}");
+        }
     }
 
     #[test]

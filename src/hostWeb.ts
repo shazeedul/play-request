@@ -1,6 +1,6 @@
 import { deleteRequest, listRequests, loadRequest, saveRequest, type FileStore } from "./collectionStore.ts";
 import { indexedDbStore } from "./idbStore.ts";
-import { prepareRequest } from "./request.ts";
+import { filesIn, prepareRequest } from "./request.ts";
 import { cleanSettings, DEFAULT_SETTINGS } from "./settings.ts";
 import { statusText } from "./statusText.ts";
 import type { Host } from "./host";
@@ -56,6 +56,7 @@ export function createWebHost(d: Deps): Host {
 
     send: text(async (req, signal) => {
       const p = prepareRequest(req);
+      if (filesIn(req).length) throw needsDesktop("Sending a file");
       const settings = cleanSettings(req.settings);
       if (signal?.aborted) throw CANCELLED;
       // The request's own timeout and the caller's cancel, whichever comes first. A browser can't skip the certificate check.
@@ -87,6 +88,7 @@ export function createWebHost(d: Deps): Host {
     deleteRequest: text((root, name) => deleteRequest(d.store, root, name)),
     // Collections here have no folder to pick: ask for a name, which creates the collection or reopens one closed earlier.
     pickFolder: async (title) => d.prompt(title)?.replace(/[\\/]+/g, "-").trim() || null,
+    pickFile: async () => null, // a browser never tells a page where a file is on the disk
 
     oauthListen: text(async () => {
       throw `${needsDesktop("OAuth 2.0 sign-in with the authorization code grant")} Client credentials work here if the provider allows browser calls.`;

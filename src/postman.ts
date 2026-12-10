@@ -90,6 +90,7 @@ function convertCollection(c: J): Imported {
   let skippedScripts = 0; // folder- and collection-level: this app only has request-level scripts
   let importedScripts = 0;
   let importedExamples = 0;
+  let importedFiles = 0; // file fields and binary bodies: each is a path on the computer the collection came from
   const requests: { path: string; file: RequestFile }[] = [];
   const used = new Set<string>(); // lowercase "folder/name", since Windows ignores case
 
@@ -123,7 +124,7 @@ function convertCollection(c: J): Imported {
       if (preScript || testScript) importedScripts++;
       const examples = list(item.response).filter(isObj).map(convertExample);
       importedExamples += examples.length;
-      const body = convertBody(r.body, unsupportedBody, formFieldNotes);
+      const body = convertBody(r.body, unsupportedBody, formFieldNotes, () => importedFiles++);
       const headers = headerLines(r.header);
       const leaf = claim(folder, text(item.name) || "Untitled request");
       requests.push({
@@ -152,7 +153,10 @@ function convertCollection(c: J): Imported {
   for (const [type, n] of unsupportedAuth) notes.push(`${n} request(s) use "${type}" auth, which is not supported yet, so they have no auth.`);
   notes.push(...authNotes);
   if (importedExamples) notes.push(`${importedExamples} saved example(s) were imported with their requests (Examples tab).`);
-  for (const [mode, n] of unsupportedBody) notes.push(`${n} request(s) have a "${mode}" body, which is not supported yet, so the body was left empty.`);
+  for (const [mode, n] of unsupportedBody) {
+    notes.push(mode === NO_FILE ? `${n} request(s) have a binary body with no file chosen, so the body was left empty.` : `${n} request(s) have a "${mode}" body, which is not supported yet, so the body was left empty.`);
+  }
+  if (importedFiles) notes.push(`${importedFiles} file(s) in request bodies are referenced by the path they had in Postman. Check that each is at that path on this computer (the desktop app and the command line read them; a browser can't).`);
   for (const [what, n] of formFieldNotes) notes.push(`${n} form field(s) ${what}.`);
 
   const vars = varLines(list(c.variable));
@@ -295,6 +299,8 @@ function headerLines(h: unknown): string[] {
 
 // Percent-encode, but leave {{variables}} alone so they still resolve when the request is sent.
 export const encodeKeepVars = (s: string) => s.split(/(\{\{[^}]*\}\})/).map((p, i) => (i % 2 ? p : encodeURIComponent(p))).join("");
+/** The key under which "unsupported" bodies count a binary body that has no file (it isn't a mode this app lacks). */
+const NO_FILE = "file without a path";
 // Postman's raw language -> body type. Any other language (yaml, ...) is plain text.
 const RAW_BODY: Record<string, string> = { json: "json", xml: "xml", html: "html", javascript: "javascript" };
 
@@ -302,29 +308,38 @@ const RAW_BODY: Record<string, string> = { json: "json", xml: "xml", html: "html
  * Form fields as `name: value` lines, the form body's text. A disabled field is kept, commented out. A field the line
  * format can't hold is left out, and `notes` counts what was lost so the import summary can say so.
  */
-function formLines(fields: unknown[], notes: Map<string, number>): string[] {
+function formLines(fields: unknown[], mode: "urlencoded" | "formdata", notes: Map<string, number>, onFile?: () => void): string[] {
   const lines: string[] = [];
   for (const f of fields) {
     if (!isObj(f) || !text(f.key)) continue;
-    if (f.type === "file") {
-      bump(notes, "were left out: file uploads aren't supported yet");
-      continue;
-    }
     const name = text(f.key).trim();
     if (/[:\r\n]/.test(name) || name.startsWith("//")) {
       bump(notes, "were left out: a field name can't contain a colon, start with //, or span lines");
       continue;
     }
+    if (f.type === "file") {
+      // `src` is a path, or a list of them (one part each), or empty when no file was chosen.
+      const paths = (Array.isArray(f.src) ? f.src : [f.src]).map((s) => oneLine(text(s)).trim()).filter(Boolean);
+      if (!paths.length) bump(notes, "were left out: a file field with no file chosen");
+      for (const path of paths) {
+        onFile?.();
+        const line = `${name}: @${path}`;
+        lines.push(f.disabled === true ? `// ${line}` : line);
+      }
+      continue;
+    }
     const value = text(f.value);
     if (/[\r\n]/.test(value)) bump(notes, "had a line break in the value turned into a space");
     if (text(f.contentType)) bump(notes, "had their own Content-Type dropped");
-    const line = `${name}: ${oneLine(value)}`;
+    // A text value that starts with @ would be a file here, so it is escaped (multipart forms only: the other forms take it as it is).
+    const escaped = f.type !== "file" && mode === "formdata" && value.startsWith("@") ? `\\${value}` : value;
+    const line = `${name}: ${oneLine(escaped)}`;
     lines.push(f.disabled === true ? `// ${line}` : line);
   }
   return lines;
 }
 
-function convertBody(b: unknown, unsupported: Map<string, number>, formNotes: Map<string, number>): { bodyType: string; body: string } {
+function convertBody(b: unknown, unsupported: Map<string, number>, formNotes: Map<string, number>, onFile?: () => void): { bodyType: string; body: string } {
   const none = { bodyType: "none", body: "" };
   if (!isObj(b) || b.disabled === true || typeof b.mode !== "string") return none;
   if (b.mode === "raw") {
@@ -333,9 +348,19 @@ function convertBody(b: unknown, unsupported: Map<string, number>, formNotes: Ma
     return raw ? { bodyType: RAW_BODY[lang] ?? "text", body: raw } : none;
   }
   if (b.mode === "urlencoded" || b.mode === "formdata") {
-    const lines = formLines(list(b[b.mode]), formNotes);
+    const lines = formLines(list(b[b.mode]), b.mode, formNotes, onFile);
     return lines.length ? { bodyType: b.mode, body: lines.join("\n") } : none;
   }
-  bump(unsupported, b.mode); // file, graphql
+  if (b.mode === "file") {
+    // A binary body: the file at `file.src` is sent as it is.
+    const path = isObj(b.file) ? oneLine(text(b.file.src)).trim() : "";
+    if (!path) {
+      bump(unsupported, NO_FILE);
+      return none;
+    }
+    onFile?.();
+    return { bodyType: "binary", body: path };
+  }
+  bump(unsupported, b.mode); // graphql
   return none;
 }

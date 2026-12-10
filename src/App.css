@@ -876,7 +876,7 @@ nav {
 nav button {
   flex: none;
   margin-bottom: -1px;
-  padding-inline: 9px;
+  padding-inline: 6px;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;

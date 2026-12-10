@@ -160,17 +160,54 @@ test("bodies: raw languages, forms as editable lines (what can't fit is counted)
   assert.equal(f["empty"].bodyType, "none");
   // A form is `name: value` lines: variables untouched, a disabled field commented out, a line break turned into a space.
   assert.deepEqual([f["form"].bodyType, f["form"].body, f["form"].headers], ["urlencoded", "a b: {{v}}&x\n// off: 1\nmulti: x y", ""]);
-  assert.deepEqual([f["fields"].bodyType, f["fields"].body], ["formdata", "name: Ann\n// off: 1\nj: {}"]);
+  assert.deepEqual([f["fields"].bodyType, f["fields"].body], ["formdata", "name: Ann\ndoc: @a.pdf\n// off: 1\nj: {}"]);
   assert.deepEqual([f["multipart"].bodyType, f["gql"].body], ["none", ""]); // no fields, no body
   assert.deepEqual([f["gql2"].testScript, f["multipart"].preScript], ["x", ""]); // blank lines are no script
   assert.deepEqual(r.notes, [
     "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
     "1 folder or collection script(s) were not imported; only request-level scripts are supported yet.",
     '2 request(s) have a "graphql" body, which is not supported yet, so the body was left empty.',
+    "1 file(s) in request bodies are referenced by the path they had in Postman. Check that each is at that path on this computer (the desktop app and the command line read them; a browser can't).",
     "2 form field(s) were left out: a field name can't contain a colon, start with //, or span lines.",
     "1 form field(s) had a line break in the value turned into a space.",
-    "1 form field(s) were left out: file uploads aren't supported yet.",
     "1 form field(s) had their own Content-Type dropped.",
+  ]);
+});
+
+test("files: a file field is `name: @path` (one line per file), a binary body is its path, and a text value starting with @ is escaped in a multipart form only", () => {
+  const r = collection({
+    item: [
+      {
+        name: "upload",
+        request: {
+          url: "x",
+          body: {
+            mode: "formdata",
+            formdata: [
+              { key: "photo", type: "file", src: "C:\\pics\\me.png" },
+              { key: "many", type: "file", src: ["/a/1.txt", "/a/2.txt"] },
+              { key: "off", type: "file", src: "/a/off.txt", disabled: true },
+              { key: "empty", type: "file", src: null },
+              { key: "none", type: "file" },
+              { key: "handle", value: "@bob", type: "text" },
+            ],
+          },
+        },
+      },
+      { name: "binary", request: { url: "x", body: { mode: "file", file: { src: "/data/blob.bin" } } } },
+      { name: "binary without a file", request: { url: "x", body: { mode: "file", file: {} } } },
+      { name: "urlencoded", request: { url: "x", body: { mode: "urlencoded", urlencoded: [{ key: "handle", value: "@bob" }] } } },
+    ],
+  });
+  const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
+  assert.deepEqual([f["upload"].bodyType, f["upload"].body], ["formdata", "photo: @C:\\pics\\me.png\nmany: @/a/1.txt\nmany: @/a/2.txt\n// off: @/a/off.txt\nhandle: \\@bob"]);
+  assert.deepEqual([f["binary"].bodyType, f["binary"].body], ["binary", "/data/blob.bin"]);
+  assert.deepEqual([f["binary without a file"].bodyType, f["binary without a file"].body], ["none", ""]);
+  assert.deepEqual([f["urlencoded"].bodyType, f["urlencoded"].body], ["urlencoded", "handle: @bob"]);
+  assert.deepEqual(r.notes, [
+    "1 request(s) have a binary body with no file chosen, so the body was left empty.",
+    "5 file(s) in request bodies are referenced by the path they had in Postman. Check that each is at that path on this computer (the desktop app and the command line read them; a browser can't).",
+    "2 form field(s) were left out: a file field with no file chosen.",
   ]);
 });
 

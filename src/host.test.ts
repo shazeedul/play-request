@@ -31,6 +31,7 @@ function recordingHost(answers: Record<string, unknown> = {}) {
       return answers[command] as never;
     },
     pickFolder: async () => "C:\\picked",
+    pickFile: async () => "C:\\picked\\a.png",
     openUrl: async () => {},
   });
   return { host, calls };
@@ -69,6 +70,7 @@ test("a send you can cancel carries an id, and cancelling names that same id", a
   const host = createTauriHost({
     invoke: async (command, args) => (sent.push({ command, args: args ?? {} }), undefined as never),
     pickFolder: async () => null,
+    pickFile: async () => null,
     openUrl: async () => {},
   });
   const req = { method: "GET", url: "x", headers: "", bodyType: "none", body: "", vars: "", settings: { timeoutSecs: 5 } };
@@ -103,15 +105,16 @@ test("answers pass straight through, and the folder picker and link opener are t
   assert.deepEqual(await host.listRequests("r"), ["a", "b/c"]);
   assert.equal(await host.mockStart({ routes: [], port: 0, cors: true, delayMs: 5 }), 4321);
   assert.equal(await host.pickFolder("Open"), "C:\\picked");
+  assert.equal(await host.pickFile("Choose a file"), "C:\\picked\\a.png");
 
   const opened: string[] = [];
-  const cancelled = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, openUrl: async (u) => void opened.push(u) });
+  const cancelled = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, pickFile: async () => null, openUrl: async (u) => void opened.push(u) });
   assert.equal(await cancelled.pickFolder("Open"), null); // the user cancelled
   await cancelled.openUrl("https://example.com/auth");
   assert.deepEqual(opened, ["https://example.com/auth"]);
 });
 
 test("a failing command rejects with its message, so screens can show it", async () => {
-  const failing = createTauriHost({ invoke: async () => Promise.reject("The file is locked.") as never, pickFolder: async () => null, openUrl: async () => {} });
+  const failing = createTauriHost({ invoke: async () => Promise.reject("The file is locked.") as never, pickFolder: async () => null, pickFile: async () => null, openUrl: async () => {} });
   await assert.rejects(failing.saveRequest({ root: "r", old: null, name: "n", content: "{}" }), (e) => e === "The file is locked.");
 });

@@ -250,19 +250,48 @@ test("form and raw bodies are sent as their types say: urlencoded and multipart 
   assert.equal(hits[1].body, part("name", "Ann") + part("note", "x y&z") + `--${boundary}--\r\n`); // the typed text/plain did not replace the boundary
   assert.deepEqual([hits[2].body, hits[3].body], ["<a/>", "<b/>"]);
 
-  // A Postman collection with a form body: imported as fields, run, and the file field is reported, not silently dropped.
+  // A Postman collection with a form body: imported as fields, the file field as a path, and run.
   hits.length = 0;
+  const upload = file("upload.txt", "file line 1\nfile line 2");
   const postman = file("forms.postman.json", JSON.stringify({
     info: { name: "Forms", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
     variable: [{ key: "base", value: base }],
-    item: [{ name: "Upload", request: { method: "POST", url: "{{base}}/form", body: { mode: "formdata", formdata: [{ key: "who", value: "Bo" }, { key: "doc", type: "file", src: "a.pdf" }] } } }],
+    item: [{ name: "Upload", request: { method: "POST", url: "{{base}}/form", body: { mode: "formdata", formdata: [{ key: "who", value: "Bo" }, { key: "doc", type: "file", src: upload }] } } }],
   }));
   const p = await cli(["run", postman, "--no-color"]);
   assert.equal(p.code, 0, p.out + p.err);
   assert.match(hits[0].type ?? "", /^multipart\/form-data; boundary=/);
   assert.match(hits[0].body, /name="who"\r\n\r\nBo\r\n/);
-  assert.ok(!hits[0].body.includes('name="doc"'));
-  assert.match(p.err, /1 form field\(s\) were left out: file uploads aren't supported yet\./);
+  assert.match(hits[0].body, /name="doc"; filename="upload\.txt"\r\nContent-Type: text\/plain\r\n\r\nfile line 1\nfile line 2\r\n/);
+  assert.match(p.err, /1 file\(s\) in request bodies are referenced by the path they had in Postman\./);
+});
+
+test("files: a multipart file field and a binary body are read from disk and sent; a missing file fails that request only", async () => {
+  hits.length = 0;
+  const upload = file("report.csv", "a,b\n1,2\n");
+  const dir = collection({
+    "1 multipart": { method: "POST", url: "{{base}}/up", bodyType: "formdata", body: "note: hi\nreport: @{{f}}\nat: \\@bob" },
+    "2 binary": { method: "PUT", url: "{{base}}/up", bodyType: "binary", body: "{{f}}" },
+    "3 typed binary": { method: "PUT", url: "{{base}}/up", bodyType: "binary", body: "{{f}}", headers: "Content-Type: text/csv" },
+    "4 missing": { method: "POST", url: "{{base}}/up", bodyType: "formdata", body: `x: @${join(work, "nope.csv")}` },
+    "5 after": { url: "{{base}}/ping" },
+  });
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--env-var", `f=${upload}`, "--no-color"]);
+  assert.equal(r.code, 1, r.out + r.err);
+  const boundary = hits[0].type!.match(/boundary=(.+)$/)![1];
+  assert.equal(
+    hits[0].body,
+    `--${boundary}\r\nContent-Disposition: form-data; name="note"\r\n\r\nhi\r\n` +
+      `--${boundary}\r\nContent-Disposition: form-data; name="report"; filename="report.csv"\r\nContent-Type: text/csv\r\n\r\na,b\n1,2\n\r\n` +
+      `--${boundary}\r\nContent-Disposition: form-data; name="at"\r\n\r\n@bob\r\n--${boundary}--\r\n`,
+  );
+  assert.deepEqual([hits[1].body, hits[1].type], ["a,b\n1,2\n", "application/octet-stream"]);
+  assert.deepEqual([hits[2].body, hits[2].type], ["a,b\n1,2\n", "text/csv"]);
+  assert.match(r.out, /✓ 1 multipart {2}200 OK/);
+  assert.match(r.out, /✗ 4 missing {2}no response/);
+  assert.match(r.out, /Can't read the file ".*nope\.csv"/);
+  assert.match(r.out, /✓ 5 after {2}200 OK/); // the run carries on
+  assert.equal(hits.length, 4, "the missing file's request was never sent");
 });
 
 test("request settings: a redirect is followed or shown, and a slow server times out after the request's own timeout", async () => {

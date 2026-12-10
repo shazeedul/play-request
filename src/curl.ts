@@ -137,7 +137,8 @@ export function parseCurl(source: string): CurlImport {
   const headers: string[] = [];
   const data: string[] = [];
   const form: string[] = []; // -F fields, as the `name: value` lines of a multipart body
-  let partTypes = false; // some -F field had a ;type= that can't be kept
+  let partTypes = false; // some -F field had a ;type= or ;filename= that can't be kept
+  let binaryFile = ""; // --data-binary @path: the file is the body
   const ignored: string[] = [];
   const notes: string[] = [];
   const fromFile = (flag: string) => notes.push(`${flag} reading from a file (@name) isn't supported yet, so that part of the body was left out.`);
@@ -148,8 +149,11 @@ export function parseCurl(source: string): CurlImport {
     switch (name) {
       case "request": method = v.toUpperCase(); break;
       case "header": headers.push(v); break;
-      case "data": case "data-ascii": case "data-binary":
+      case "data": case "data-ascii":
         v.startsWith("@") ? fromFile("-d") : data.push(v);
+        break;
+      case "data-binary":
+        v.startsWith("@") ? (binaryFile = v.slice(1)) : data.push(v);
         break;
       case "data-raw": data.push(v); break;
       case "data-urlencode": {
@@ -169,20 +173,22 @@ export function parseCurl(source: string): CurlImport {
         }
         const field = v.slice(0, eq);
         let content = v.slice(eq + 1);
-        // -F reads a file with name=@path or name=<path; --form-string never does.
-        if (name === "form" && /^[@<]/.test(content)) {
-          notes.push(`-F ${field}: reading a file isn't supported yet, so that field was left out.`);
+        // -F sends a file with name=@path and reads a value from one with name=<path; --form-string never does either.
+        if (name === "form" && content.startsWith("<")) {
+          notes.push(`-F ${field}: reading the value from a file (<path) isn't supported yet, so that field was left out.`);
           break;
         }
-        if (name === "form" && /;type=[^;]*$/.test(content)) {
-          content = content.replace(/;type=[^;]*$/, "");
+        if (name === "form" && /;(type|filename)=/.test(content)) {
+          content = content.replace(/;(type|filename)=[^;]*/g, "");
           partTypes = true;
         }
         if (/[:\r\n]/.test(field) || field.startsWith("//")) {
           notes.push(`-F ${field}: a field name can't contain a colon, start with //, or span lines, so it was left out.`);
           break;
         }
-        form.push(`${field}: ${content.replace(/\s*[\r\n]+\s*/g, " ")}`);
+        // A form line that starts with @ is a file here too, so a --form-string value that does is escaped.
+        const value = name === "form-string" && content.startsWith("@") ? `\\${content}` : content;
+        form.push(`${field}: ${value.replace(/\s*[\r\n]+\s*/g, " ")}`);
         break;
       }
       case "user": {
@@ -233,11 +239,15 @@ export function parseCurl(source: string): CurlImport {
   const isForm = form.length > 0;
   let body = isForm ? form.join("\n") : data.join("&");
   if (isForm && data.length) notes.push("Both -d and -F were given; only the -F fields were kept.");
+  // A file as the whole body, unless other body options were given too (curl would join them; this can't).
+  const isBinary = binaryFile !== "" && !isForm && !data.length;
+  if (isBinary) body = binaryFile;
+  else if (binaryFile) notes.push("--data-binary @file was left out because other body options were given.");
   if (useGet && body && !isForm) {
     url += (url.includes("?") ? "&" : "?") + body;
     body = "";
   }
-  if (partTypes) notes.push("A content type on a -F field (;type=) isn't supported yet, so it was dropped.");
+  if (partTypes) notes.push("A content type or file name on a -F field (;type=, ;filename=) isn't supported yet, so it was dropped.");
   if (ignored.length) notes.push(`Ignored (no equivalent yet): ${[...new Set(ignored)].join(", ")}.`);
 
   // `Name:` (no value) means "don't send this header" in curl; there is nothing to import for it.
@@ -252,7 +262,7 @@ export function parseCurl(source: string): CurlImport {
       method: method || (head ? "HEAD" : useGet ? "GET" : body || multipart ? "POST" : "GET"),
       url,
       headers: lines.join("\n"),
-      bodyType: !body ? "none" : isForm ? "formdata" : /json/i.test(type) ? "json" : "text",
+      bodyType: !body ? "none" : isForm ? "formdata" : isBinary ? "binary" : /json/i.test(type) ? "json" : "text",
       body,
       auth,
       ...(Object.keys(settings).length ? { settings } : {}),

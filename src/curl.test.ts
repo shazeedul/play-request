@@ -91,28 +91,44 @@ test("Windows quoting follows the C runtime: backslashes only matter before a qu
   assert.equal(request.body, 'C:\\\\path&say "hi"');
 });
 
-test("-F text fields become a multipart form body; file fields and part types are reported", () => {
+test("-F fields become a multipart form body, a file as `name: @path`; what can't be kept is reported", () => {
+  // --form-string never reads a file, so its value that starts with @ is escaped as text.
   const m = parseCurl("curl -F name=Ann -F 'note=hello world' --form-string 'raw=@not-a-file' -F 'j={}' https://x.io/up");
-  assert.deepEqual([m.request.method, m.request.bodyType, m.request.body], ["POST", "formdata", "name: Ann\nnote: hello world\nraw: @not-a-file\nj: {}"]);
+  assert.deepEqual([m.request.method, m.request.bodyType, m.request.body], ["POST", "formdata", "name: Ann\nnote: hello world\nraw: \\@not-a-file\nj: {}"]);
   assert.equal(m.request.headers, ""); // the multipart Content-Type, with its boundary, is set when the request is sent
   assert.deepEqual(m.notes, []);
 
-  const odd = parseCurl("curl -F 'doc=@a.pdf' -F 'txt=<b.txt' -F 'a=1;type=text/plain' -F 'x:y=2' -F novalue -F '//c=3' https://x.io");
-  assert.deepEqual([odd.request.bodyType, odd.request.body], ["formdata", "a: 1"]);
+  const files = parseCurl("curl -F 'doc=@/tmp/a.pdf;type=application/pdf;filename=x.pdf' -F 'photo=@C:\\pics\\me.png' -F 'a=1;type=text/plain' https://x.io");
+  assert.deepEqual([files.request.bodyType, files.request.body], ["formdata", "doc: @/tmp/a.pdf\nphoto: @C:\\pics\\me.png\na: 1"]);
+  assert.deepEqual(files.notes, ["A content type or file name on a -F field (;type=, ;filename=) isn't supported yet, so it was dropped."]);
+
+  const odd = parseCurl("curl -F 'txt=<b.txt' -F 'x:y=2' -F novalue -F '//c=3' https://x.io");
+  assert.deepEqual([odd.request.bodyType, odd.request.body], ["none", ""]);
   assert.deepEqual(odd.notes, [
-    "-F doc: reading a file isn't supported yet, so that field was left out.",
-    "-F txt: reading a file isn't supported yet, so that field was left out.",
+    "-F txt: reading the value from a file (<path) isn't supported yet, so that field was left out.",
     "-F x:y: a field name can't contain a colon, start with //, or span lines, so it was left out.",
     "-F novalue: expected name=value, so it was left out.",
     "-F //c: a field name can't contain a colon, start with //, or span lines, so it was left out.",
-    "A content type on a -F field (;type=) isn't supported yet, so it was dropped.",
   ]);
 
   const f = parseCurl("curl -F 'file=@a.png' -k --proxy http://p:1 https://x.io");
-  assert.deepEqual([f.request.method, f.request.bodyType, f.request.body], ["POST", "none", ""]); // only a file: nothing to send, but it is still a POST
-  assert.deepEqual(f.notes, ["-F file: reading a file isn't supported yet, so that field was left out.", "Ignored (no equivalent yet): --proxy."]); // -k is a setting now
+  assert.deepEqual([f.request.method, f.request.bodyType, f.request.body], ["POST", "formdata", "file: @a.png"]);
+  assert.deepEqual(f.notes, ["Ignored (no equivalent yet): --proxy."]); // -k is a setting now
   assert.deepEqual(f.request.settings, { verifySsl: false });
   assert.match(parseCurl("curl -d a=1 -F b=2 https://x.io").notes[0], /Both -d and -F were given/);
+});
+
+test("--data-binary @file sends the file as the body, as curl does with the urlencoded content type unless a header says otherwise", () => {
+  const b = parseCurl("curl --data-binary @/data/blob.bin https://x.io/up");
+  assert.deepEqual([b.request.method, b.request.bodyType, b.request.body, b.request.headers], ["POST", "binary", "/data/blob.bin", "Content-Type: application/x-www-form-urlencoded"]);
+  assert.deepEqual(b.notes, []);
+  assert.equal(parseCurl("curl -H 'Content-Type: image/png' -X PUT --data-binary @a.png https://x.io").request.headers, "Content-Type: image/png");
+  // Not alone: curl would join them, this can't, so the file is left out and it says so.
+  const both = parseCurl("curl -d a=1 --data-binary @a.bin https://x.io");
+  assert.deepEqual([both.request.bodyType, both.request.body], ["text", "a=1"]);
+  assert.deepEqual(both.notes, ["--data-binary @file was left out because other body options were given."]);
+  // Text given with --data-binary is just data.
+  assert.equal(parseCurl("curl --data-binary 'x=1' https://x.io").request.body, "x=1");
 });
 
 test("things that can't be imported are reported, not silently dropped", () => {

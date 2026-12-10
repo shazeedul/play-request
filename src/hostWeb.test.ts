@@ -66,6 +66,22 @@ test("a refused or unreachable server is explained: the browser can't say which,
   assert.equal(describeFailure("odd", "http://x", "http:"), "odd");
 });
 
+test("files: a browser has no path to read, so sending one is refused, while the snippet still shows where it goes", async () => {
+  const { host, calls } = webHost();
+  const form = { ...base, method: "POST", bodyType: "formdata", body: "note: hi\nphoto: @C:\\pics\\me.png" };
+  const refused = "Sending a file needs the desktop app: a browser tab can't do it.";
+  assert.equal(await failure(host.send(form)), refused);
+  assert.equal(await failure(host.send({ ...base, bodyType: "binary", body: "/x/blob.bin" })), refused);
+  assert.equal(calls.length, 0, "nothing was sent");
+  const p = await host.prepareRequest(form);
+  assert.match(p.body!, /name="photo"; filename="me\.png"\r\nContent-Type: image\/png\r\n\r\n<file: C:\\pics\\me\.png>\r\n/);
+  assert.equal(p.bytes, undefined);
+  // A form of text only, even one with an escaped @, goes out as before; and a browser can't pick a file.
+  await host.send({ ...base, method: "POST", bodyType: "formdata", body: "a: \\@b" });
+  assert.equal(calls.length, 1);
+  assert.equal(await host.pickFile("Choose"), null);
+});
+
 /** A server that never answers, but stops when the request is aborted, as fetch does. */
 const silent = (_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
 
@@ -159,6 +175,6 @@ test("what a browser tab can't do says so, and links open in a new tab", async (
 
 test("the web host offers exactly what the desktop host does", () => {
   const web = createWebHost({ store: memoryStore(), fetch, prompt: () => null, openLink: () => {}, pageProtocol: () => "http:" });
-  const desktop = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, openUrl: async () => {} });
+  const desktop = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, pickFile: async () => null, openUrl: async () => {} });
   assert.deepEqual(Object.keys(web).sort(), Object.keys(desktop).sort());
 });

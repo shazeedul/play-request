@@ -129,6 +129,17 @@ export function Editor({
     }
   }
 
+  const web = host.platform.web;
+  // The dialog gives a full path, which is what a file field or a binary body holds.
+  async function addFileField() {
+    const path = await host.pickFile("Choose a file to send");
+    if (path) setDraft((d) => ({ ...d, body: `${d.body}${d.body === "" || d.body.endsWith("\n") ? "" : "\n"}file: @${path}` }));
+  }
+  async function chooseBodyFile() {
+    const path = await host.pickFile("Choose the file to send as the body");
+    if (path) set({ body: path });
+  }
+
   async function remove() {
     if (tab.saved === null || tab.root === null) return; // the Delete button only shows for a saved request
     if (!confirmDelete) return setConfirmDelete(true);
@@ -343,12 +354,47 @@ export function Editor({
                 <p className="hint">
                   One <code>name: value</code> per line; <code>//</code> skips a line; values can use {"{{variables}}"}. Names and values are
                   encoded for you.{" "}
-                  {draft.bodyType === "formdata"
-                    ? "Sent as multipart/form-data, with its Content-Type set for you. File fields aren't supported yet."
-                    : "Sent as application/x-www-form-urlencoded."}
+                  {draft.bodyType === "formdata" ? (
+                    <>
+                      Sent as multipart/form-data, with its Content-Type set for you. A value that starts with <code>@</code> is a file to
+                      send (<code>photo: @C:\pics\me.png</code>); write <code>\@</code> for text that starts with an @.
+                      {web && " Sending a file needs the desktop app: a browser tab can't read files from your disk."}
+                    </>
+                  ) : (
+                    "Sent as application/x-www-form-urlencoded."
+                  )}
                 </p>
               )}
-              {draft.bodyType !== "none" && (
+              {draft.bodyType === "formdata" && !web && (
+                <button type="button" onClick={addFileField}>
+                  Add a file field…
+                </button>
+              )}
+              {draft.bodyType === "binary" && (
+                <>
+                  <p className="hint">
+                    The file at this path is sent as the body, as it is, with Content-Type application/octet-stream unless you add that header
+                    yourself. The path can use {"{{variables}}"}.
+                    {web && " Sending a file needs the desktop app: a browser tab can't read files from your disk."}
+                  </p>
+                  <div className="bar">
+                    <VarInput
+                      name="body-file"
+                      label="File path"
+                      defs={defs}
+                      placeholder="Path of the file to send, for example C:\data\photo.png"
+                      value={draft.body}
+                      onChange={(body) => set({ body })}
+                    />
+                    {!web && (
+                      <button type="button" onClick={chooseBodyFile}>
+                        Choose file…
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+              {draft.bodyType !== "none" && draft.bodyType !== "binary" && (
                 <VarTextarea
                   label="Body"
                   defs={defs}
