@@ -46,6 +46,17 @@ test("-G moves data into the query; --data-urlencode encodes; -I is HEAD", () =>
   assert.equal(parseCurl("curl -I https://x.io").request.method, "HEAD");
 });
 
+test("-k and --max-time become request settings; without them there are none", () => {
+  const r = parseCurl("curl -k --max-time 2.5 https://self-signed.test/x");
+  assert.deepEqual(r.request.settings, { verifySsl: false, timeoutSecs: 3 }); // fractions round up, never shorter
+  assert.deepEqual(r.notes, []); // nothing is "ignored" any more
+  assert.deepEqual(parseCurl("curl -m0 --insecure https://x.test").request.settings, { verifySsl: false, timeoutSecs: 0 });
+  assert.ok(!("settings" in parseCurl("curl https://x.test").request));
+  const bad = parseCurl("curl --max-time soon https://x.test");
+  assert.ok(!("settings" in bad.request));
+  assert.match(bad.notes[0], /--max-time soon: not a number of seconds/);
+});
+
 test("--json sets body, content type, accept and POST", () => {
   const { request } = parseCurl(`curl --json '{"a":1}' https://x.io`);
   assert.deepEqual([request.method, request.bodyType, request.body], ["POST", "json", '{"a":1}']);
@@ -99,7 +110,8 @@ test("-F text fields become a multipart form body; file fields and part types ar
 
   const f = parseCurl("curl -F 'file=@a.png' -k --proxy http://p:1 https://x.io");
   assert.deepEqual([f.request.method, f.request.bodyType, f.request.body], ["POST", "none", ""]); // only a file: nothing to send, but it is still a POST
-  assert.deepEqual(f.notes, ["-F file: reading a file isn't supported yet, so that field was left out.", "Ignored (no equivalent yet): --insecure, --proxy."]);
+  assert.deepEqual(f.notes, ["-F file: reading a file isn't supported yet, so that field was left out.", "Ignored (no equivalent yet): --proxy."]); // -k is a setting now
+  assert.deepEqual(f.request.settings, { verifySsl: false });
   assert.match(parseCurl("curl -d a=1 -F b=2 https://x.io").notes[0], /Both -d and -F were given/);
 });
 

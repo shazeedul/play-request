@@ -1,10 +1,13 @@
 import type { ScriptContext, ScriptResponseData, ScriptResult, TestResult, LogLine } from "./scriptCore.ts";
 import { fillAll } from "./dynamic.ts";
+import type { RequestSettings } from "./settings.ts";
 import { applyVarChanges, withLocals } from "./vars.ts";
 
 export type ScriptOutput = { tests: TestResult[]; logs: LogLine[]; error: string };
 export type RunScript = (source: string, ctx: ScriptContext) => Promise<ScriptResult>;
 type Fields = { method: string; url: string; headers: string; bodyType: string; body: string };
+/** How the request is sent. Scripts don't see it (they work on `Fields`); it goes to `send` as it was. */
+type Settings = { settings?: Partial<RequestSettings> };
 
 /**
  * Send with scripts: the pre-request script may change this send's request and the environment, the response then goes
@@ -12,7 +15,7 @@ type Fields = { method: string; url: string; headers: string; bodyType: string; 
  */
 export async function sendWithScripts(a: {
   name: string;
-  request: Fields & { auth: unknown };
+  request: Fields & Settings & { auth: unknown };
   preScript: string;
   testScript: string;
   /** The active environment's text. */
@@ -21,11 +24,11 @@ export async function sendWithScripts(a: {
   data?: Record<string, string>;
   iteration?: number;
   iterationCount?: number;
-  send: (payload: Fields & { auth: unknown; vars: string }) => Promise<ScriptResponseData>;
+  send: (payload: Fields & Settings & { auth: unknown; vars: string }) => Promise<ScriptResponseData>;
   run: RunScript;
 }): Promise<{ res: ScriptResponseData | null; error: string; out: ScriptOutput; vars: string; next?: string | null }> {
   const out: ScriptOutput = { tests: [], logs: [], error: "" };
-  const { auth, ...first } = a.request;
+  const { auth, settings, ...first } = a.request;
   let fields: Fields = first;
   let vars = a.vars;
   let local: Record<string, string> = {};
@@ -53,7 +56,7 @@ export async function sendWithScripts(a: {
   try {
     // {{$guid}} and the like are filled in last, so scripts see them as typed; the environment text is filled too, so a
     // variable whose value is {{$randomUUID}} works.
-    res = await a.send(fillAll({ ...fields, auth, vars: withLocals(vars, { ...data, ...local }) }));
+    res = await a.send(fillAll({ ...fields, auth, ...(settings ? { settings } : {}), vars: withLocals(vars, { ...data, ...local }) }));
   } catch (err) {
     return { res: null, error: String(err), out, vars, next };
   }

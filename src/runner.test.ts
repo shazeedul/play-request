@@ -166,11 +166,22 @@ test("send errors and script errors fail a step; the response stays attached whe
   ]);
 });
 
+test("a request's settings go to send as saved, and scripts can't change them", async () => {
+  const h = harness({
+    slow: req("{{host}}/slow", { settings: { timeoutSecs: 120, followRedirects: false, verifySsl: false }, preScript: `pm.request.headers.add({ key: "X-Added", value: "1" });` }),
+    plain: req("{{host}}/plain"),
+  });
+  await h.go();
+  assert.deepEqual(h.sent.map((p) => p.settings), [{ timeoutSecs: 120, followRedirects: false, verifySsl: false }, { timeoutSecs: 30, followRedirects: true, verifySsl: true }]);
+  assert.match(h.sent[0].headers, /X-Added: 1/); // the script did run
+});
+
 test("normalizeRequest fills in what a hand-edited file lacks", () => {
   assert.deepEqual(normalizeRequest({ url: 5, bodyType: "weird", auth: "x", method: "" }), {
-    method: "GET", url: "", headers: "", bodyType: "none", body: "", auth: { type: "none" }, preScript: "", testScript: "",
+    method: "GET", url: "", headers: "", bodyType: "none", body: "", auth: { type: "none" }, settings: { timeoutSecs: 30, followRedirects: true, verifySsl: true }, preScript: "", testScript: "",
   });
   assert.deepEqual(normalizeRequest(null).method, "GET");
+  assert.deepEqual(normalizeRequest({ settings: { timeoutSecs: 0, followRedirects: false, verifySsl: "x" } }).settings, { timeoutSecs: 0, followRedirects: false, verifySsl: true });
   assert.equal(normalizeRequest({ bodyType: "json", method: "POST", preScript: "x" }).preScript, "x");
   // Every body type the editor offers is kept (a saved form request must not turn into "none" when it is run).
   for (const t of ["none", "json", "text", "xml", "html", "javascript", "urlencoded", "formdata"]) assert.equal(normalizeRequest({ bodyType: t }).bodyType, t, t);

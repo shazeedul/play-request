@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BODY_TYPES, isFormType } from "./bodyTypes";
 import { host } from "./host";
 import { AuthEditor, NO_AUTH, type Auth } from "./Auth";
@@ -19,6 +19,8 @@ import { activeLines, allStrings, definedVars, undefinedVars } from "./highlight
 import { authForSend } from "./oauthFlow";
 import { asBearer, fillVars, tokenStore } from "./oauth";
 import type { Tab } from "./openTabs";
+import { SettingsTab } from "./SettingsTab";
+import { DEFAULT_SETTINGS, type RequestSettings } from "./settings";
 
 /** A request as saved in a `.req.json` file (the file name is its name). */
 export type Draft = {
@@ -28,12 +30,13 @@ export type Draft = {
   bodyType: string;
   body: string;
   auth: Auth;
+  settings: RequestSettings;
   preScript: string;
   testScript: string;
   examples: Example[];
 };
 
-export const EMPTY: Draft = { method: "GET", url: "", headers: "", bodyType: "none", body: "", auth: NO_AUTH, preScript: "", testScript: "", examples: [] };
+export const EMPTY: Draft = { method: "GET", url: "", headers: "", bodyType: "none", body: "", auth: NO_AUTH, settings: DEFAULT_SETTINGS, preScript: "", testScript: "", examples: [] };
 export const NEW_NAME = "New request";
 const fileText = (d: Draft) => JSON.stringify(d, null, 2) + "\n";
 
@@ -76,13 +79,15 @@ export function Editor({
   const [fileMsg, setFileMsg] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const [reqTab, setReqTab] = useState<"auth" | "headers" | "body" | "pre" | "tests" | "examples">("headers");
+  const [reqTab, setReqTab] = useState<"auth" | "headers" | "body" | "pre" | "tests" | "examples" | "settings">("headers");
   const [res, setRes] = useState<Res | null>(null);
   // The request as it was when the shown response came back, so "Save as example" records what was really sent.
   const [sentRequest, setSentRequest] = useState<{ method: string; url: string; bodyType: string; body: string } | null>(null);
   const [scriptOut, setScriptOut] = useState<ScriptOutput | null>(null);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  // Cancels the send in progress (Send turns into Cancel while one is).
+  const sendControl = useRef<AbortController | null>(null);
   // Bumped when an OAuth 2.0 token is saved or cleared, so what depends on it is worked out again.
   const [tokenVersion, setTokenVersion] = useState(0);
   // What the Code panel uses: the request as Send would build it, with an OAuth 2.0 setting shown as its saved token.
@@ -162,6 +167,9 @@ export function Editor({
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
+    if (sendControl.current) return; // Enter in the URL field while a send is going on
+    const control = new AbortController();
+    sendControl.current = control;
     setSending(true);
     try {
       // OAuth 2.0: use the saved token, refreshing or (for client credentials) fetching one when needed. It is sent as Bearer.
@@ -179,11 +187,11 @@ export function Editor({
       }
       const r = await sendWithScripts({
         name,
-        request: { method: draft.method, url: draft.url, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth },
+        request: { method: draft.method, url: draft.url, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth, settings: draft.settings },
         preScript: draft.preScript,
         testScript: draft.testScript,
         vars,
-        send: (payload) => host.send(payload),
+        send: (payload) => host.send(payload, control.signal),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
       });
       // Variables set by scripts are saved in the active environment; with none selected, one is created for them.
@@ -196,6 +204,7 @@ export function Editor({
       setError(r.error);
       setScriptOut(hasOutput(r.out) ? r.out : null);
     } finally {
+      sendControl.current = null;
       setSending(false);
     }
   }
@@ -253,7 +262,8 @@ export function Editor({
               e.preventDefault();
               try {
                 const { request, notes } = parseCurl(pasted);
-                setDraft((d) => ({ ...d, ...request })); // scripts and the rest of the editor are left as they are
+                // scripts and the rest of the editor are left as they are, and so are the settings the command doesn't mention
+                setDraft((d) => ({ ...d, ...request, settings: { ...d.settings, ...request.settings } }));
                 setNotice({ text: ["Filled in from the cURL command.", ...notes].join(" ") });
               } catch (err) {
                 setNotice({ text: `Couldn't read that cURL command: ${err instanceof Error ? err.message : err}`, bad: true });
@@ -261,9 +271,15 @@ export function Editor({
             }}
             autoFocus
           />
-          <button type="submit" disabled={sending || !draft.url.trim()}>
-            {sending ? "Sending…" : "Send"}
-          </button>
+          {sending ? (
+            <button type="button" onClick={() => sendControl.current?.abort()} title="Stop waiting for the answer">
+              Cancel
+            </button>
+          ) : (
+            <button type="submit" disabled={!draft.url.trim()}>
+              Send
+            </button>
+          )}
           <button type="button" aria-pressed={codeOpen} onClick={() => setCodeOpen(!codeOpen)}>
             Code
           </button>
@@ -291,6 +307,7 @@ export function Editor({
               ["pre", draft.preScript.trim() ? "Pre-request ●" : "Pre-request"],
               ["tests", draft.testScript.trim() ? "Tests ●" : "Tests"],
               ["examples", draft.examples.length ? `Examples (${draft.examples.length})` : "Examples"],
+              ["settings", JSON.stringify(draft.settings) === JSON.stringify(DEFAULT_SETTINGS) ? "Settings" : "Settings ●"],
             ]}
             value={reqTab}
             onChange={setReqTab}
@@ -303,6 +320,8 @@ export function Editor({
             <ScriptEditor kind="test" value={draft.testScript} onChange={(testScript) => set({ testScript })} />
           ) : reqTab === "examples" ? (
             <ExamplesTab examples={draft.examples} onChange={(examples) => set({ examples })} />
+          ) : reqTab === "settings" ? (
+            <SettingsTab value={draft.settings} onChange={(settings) => set({ settings })} />
           ) : reqTab === "headers" ? (
             <VarTextarea
               label="Headers"

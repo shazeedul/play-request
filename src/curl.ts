@@ -132,6 +132,7 @@ export function parseCurl(source: string): CurlImport {
   let json = false;
   let multipart = false;
   let auth: RequestFile["auth"] = { type: "none" };
+  const settings: NonNullable<RequestFile["settings"]> = {};
   const positional: string[] = [];
   const headers: string[] = [];
   const data: string[] = [];
@@ -193,6 +194,14 @@ export function parseCurl(source: string): CurlImport {
       case "user-agent": headers.push(`User-Agent: ${v}`); break;
       case "referer": headers.push(`Referer: ${v}`); break;
       case "cookie": v.includes("=") ? headers.push(`Cookie: ${v}`) : notes.push("A cookie file (-b name) isn't supported."); break;
+      case "insecure": settings.verifySsl = false; break;
+      case "max-time": {
+        const secs = Number(v);
+        // curl takes fractions of a second; a timeout is whole seconds here, so round up rather than cut it short
+        if (v.trim() !== "" && Number.isFinite(secs) && secs >= 0) settings.timeoutSecs = Math.ceil(secs);
+        else notes.push(`--max-time ${v}: not a number of seconds, so the default timeout is kept.`);
+        break;
+      }
       case "get": useGet = true; break;
       case "head": head = true; break;
       case "url": url = v; break;
@@ -246,6 +255,7 @@ export function parseCurl(source: string): CurlImport {
       bodyType: !body ? "none" : isForm ? "formdata" : /json/i.test(type) ? "json" : "text",
       body,
       auth,
+      ...(Object.keys(settings).length ? { settings } : {}),
     },
     notes,
   };

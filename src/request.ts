@@ -1,13 +1,24 @@
 import { defaultContentType } from "./bodyTypes.ts";
 import { fillAll } from "./dynamic.ts";
 import type { HostRequest } from "./scriptCore.ts";
+import type { RequestSettings } from "./settings.ts";
 import { oneLine, parseVars, resolveVars } from "./vars.ts";
 
 // The request the editor describes, built the way `build` in src-tauri/src/http.rs builds it. The desktop app still sends
 // through Rust; this copy is for the command line (and, later, the web app), so the two share their test cases.
 
 /** What the editor sends: its fields plus the environment text and the auth settings. */
-export type Payload = { method: string; url: string; headers: string; bodyType: string; body: string; vars: string; auth?: unknown };
+export type Payload = {
+  method: string;
+  url: string;
+  headers: string;
+  bodyType: string;
+  body: string;
+  vars: string;
+  auth?: unknown;
+  /** How to send it (timeout, redirects, certificate check). Not part of what is on the wire, so `prepareRequest` ignores it. */
+  settings?: Partial<RequestSettings>;
+};
 
 /** What goes on the wire, as plain data. */
 export type Prepared = { method: string; url: string; headers: [string, string][]; body: string | null };

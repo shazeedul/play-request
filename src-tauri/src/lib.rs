@@ -10,6 +10,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             http::send,
+            http::cancel_send,
             http::prepare_request,
             mock::mock_start,
             mock::mock_stop,

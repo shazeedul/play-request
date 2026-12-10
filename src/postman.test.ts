@@ -70,6 +70,30 @@ test("auth: inherited from folder and collection, own wins, v2.0 object form, un
   assert.deepEqual(r.notes, ['1 request(s) use "oauth2 (password_credentials)" auth, which is not supported yet, so they have no auth.', '1 request(s) use "digest" auth, which is not supported yet, so they have no auth.']);
 });
 
+test("protocolProfileBehavior becomes request settings: inherited like auth, the nearest one wins, the rest is left", () => {
+  const get = (name: string, extra: object = {}) => ({ name, request: { method: "GET", url: `http://x/${name}` }, ...extra });
+  const r = collection({
+    protocolProfileBehavior: { strictSSL: false },
+    item: [
+      get("A"),
+      {
+        name: "F",
+        protocolProfileBehavior: { followRedirects: false },
+        item: [get("B"), get("C", { protocolProfileBehavior: { strictSSL: true, maxRedirects: 3, disableBodyPruning: true, followRedirects: "no" } })],
+      },
+    ],
+  });
+  const settings = Object.fromEntries(r.requests.map((q) => [q.path, q.file.settings]));
+  assert.deepEqual(settings, {
+    A: { verifySsl: false },
+    "F/B": { verifySsl: false, followRedirects: false },
+    "F/C": { verifySsl: true, followRedirects: false }, // a value of the wrong type is ignored, the inherited one stays
+  });
+  // Nothing set anywhere: no settings in the file at all (so it gets the defaults).
+  const plain = collection({ item: [get("A")] }).requests[0].file;
+  assert.ok(!("settings" in plain));
+});
+
 test("OAuth 2.0 settings are imported for client credentials and authorization code", () => {
   const oauth2 = (attrs: Record<string, string>) => ({ type: "oauth2", oauth2: Object.entries(attrs).map(([key, value]) => ({ key, value })) });
   const r = collection({

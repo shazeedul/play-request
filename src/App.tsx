@@ -9,6 +9,7 @@ import { MockPanel } from "./MockPanel";
 import { CommandBar } from "./CommandBar";
 import type { Command } from "./commands";
 import { cleanExamples } from "./examples";
+import { cleanSettings } from "./settings";
 import { Editor, EMPTY, NEW_NAME, type Start } from "./Editor";
 import { TabStrip } from "./TabStrip";
 import { DEFAULT_RUN, useRun } from "./useRun";
@@ -99,7 +100,7 @@ function App() {
     if (have) return setTabs(T.select(tabs, have.id));
     try {
       const file = JSON.parse(await host.loadRequest(root, n));
-      const draft = { ...EMPTY, ...file, examples: cleanExamples(file.examples) }; // a hand-edited file can't break the editor
+      const draft = { ...EMPTY, ...file, settings: cleanSettings(file.settings), examples: cleanExamples(file.examples) }; // a hand-edited file can't break the editor
       setTabs((s) => T.open(s, { root, saved: n, label: n, dirty: false, start: { draft, name: n } }));
       setOpenMsg("");
     } catch (err) {

@@ -1,10 +1,11 @@
 import { deleteRequest, listRequests, loadRequest, saveRequest, type FileStore } from "./collectionStore.ts";
 import { indexedDbStore } from "./idbStore.ts";
 import { prepareRequest } from "./request.ts";
+import { cleanSettings, DEFAULT_SETTINGS } from "./settings.ts";
 import { statusText } from "./statusText.ts";
 import type { Host } from "./host";
 
-const TIMEOUT_MS = 30_000;
+const REDIRECT_HIDDEN = "The server answered with a redirect, and a browser doesn't show a web page what a redirect says. Turn on Follow redirects in the request's Settings tab, or use the desktop app.";
 
 type Deps = {
   store: FileStore;
@@ -18,9 +19,13 @@ type Deps = {
 
 const needsDesktop = (what: string) => `${what} needs the desktop app: a browser tab can't do it.`;
 
+/** What a cancelled send rejects with (the same text the desktop app gives). */
+export const CANCELLED = "Request cancelled.";
+
 /** Why a browser fetch failed, in words. A browser reports CORS refusals and unreachable servers the same way, so the text covers both. */
-export function describeFailure(e: unknown, url: string, pageProtocol: string): string {
-  if (e instanceof Error && e.name === "TimeoutError") return `The request took longer than ${TIMEOUT_MS / 1000} seconds.`;
+export function describeFailure(e: unknown, url: string, pageProtocol: string, timeoutSecs = DEFAULT_SETTINGS.timeoutSecs): string {
+  if (e instanceof Error && e.name === "AbortError") return CANCELLED;
+  if (e instanceof Error && e.name === "TimeoutError") return `The request took longer than ${timeoutSecs} s and was stopped. Change the timeout in the request's Settings tab.`;
   if (!(e instanceof TypeError && /failed to fetch|networkerror|load failed|fetch failed/i.test(e.message))) return e instanceof Error ? e.message : String(e);
   let origin = url;
   try {
@@ -49,17 +54,29 @@ export function createWebHost(d: Deps): Host {
   return {
     platform: { web: true },
 
-    send: text(async (req) => {
+    send: text(async (req, signal) => {
       const p = prepareRequest(req);
+      const settings = cleanSettings(req.settings);
+      if (signal?.aborted) throw CANCELLED;
+      // The request's own timeout and the caller's cancel, whichever comes first. A browser can't skip the certificate check.
+      const stops = [...(settings.timeoutSecs > 0 ? [AbortSignal.timeout(settings.timeoutSecs * 1000)] : []), ...(signal ? [signal] : [])];
       const started = Date.now();
       try {
-        const res = await d.fetch(p.url, { method: p.method, headers: p.headers, body: p.body ?? undefined, redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS) });
+        const res = await d.fetch(p.url, {
+          method: p.method,
+          headers: p.headers,
+          body: p.body ?? undefined,
+          redirect: settings.followRedirects ? "follow" : "manual",
+          signal: stops.length ? AbortSignal.any(stops) : undefined,
+        });
+        // With "manual" a browser hides the redirect (status, headers and all) from the page.
+        if (res.type === "opaqueredirect") throw REDIRECT_HIDDEN;
         const bytes = new Uint8Array(await res.arrayBuffer());
         const headers: [string, string][] = [];
         res.headers.forEach((v, k) => headers.push([k, v])); // only the headers the server lets a web page see
         return { status: res.status, statusText: statusText(res.status), headers, body: new TextDecoder().decode(bytes), size: bytes.length, ms: Date.now() - started };
       } catch (e) {
-        throw describeFailure(e, p.url, d.pageProtocol());
+        throw e === REDIRECT_HIDDEN ? REDIRECT_HIDDEN : describeFailure(e, p.url, d.pageProtocol(), settings.timeoutSecs);
       }
     }),
     prepareRequest: text(async (req) => prepareRequest(req)),

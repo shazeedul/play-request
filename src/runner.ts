@@ -2,6 +2,7 @@ import { isBodyType } from "./bodyTypes.ts";
 import type { DataRow } from "./data.ts";
 import { sendWithScripts, type RunScript, type ScriptOutput } from "./pipeline.ts";
 import type { ScriptResponseData } from "./scriptCore.ts";
+import { cleanSettings, type RequestSettings } from "./settings.ts";
 
 /** A saved request, with every field present and the right type (a hand-edited file may lack some). */
 export type RunRequest = {
@@ -11,6 +12,7 @@ export type RunRequest = {
   bodyType: string;
   body: string;
   auth: unknown;
+  settings: RequestSettings;
   preScript: string;
   testScript: string;
 };
@@ -27,6 +29,7 @@ export function normalizeRequest(file: unknown): RunRequest {
     bodyType: isBodyType(bodyType) ? bodyType : "none",
     body: str(f.body),
     auth: typeof f.auth === "object" && f.auth !== null ? f.auth : { type: "none" },
+    settings: cleanSettings(f.settings),
     preScript: str(f.preScript),
     testScript: str(f.testScript),
   };
@@ -109,7 +112,7 @@ export async function runCollection(a: {
         const auth = await a.authFor(req.auth, vars);
         const r = await sendWithScripts({
           name,
-          request: { method: req.method, url: req.url, headers: req.headers, bodyType: req.bodyType, body: req.body, auth },
+          request: { method: req.method, url: req.url, headers: req.headers, bodyType: req.bodyType, body: req.body, auth, settings: req.settings },
           preScript: req.preScript,
           testScript: req.testScript,
           vars,

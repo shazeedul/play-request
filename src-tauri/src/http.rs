@@ -1,7 +1,9 @@
-use std::sync::LazyLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::oneshot;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +20,32 @@ pub struct Req {
     /// Missing in request files saved before auth existed.
     #[serde(default)]
     auth: Auth,
+    /// Missing in request files saved before settings existed.
+    #[serde(default)]
+    settings: Settings,
+    /// Names this send so `cancel_send` can stop it.
+    #[serde(default)]
+    id: Option<String>,
+}
+
+/// Mirrors `RequestSettings` in src/settings.ts.
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    /// Seconds to wait for the whole response; 0 waits for ever.
+    timeout_secs: u64,
+    follow_redirects: bool,
+    verify_ssl: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            timeout_secs: 30,
+            follow_redirects: true,
+            verify_ssl: true,
+        }
+    }
 }
 
 /// Mirrors `Auth` in src/Auth.tsx; the shape is also what is saved in `.req.json` files.
@@ -65,13 +93,30 @@ pub struct Res {
     ms: u64,
 }
 
-// shortcut: fixed 30s timeout and no cancel button; make both request settings when the settings tab lands.
-static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-        .expect("HTTP client")
-});
+/// One client per combination of the two settings that belong to the connection (redirects, certificate check), so
+/// connections are still reused. The timeout is set on each request.
+fn make_client(follow_redirects: bool, verify_ssl: bool) -> reqwest::Client {
+    let mut builder = reqwest::Client::builder().danger_accept_invalid_certs(!verify_ssl);
+    if !follow_redirects {
+        builder = builder.redirect(reqwest::redirect::Policy::none());
+    }
+    builder.build().expect("HTTP client")
+}
+
+static CLIENTS: [LazyLock<reqwest::Client>; 4] = [
+    LazyLock::new(|| make_client(false, false)),
+    LazyLock::new(|| make_client(false, true)),
+    LazyLock::new(|| make_client(true, false)),
+    LazyLock::new(|| make_client(true, true)),
+];
+
+fn client_for(s: &Settings) -> &'static reqwest::Client {
+    &CLIENTS[usize::from(s.follow_redirects) * 2 + usize::from(s.verify_ssl)]
+}
+
+/// Sends in flight that can be cancelled, by the id the frontend gave them.
+static CANCELS: LazyLock<Mutex<HashMap<String, oneshot::Sender<()>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// What `send` would transmit, as plain data, so code snippets show exactly the request that goes out.
 #[derive(Serialize, Debug)]
@@ -154,7 +199,10 @@ fn build(req: &Req) -> Result<reqwest::Request, String> {
         }
     }
 
-    let mut builder = CLIENT.request(method, url);
+    let mut builder = client_for(&req.settings).request(method, url);
+    if req.settings.timeout_secs > 0 {
+        builder = builder.timeout(Duration::from_secs(req.settings.timeout_secs));
+    }
     // A header you type yourself wins over the Auth tab, so a hand-written Authorization line isn't sent twice.
     let typed = |name: &str| headers.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
     // Blank credentials are skipped rather than sent as an empty header.
@@ -282,29 +330,61 @@ fn new_boundary(fields: &[(String, String)]) -> String {
 #[tauri::command]
 pub async fn send(req: Req) -> Result<Res, String> {
     let request = build(&req)?;
+    let client = client_for(&req.settings);
+    let secs = req.settings.timeout_secs;
+    // A timeout says so, with what to change; anything else shows the whole chain of causes.
+    let failed = |e: reqwest::Error| {
+        if e.is_timeout() {
+            format!("The request took longer than {secs} s and was stopped. Change the timeout in the request's Settings tab.")
+        } else {
+            error_chain(&e)
+        }
+    };
     let start = Instant::now();
-    let res = CLIENT.execute(request).await.map_err(|e| error_chain(&e))?;
-    let status = res.status();
-    let headers = res
-        .headers()
-        .iter()
-        .map(|(k, v)| {
-            (
-                k.to_string(),
-                String::from_utf8_lossy(v.as_bytes()).into_owned(),
-            )
+    let work = async {
+        let res = client.execute(request).await.map_err(failed)?;
+        let status = res.status();
+        let headers = res
+            .headers()
+            .iter()
+            .map(|(k, v)| {
+                (
+                    k.to_string(),
+                    String::from_utf8_lossy(v.as_bytes()).into_owned(),
+                )
+            })
+            .collect();
+        let bytes = res.bytes().await.map_err(failed)?;
+        Ok::<Res, String>(Res {
+            status: status.as_u16(),
+            status_text: status.canonical_reason().unwrap_or_default().to_string(),
+            headers,
+            size: bytes.len(),
+            // shortcut: binary and non-UTF-8 bodies show replacement characters; add a raw/download view later.
+            body: String::from_utf8_lossy(&bytes).into_owned(),
+            ms: start.elapsed().as_millis() as u64,
         })
-        .collect();
-    let bytes = res.bytes().await.map_err(|e| error_chain(&e))?;
-    Ok(Res {
-        status: status.as_u16(),
-        status_text: status.canonical_reason().unwrap_or_default().to_string(),
-        headers,
-        size: bytes.len(),
-        // shortcut: binary and non-UTF-8 bodies show replacement characters; add a raw/download view later.
-        body: String::from_utf8_lossy(&bytes).into_owned(),
-        ms: start.elapsed().as_millis() as u64,
-    })
+    };
+    let Some(id) = req.id.clone() else {
+        return work.await;
+    };
+    // Dropping `work` closes the connection, which is all cancelling a send needs.
+    let (stop, stopped) = oneshot::channel();
+    CANCELS.lock().unwrap().insert(id.clone(), stop);
+    let result = tokio::select! {
+        r = work => r,
+        _ = stopped => Err("Request cancelled.".to_string()),
+    };
+    CANCELS.lock().unwrap().remove(&id);
+    result
+}
+
+/// Stops the send that was given this id, if it is still going.
+#[tauri::command]
+pub fn cancel_send(id: String) {
+    if let Some(stop) = CANCELS.lock().unwrap().remove(&id) {
+        let _ = stop.send(());
+    }
 }
 
 /// Replaces `{{name}}` with the first matching variable; unknown names stay as typed, like Postman.
@@ -369,6 +449,8 @@ mod tests {
             body: body.into(),
             vars: vars.into(),
             auth: Auth::None,
+            settings: Settings::default(),
+            id: None,
         }
     }
 
@@ -808,5 +890,154 @@ mod tests {
         let err =
             tauri::async_runtime::block_on(send(req("GET", &url, "", "none", "", ""))).unwrap_err();
         assert!(err.to_lowercase().contains("connect"), "{err}");
+    }
+
+    /// Answers each connection in turn with the next response (built from the server's own address, so one can redirect
+    /// to the other) and reads its request first. Returns the address.
+    fn serve_in_turn(responses: impl FnOnce(&str) -> Vec<String>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let responses = responses(&addr);
+        std::thread::spawn(move || {
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (mut raw, mut buf) = (Vec::new(), [0; 1024]);
+                while !raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = stream.read(&mut buf).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    raw.extend_from_slice(&buf[..n]);
+                }
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        addr
+    }
+
+    /// Accepts one connection and says nothing for `secs` seconds, like a server that never answers.
+    fn serve_silent(secs: u64) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_secs(secs));
+            drop(stream);
+        });
+        addr
+    }
+
+    #[test]
+    fn settings_have_defaults_and_old_files_have_none() {
+        let old: Req = serde_json::from_str(
+            r#"{"method":"GET","url":"x","headers":"","bodyType":"none","body":"","vars":""}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                old.settings.timeout_secs,
+                old.settings.follow_redirects,
+                old.settings.verify_ssl
+            ),
+            (30, true, true)
+        );
+        // Each setting falls back to its own default.
+        let some: Req = serde_json::from_str(
+            r#"{"method":"GET","url":"x","headers":"","bodyType":"none","body":"","vars":"","settings":{"timeoutSecs":5,"verifySsl":false},"id":"a"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                some.settings.timeout_secs,
+                some.settings.follow_redirects,
+                some.settings.verify_ssl
+            ),
+            (5, true, false)
+        );
+        assert_eq!(some.id.as_deref(), Some("a"));
+        // The four clients are four different ones, picked by the two connection settings.
+        let pick = |follow_redirects, verify_ssl| {
+            client_for(&Settings {
+                follow_redirects,
+                verify_ssl,
+                ..Settings::default()
+            }) as *const reqwest::Client
+        };
+        let all = [pick(false, false), pick(false, true), pick(true, false), pick(true, true)];
+        assert!((0..4).all(|i| (0..i).all(|j| all[i] != all[j])));
+        assert_eq!(pick(true, true), pick(true, true));
+    }
+
+    #[test]
+    fn redirects_are_followed_or_shown() {
+        let moved = |to: &str| {
+            format!("HTTP/1.1 302 Found\r\nLocation: http://{to}/next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        };
+        let done = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndone";
+
+        let addr = serve_in_turn(|a| vec![moved(a), done.to_string()]);
+        let followed =
+            tauri::async_runtime::block_on(send(req("GET", &addr, "", "none", "", ""))).unwrap();
+        assert_eq!((followed.status, followed.body.as_str()), (200, "done"));
+
+        let addr = serve_in_turn(|a| vec![moved(a)]);
+        let shown = tauri::async_runtime::block_on(send(Req {
+            settings: Settings {
+                follow_redirects: false,
+                ..Settings::default()
+            },
+            ..req("GET", &addr, "", "none", "", "")
+        }))
+        .unwrap();
+        assert_eq!(shown.status, 302);
+        assert!(
+            shown
+                .headers
+                .iter()
+                .any(|(k, v)| k == "location" && v.ends_with("/next")),
+            "{:?}",
+            shown.headers
+        );
+    }
+
+    #[test]
+    fn a_slow_server_times_out_with_a_message_that_says_what_to_change() {
+        let addr = serve_silent(5);
+        let started = Instant::now();
+        let err = tauri::async_runtime::block_on(send(Req {
+            settings: Settings {
+                timeout_secs: 1,
+                ..Settings::default()
+            },
+            ..req("GET", &addr, "", "none", "", "")
+        }))
+        .unwrap_err();
+        assert!(err.contains("took longer than 1 s"), "{err}");
+        assert!(err.contains("Settings"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn a_send_in_flight_can_be_cancelled() {
+        let addr = serve_silent(5);
+        let id = "test-cancel".to_string();
+        let started = Instant::now();
+        let err = tauri::async_runtime::block_on(async {
+            let task = tauri::async_runtime::spawn(send(Req {
+                id: Some(id.clone()),
+                settings: Settings {
+                    timeout_secs: 0, // no timeout: only the cancel can end this
+                    ..Settings::default()
+                },
+                ..req("GET", &addr, "", "none", "", "")
+            }));
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            cancel_send(id.clone());
+            task.await.unwrap().unwrap_err()
+        });
+        assert_eq!(err, "Request cancelled.");
+        assert!(started.elapsed() < Duration::from_secs(4));
+        assert!(!CANCELS.lock().unwrap().contains_key("test-cancel"));
+        cancel_send("never-sent".into()); // nothing to cancel is not an error
     }
 }

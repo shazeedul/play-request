@@ -14,8 +14,12 @@ export type Host = {
   /** What differs between platforms for the screens: the web app keeps collections in the browser and has no mock server. */
   platform: { web: boolean };
 
-  /** Sends a request: variables, auth and defaults applied. The desktop app reaches any server; the web app only those that allow CORS. */
-  send(req: Payload): Promise<Res>;
+  /**
+   * Sends a request: variables, auth and defaults applied, and `req.settings` (timeout, redirects, certificate check) obeyed.
+   * The desktop app reaches any server; the web app only those that allow CORS. Aborting `signal` cancels the send; it
+   * then rejects with "Request cancelled.".
+   */
+  send(req: Payload, signal?: AbortSignal): Promise<Res>;
   /** What `send` would transmit, as plain data (for code snippets). */
   prepareRequest(req: Payload): Promise<Prepared>;
 

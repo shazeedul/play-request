@@ -1,6 +1,7 @@
 import type { Auth } from "./Auth";
 import { DEFAULT_REDIRECT } from "./oauth.ts";
 import type { Example } from "./examples.ts";
+import type { RequestSettings } from "./settings.ts";
 
 /** Same shape as `Draft` in App.tsx: what is saved in a `.req.json` file. */
 export type RequestFile = {
@@ -10,6 +11,8 @@ export type RequestFile = {
   bodyType: string;
   body: string;
   auth: Auth;
+  /** Only what Postman set differently from the defaults (absent when nothing was). */
+  settings?: Partial<RequestSettings>;
   /** Absent for a request that has no script (and for cURL imports). */
   preScript?: string;
   testScript?: string;
@@ -100,7 +103,7 @@ function convertCollection(c: J): Imported {
   };
 
   // Postman auth is inherited folder -> request. Each file here is standalone, so the inherited value is copied in.
-  const walk = (items: unknown[], folder: string, inherited: unknown) => {
+  const walk = (items: unknown[], folder: string, inherited: unknown, behavior: Partial<RequestSettings>) => {
     for (const item of items) {
       if (!isObj(item)) continue;
       // v2.0 allows `request` to be just a URL string.
@@ -108,10 +111,11 @@ function convertCollection(c: J): Imported {
       // A folder keeps its auth on the item; a request keeps it inside `request`.
       const set = Array.isArray(item.item) ? item.auth : r.auth;
       const own = isObj(set) && set.type !== "inherit" ? set : inherited;
+      const settings = behaviorOf(item.protocolProfileBehavior, behavior);
       if (Array.isArray(item.item)) {
         if (hasScript(item.event)) skippedScripts++;
         const sub = fileSafe(text(item.name) || "Untitled folder");
-        walk(item.item, folder ? `${folder}/${sub}` : sub, own);
+        walk(item.item, folder ? `${folder}/${sub}` : sub, own, settings);
         continue;
       }
       const preScript = scriptOf(item.event, "prerequest");
@@ -131,6 +135,7 @@ function convertCollection(c: J): Imported {
           bodyType: body.bodyType,
           body: body.body,
           auth: convertAuth(own, unsupportedAuth, authNotes),
+          ...(Object.keys(settings).length ? { settings } : {}),
           preScript,
           testScript,
           examples,
@@ -139,7 +144,7 @@ function convertCollection(c: J): Imported {
     }
   };
   if (hasScript(c.event)) skippedScripts++;
-  walk(c.item as unknown[], "", c.auth);
+  walk(c.item as unknown[], "", c.auth, behaviorOf(c.protocolProfileBehavior, {}));
 
   const notes: string[] = [];
   if (importedScripts) notes.push(`${importedScripts} request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.`);
@@ -152,6 +157,20 @@ function convertCollection(c: J): Imported {
 
   const vars = varLines(list(c.variable));
   return { kind: "collection", name, requests, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
+}
+
+/**
+ * Postman's `protocolProfileBehavior` (on the collection, a folder or a request) as this app's settings. Like auth it is
+ * inherited downwards and the nearest one wins; the two it has that are settings here are `followRedirects` and `strictSSL`
+ * (the certificate check). Postman's timeout is an app setting, not part of a collection, so there is none to import.
+ */
+function behaviorOf(v: unknown, parent: Partial<RequestSettings>): Partial<RequestSettings> {
+  if (!isObj(v)) return parent;
+  return {
+    ...parent,
+    ...(typeof v.followRedirects === "boolean" ? { followRedirects: v.followRedirects } : {}),
+    ...(typeof v.strictSSL === "boolean" ? { verifySsl: v.strictSSL } : {}),
+  };
 }
 
 /** A response saved under a request in Postman (`response: [{ name, originalRequest, code, status, header, body }]`). */

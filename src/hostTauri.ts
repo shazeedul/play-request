@@ -2,6 +2,10 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Host } from "./host";
+import type { Res } from "./Response";
+
+/** What a cancelled send rejects with (the same text Rust gives). */
+const CANCELLED = "Request cancelled.";
 
 type Deps = {
   invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -16,7 +20,15 @@ type Deps = {
 export function createTauriHost({ invoke, pickFolder, openUrl }: Deps): Host {
   return {
     platform: { web: false },
-    send: (req) => invoke("send", { req }),
+    send: (req, signal) => {
+      if (!signal) return invoke("send", { req });
+      if (signal.aborted) return Promise.reject(CANCELLED);
+      // Rust names the send by this id so it can be stopped; aborting the signal tells it to.
+      const id = crypto.randomUUID();
+      const cancel = () => void invoke("cancel_send", { id }).catch(() => {});
+      signal.addEventListener("abort", cancel, { once: true });
+      return invoke<Res>("send", { req: { ...req, id } }).finally(() => signal.removeEventListener("abort", cancel));
+    },
     prepareRequest: (req) => invoke("prepare_request", { req }),
     listRequests: (root) => invoke("list_requests", { root }),
     loadRequest: (root, name) => invoke("load_request", { root, name }),

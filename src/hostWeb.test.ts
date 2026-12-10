@@ -6,7 +6,7 @@ import { createTauriHost } from "./hostTauri.ts";
 
 type Call = { url: string; init: RequestInit };
 
-function webHost(o: { respond?: (url: string) => Response | Promise<Response>; typed?: string | null; protocol?: string } = {}) {
+function webHost(o: { respond?: (url: string, init?: RequestInit) => Response | Promise<Response>; typed?: string | null; protocol?: string } = {}) {
   const calls: Call[] = [];
   const opened: string[] = [];
   const prompts: string[] = [];
@@ -14,7 +14,7 @@ function webHost(o: { respond?: (url: string) => Response | Promise<Response>; t
     store: memoryStore(),
     fetch: async (input, init) => {
       calls.push({ url: String(input), init: init ?? {} });
-      return (o.respond ?? (() => new Response("ok")))(String(input));
+      return (o.respond ?? (() => new Response("ok")))(String(input), init);
     },
     prompt: (m) => (prompts.push(m), o.typed === undefined ? null : o.typed),
     openLink: (u) => void opened.push(u),
@@ -59,9 +59,56 @@ test("a refused or unreachable server is explained: the browser can't say which,
   const secure = await webHost({ protocol: "https:", respond: () => Promise.reject(new TypeError("Failed to fetch")) }).host.send({ ...base, url: "https://api.test/x" }).catch((e) => e);
   assert.ok(!secure.includes("This page is https"));
 
-  assert.equal(describeFailure(new DOMException("timed out", "TimeoutError"), "http://x", "http:"), "The request took longer than 30 seconds.");
+  assert.equal(describeFailure(new DOMException("timed out", "TimeoutError"), "http://x", "http:"), "The request took longer than 30 s and was stopped. Change the timeout in the request's Settings tab.");
+  assert.match(describeFailure(new DOMException("timed out", "TimeoutError"), "http://x", "http:", 5), /longer than 5 s/);
+  assert.equal(describeFailure(new DOMException("aborted", "AbortError"), "http://x", "http:"), "Request cancelled.");
   assert.equal(describeFailure(new TypeError("Invalid header name"), "http://x", "http:"), "Invalid header name"); // other problems pass through
   assert.equal(describeFailure("odd", "http://x", "http:"), "odd");
+});
+
+/** A server that never answers, but stops when the request is aborted, as fetch does. */
+const silent = (_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+
+test("settings: the timeout and redirect choice reach fetch, and a browser can't skip the certificate check", async () => {
+  const normal = webHost();
+  await normal.host.send(base);
+  assert.equal(normal.calls[0].init.redirect, "follow");
+  assert.ok(normal.calls[0].init.signal, "30 s by default");
+
+  const none = webHost();
+  await none.host.send({ ...base, settings: { timeoutSecs: 0, verifySsl: false } });
+  assert.equal(none.calls[0].init.signal, undefined, "0 waits for ever");
+  assert.equal(none.calls[0].init.redirect, "follow"); // verifySsl has nothing to do in a browser, and the request still goes out
+
+  const manual = webHost();
+  await manual.host.send({ ...base, settings: { followRedirects: false } });
+  assert.equal(manual.calls[0].init.redirect, "manual");
+
+  // A browser answers "manual" with an opaque redirect: no status, no headers. Say so instead of showing an empty answer.
+  const opaque = new Response(null);
+  Object.defineProperty(opaque, "type", { value: "opaqueredirect" });
+  const hidden = await failure(webHost({ respond: () => opaque }).host.send({ ...base, settings: { followRedirects: false } }));
+  assert.match(hidden as string, /a browser doesn't show a web page what a redirect says\. Turn on Follow redirects/);
+});
+
+test("a send that outlasts its timeout says so, with the timeout it had", async () => {
+  const err = await failure(webHost({ respond: silent }).host.send({ ...base, settings: { timeoutSecs: 1 } }));
+  assert.equal(err, "The request took longer than 1 s and was stopped. Change the timeout in the request's Settings tab.");
+});
+
+test("a send can be cancelled, before or after it starts", async () => {
+  const c = new AbortController();
+  const { host, calls } = webHost({ respond: silent });
+  const sending = host.send(base, c.signal);
+  c.abort();
+  assert.equal(await failure(sending), "Request cancelled.");
+
+  const done = new AbortController();
+  done.abort();
+  const before = webHost();
+  assert.equal(await failure(before.host.send(base, done.signal)), "Request cancelled.");
+  assert.equal(before.calls.length, 0, "an aborted signal sends nothing");
+  assert.equal(calls.length, 1);
 });
 
 test("problems building the request are plain text too", async () => {

@@ -27,6 +27,8 @@ before(async () => {
       if (url.startsWith("/user/")) return json(200, { name: decodeURIComponent(url.slice(6)) });
       if (url === "/fail") return json(500, { error: "boom" });
       if (url === "/ping") return json(200, { pong: true });
+      if (url === "/redirect") return (res.writeHead(302, { location: "/ping" }), res.end());
+      if (url === "/hang") return; // never answers
       if (url === "/token") {
         const ok = req.headers.authorization === "Basic " + Buffer.from("cid:sec").toString("base64") && /grant_type=client_credentials/.test(body) && /scope=read/.test(body);
         return ok ? json(200, { access_token: "OA-1", expires_in: 3600 }) : json(400, { error: "invalid_client", error_description: "bad client" });
@@ -39,6 +41,7 @@ before(async () => {
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 after(() => {
+  server.closeAllConnections();
   server.close();
   rmSync(work, { recursive: true, force: true });
 });
@@ -260,6 +263,22 @@ test("form and raw bodies are sent as their types say: urlencoded and multipart 
   assert.match(hits[0].body, /name="who"\r\n\r\nBo\r\n/);
   assert.ok(!hits[0].body.includes('name="doc"'));
   assert.match(p.err, /1 form field\(s\) were left out: file uploads aren't supported yet\./);
+});
+
+test("request settings: a redirect is followed or shown, and a slow server times out after the request's own timeout", async () => {
+  hits.length = 0;
+  const dir = collection({
+    "01 Followed": { url: "{{base}}/redirect" },
+    "02 Shown": { url: "{{base}}/redirect", settings: { followRedirects: false } },
+    "03 Slow": { url: "{{base}}/hang", settings: { timeoutSecs: 1 } },
+  });
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--no-color"]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /✓ 01 Followed {2}200 OK/);
+  assert.match(r.out, /✓ 02 Shown {2}302 Found/);
+  assert.match(r.out, /✗ 03 Slow {2}no response/);
+  assert.match(r.out, /took longer than 1 s and was stopped/);
+  assert.deepEqual(urls(), ["/redirect", "/ping", "/redirect", "/hang"]); // the first was followed, the second was not
 });
 
 test("a connection failure is a failed request with the cause, not a crash", async () => {

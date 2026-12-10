@@ -41,6 +41,10 @@ test("every host call names a registered Rust command with exactly its parameter
   const { host, calls } = recordingHost();
   const req = { method: "GET", url: "x", headers: "", bodyType: "none", body: "", vars: "" };
   await host.send(req);
+  const stop = new AbortController();
+  const cancelled = host.send(req, stop.signal);
+  stop.abort(); // cancel_send goes out while the send is in flight
+  await cancelled;
   await host.prepareRequest(req);
   await host.listRequests("r");
   await host.loadRequest("r", "n");
@@ -58,6 +62,40 @@ test("every host call names a registered Rust command with exactly its parameter
     assert.deepEqual(keys, commands.get(command), `${command}: arguments`);
   }
   assert.deepEqual([...new Set(calls.map((c) => c.command))].sort(), [...registered].sort(), "every registered command is used by the host");
+});
+
+test("a send you can cancel carries an id, and cancelling names that same id", async () => {
+  const sent: { command: string; args: Record<string, any> }[] = [];
+  const host = createTauriHost({
+    invoke: async (command, args) => (sent.push({ command, args: args ?? {} }), undefined as never),
+    pickFolder: async () => null,
+    openUrl: async () => {},
+  });
+  const req = { method: "GET", url: "x", headers: "", bodyType: "none", body: "", vars: "", settings: { timeoutSecs: 5 } };
+
+  await host.send(req); // no signal: sent as it is, nothing to cancel
+  assert.deepEqual(sent.pop(), { command: "send", args: { req } });
+
+  const stop = new AbortController();
+  const pending = host.send(req, stop.signal);
+  stop.abort();
+  await pending;
+  const [send, cancel] = sent;
+  assert.equal(send.command, "send");
+  assert.equal(typeof send.args.req.id, "string");
+  assert.deepEqual({ ...send.args.req, id: undefined }, { ...req, id: undefined }, "the rest of the request is untouched");
+  assert.deepEqual(cancel, { command: "cancel_send", args: { id: send.args.req.id } });
+
+  // Aborting after the answer is in does nothing more, and an already aborted signal sends nothing.
+  const late = new AbortController();
+  await host.send(req, late.signal);
+  const before = sent.length;
+  late.abort();
+  assert.equal(sent.length, before);
+  const done = new AbortController();
+  done.abort();
+  assert.equal(await host.send(req, done.signal).catch((e: unknown) => e), "Request cancelled.");
+  assert.equal(sent.length, before);
 });
 
 test("answers pass straight through, and the folder picker and link opener are the injected ones", async () => {
