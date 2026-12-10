@@ -50,6 +50,8 @@ src/                the UI and all shared logic (TypeScript)
   pipeline.ts       one send: pre-request script, send, test script
   scriptCore.ts     the pm.* script API; script.worker.ts runs it in a Web Worker
   postman.ts        Postman v2.1 import;  curl.ts, snippets.ts: cURL import and code snippets
+  body.ts           what a response body is, its formatting and colouring, and the Preview page's safety policy;
+                    cookies.ts reads Set-Cookie;  Response.tsx shows them (plain TypeScript, so desktop and web agree)
   host.ts           what the UI needs from its platform (the interface)
   engine.ts         the Rust commands as host calls: written once, used by the desktop app and by the agent link
   hostTauri.ts      the desktop implementation: engine.ts over Tauri's invoke

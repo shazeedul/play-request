@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { pretty } from "./pretty";
+import { colour, format, kindOf, previewDoc, type Span } from "./body";
+import { cookiesOf } from "./cookies";
+import { host } from "./host";
 import { ScriptResults, scriptLabel } from "./Script";
 import type { ScriptOutput } from "./pipeline";
 import { Tabs } from "./Tabs";
@@ -17,9 +19,14 @@ export type Res = {
 export const formatSize = (n: number) =>
   n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 
-type View = "body" | "headers" | "script";
+type View = "body" | "raw" | "preview" | "cookies" | "headers" | "script";
 
-/** A response: its status line, then Body / Headers, and the script results of the send that produced it. */
+const spansToNodes = (spans: Span[]) => spans.map((s, i) => (s.cls ? <span key={i} className={s.cls}>{s.text}</span> : s.text));
+
+/**
+ * A response: its status line, then Body (formatted and coloured) / Raw (exactly what came) / Preview (a web page, shown
+ * safely) / Cookies / Headers, and the script results of the send that produced it.
+ */
 export function ResponseView({
   res, scriptOut, showTime = true, actions,
 }: {
@@ -31,12 +38,19 @@ export function ResponseView({
   actions?: ReactNode;
 }) {
   const [tab, setTab] = useState<View>("body");
-  const prettyBody = useMemo(() => pretty(res.body), [res.body]);
+  const kind = useMemo(() => kindOf(res.headers, res.body), [res.headers, res.body]);
+  const body = useMemo(() => spansToNodes(colour(format(res.body, kind), kind)), [res.body, kind]);
+  const preview = useMemo(() => (kind === "html" ? previewDoc(res.body) : ""), [res.body, kind]);
+  const cookies = useMemo(() => cookiesOf(res.headers), [res.headers]);
   const tabs: [View, string][] = [
     ["body", "Body"],
+    ["raw", "Raw"],
+    ...(kind === "html" ? ([["preview", "Preview"]] as [View, string][]) : []),
+    ["cookies", `Cookies (${cookies.length})`],
     ["headers", `Headers (${res.headers.length})`],
     ...(scriptOut ? ([["script", scriptLabel(scriptOut)]] as [View, string][]) : []),
   ];
+  const view = tabs.some(([id]) => id === tab) ? tab : "body"; // the next response may not have the tab this one had
   return (
     <>
       <div className="meta">
@@ -47,11 +61,11 @@ export function ResponseView({
         <span>{formatSize(res.size)}</span>
         {actions}
       </div>
-      <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      <Tabs tabs={tabs} value={view} onChange={setTab} />
       <div className="out">
-        {tab === "script" && scriptOut ? (
+        {view === "script" && scriptOut ? (
           <ScriptResults out={scriptOut} />
-        ) : tab === "headers" ? (
+        ) : view === "headers" ? (
           <table>
             <tbody>
               {res.headers.map(([k, v], i) => (
@@ -62,8 +76,43 @@ export function ResponseView({
               ))}
             </tbody>
           </table>
+        ) : view === "cookies" ? (
+          cookies.length === 0 ? (
+            <p className="hint">
+              {host.platform.web && !host.platform.engine
+                ? "A browser doesn't let a web page see the cookies a response sets. Connect the local agent (Local agent, in the sidebar) or use the desktop app to see them."
+                : "This response set no cookies."}
+            </p>
+          ) : (
+            <table className="cookies">
+              <thead>
+                <tr>
+                  {["Name", "Value", "Domain", "Path", "Expires", "Flags"].map((h) => (
+                    <th key={h} scope="col">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {cookies.map((c, i) => (
+                  <tr key={i}>
+                    <td>{c.name}</td>
+                    <td>{c.value}</td>
+                    <td>{c.domain}</td>
+                    <td>{c.path}</td>
+                    <td>{c.expires}</td>
+                    <td>{c.flags.join(", ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
+        ) : view === "preview" ? (
+          // No scripts, no forms and no network from inside it, and it can't reach this app (see previewDoc).
+          <iframe className="preview" title="Preview of the response" sandbox="" srcDoc={preview} />
+        ) : view === "raw" ? (
+          <pre>{res.body}</pre>
         ) : (
-          <pre>{prettyBody}</pre>
+          <pre>{body}</pre>
         )}
       </div>
     </>
