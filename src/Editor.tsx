@@ -1,0 +1,368 @@
+import { useEffect, useMemo, useState } from "react";
+import { BODY_TYPES, isFormType } from "./bodyTypes";
+import { host } from "./host";
+import { AuthEditor, NO_AUTH, type Auth } from "./Auth";
+import { Tabs } from "./Tabs";
+import { ResponseView, type Res } from "./Response";
+import { ExamplesTab, SaveExample } from "./ExamplesPanel";
+import { makeExample, type Example } from "./examples";
+import { folderName } from "./Collections";
+import { CodePanel } from "./Code";
+import { parseCurl } from "./curl";
+import { sendWithScripts, type ScriptOutput } from "./pipeline";
+import { runInWorker, scriptSend } from "./scripting";
+import { ScriptEditor, ScriptResults, hasOutput } from "./Script";
+import { withLocals } from "./vars";
+import { fillAll } from "./dynamic";
+import { VarInput, VarTextarea } from "./VarField";
+import { activeLines, allStrings, definedVars, undefinedVars } from "./highlight";
+import { authForSend } from "./oauthFlow";
+import { asBearer, fillVars, tokenStore } from "./oauth";
+import type { Tab } from "./openTabs";
+
+/** A request as saved in a `.req.json` file (the file name is its name). */
+export type Draft = {
+  method: string;
+  url: string;
+  headers: string;
+  bodyType: string;
+  body: string;
+  auth: Auth;
+  preScript: string;
+  testScript: string;
+  examples: Example[];
+};
+
+export const EMPTY: Draft = { method: "GET", url: "", headers: "", bodyType: "none", body: "", auth: NO_AUTH, preScript: "", testScript: "", examples: [] };
+export const NEW_NAME = "New request";
+const fileText = (d: Draft) => JSON.stringify(d, null, 2) + "\n";
+
+/** What a tab's editor starts from. */
+export type Start = { draft: Draft; name: string };
+
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+
+/**
+ * One open request: its fields, its response and its unsaved edits. Every open tab has one; the ones not shown stay
+ * mounted (just hidden), so nothing in them is lost. Where the request is saved (`tab.root`, `tab.saved`) is kept by the
+ * app, which also shows the name and the unsaved mark on the tab, so this reports those changes through `onMeta`.
+ */
+export function Editor({
+  tab,
+  active,
+  roots,
+  vars,
+  envName,
+  commitVars,
+  onMeta,
+  onSaved,
+}: {
+  tab: Tab<Start>;
+  active: boolean;
+  roots: string[];
+  /** The active environment's variables, and its name (null when none is selected). */
+  vars: string;
+  envName: string | null;
+  /** Variables set by scripts are saved in the active environment; with none selected, one is created for them. */
+  commitVars: (vars: string) => void;
+  onMeta: (patch: Partial<Pick<Tab<Start>, "root" | "saved" | "label" | "dirty">>) => void;
+  /** A request file was saved or deleted, so the sidebar lists must be read again. */
+  onSaved: () => void;
+}) {
+  const [draft, setDraft] = useState(tab.start.draft);
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const [name, setName] = useState(tab.start.name);
+  const [savedText, setSavedText] = useState(() => fileText(tab.start.draft));
+  const [fileMsg, setFileMsg] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const [reqTab, setReqTab] = useState<"auth" | "headers" | "body" | "pre" | "tests" | "examples">("headers");
+  const [res, setRes] = useState<Res | null>(null);
+  // The request as it was when the shown response came back, so "Save as example" records what was really sent.
+  const [sentRequest, setSentRequest] = useState<{ method: string; url: string; bodyType: string; body: string } | null>(null);
+  const [scriptOut, setScriptOut] = useState<ScriptOutput | null>(null);
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  // Bumped when an OAuth 2.0 token is saved or cleared, so what depends on it is worked out again.
+  const [tokenVersion, setTokenVersion] = useState(0);
+  // What the Code panel uses: the request as Send would build it, with an OAuth 2.0 setting shown as its saved token.
+  const sendable = useMemo(() => {
+    const token = draft.auth.type === "oauth2" ? tokenStore(localStorage).get(fillVars(draft.auth, vars)) : null;
+    // Only the request itself: scripts and examples can be large and are not part of what is sent.
+    const { method, url, headers, bodyType, body } = draft;
+    return fillAll({ method, url, headers, bodyType, body, auth: asBearer(draft.auth, token), vars }); // {{$guid}} etc. show as sample values
+  }, [draft.method, draft.url, draft.headers, draft.bodyType, draft.body, draft.auth, vars, tokenVersion]);
+  // Which {{variables}} exist (for the colours), and which used ones don't (for the warning under the URL).
+  const defs = useMemo(() => definedVars(vars, [draft.preScript, draft.testScript]), [vars, draft.preScript, draft.testScript]);
+  const missing = useMemo(
+    () => undefinedVars([draft.url, activeLines(draft.headers), ...(draft.bodyType === "none" ? [] : [draft.body]), ...allStrings(draft.auth)], defs),
+    [draft.url, draft.headers, draft.bodyType, draft.body, draft.auth, defs],
+  );
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+
+  const saveRoot = tab.root ?? roots[0] ?? null;
+  const dirty = fileText(draft) !== savedText || name !== (tab.saved ?? NEW_NAME);
+
+  // The tab shows the name and an unsaved mark.
+  useEffect(() => onMeta({ label: name.trim() || NEW_NAME, dirty }), [name, dirty]);
+
+  async function save() {
+    if (!saveRoot) return setFileMsg(host.platform.web ? "Add a collection to save requests." : "Open a collection folder to save requests.");
+    const target = name.trim();
+    try {
+      await host.saveRequest({ root: saveRoot, old: tab.saved, name: target, content: fileText(draft) });
+      setSavedText(fileText(draft));
+      setName(target);
+      onMeta({ root: saveRoot, saved: target });
+      onSaved();
+      setFileMsg("");
+    } catch (err) {
+      setFileMsg(String(err));
+    }
+  }
+
+  async function remove() {
+    if (tab.saved === null || tab.root === null) return; // the Delete button only shows for a saved request
+    if (!confirmDelete) return setConfirmDelete(true);
+    try {
+      await host.deleteRequest(tab.root, tab.saved);
+      onSaved();
+      // The tab stays, as a new request in the same collection.
+      setDraft(EMPTY);
+      setSavedText(fileText(EMPTY));
+      setName(NEW_NAME);
+      onMeta({ saved: null });
+      setRes(null);
+      setSentRequest(null);
+      setScriptOut(null);
+      setError("");
+      setFileMsg("");
+      setConfirmDelete(false);
+      setNotice(null);
+    } catch (err) {
+      setFileMsg(String(err));
+    }
+  }
+
+  // Ctrl+S / Cmd+S saves the shown request. Re-subscribed every render so it always sees the latest draft.
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    setSending(true);
+    try {
+      // OAuth 2.0: use the saved token, refreshing or (for client credentials) fetching one when needed. It is sent as Bearer.
+      let auth: Auth = draft.auth;
+      if (auth.type === "oauth2") {
+        try {
+          auth = (await authForSend(auth, vars)) as Auth;
+          setTokenVersion((v) => v + 1);
+        } catch (err) {
+          setRes(null);
+          setScriptOut(null);
+          setError(err instanceof Error ? err.message : String(err));
+          return;
+        }
+      }
+      const r = await sendWithScripts({
+        name,
+        request: { method: draft.method, url: draft.url, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth },
+        preScript: draft.preScript,
+        testScript: draft.testScript,
+        vars,
+        send: (payload) => host.send(payload),
+        run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
+      });
+      // Variables set by scripts are saved in the active environment; with none selected, one is created for them.
+      if (r.vars !== vars) {
+        if (envName === null) r.out.logs.push({ level: "info", text: 'Created the environment "Script variables" for variables set by scripts.' });
+        commitVars(r.vars);
+      }
+      setRes(r.res);
+      setSentRequest({ method: draft.method, url: draft.url, bodyType: draft.bodyType, body: draft.body });
+      setError(r.error);
+      setScriptOut(hasOutput(r.out) ? r.out : null);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="editor" hidden={!active}>
+      <div className="request">
+        <section>
+          <div className="bar">
+            <input
+              aria-label="Request name"
+              title="Use / for folders, e.g. users/Get user"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            {tab.saved === null && roots.length > 1 && (
+              <select aria-label="Save to collection" value={saveRoot ?? ""} onChange={(e) => onMeta({ root: e.target.value })}>
+                {roots.map((r) => (
+                  <option key={r} value={r}>
+                    {folderName(r)}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button type="button" onClick={save} title="Ctrl+S">
+              {dirty ? "Save •" : "Save"}
+            </button>
+            {tab.saved !== null && (
+              <button type="button" onClick={remove}>
+                {confirmDelete ? "Click again to delete" : "Delete"}
+              </button>
+            )}
+          </div>
+          {fileMsg && <p className="error">{fileMsg}</p>}
+        </section>
+
+        <form className="bar" onSubmit={send}>
+          <select aria-label="Method" value={draft.method} onChange={(e) => set({ method: e.target.value })}>
+            {/* An imported request may use a method that isn't in the list (PROPFIND, LINK...). */}
+            {[...new Set([...METHODS, draft.method])].map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+          <VarInput
+            name="url"
+            label="URL"
+            defs={defs}
+            placeholder="Enter a URL (or {{baseUrl}}/users), or paste a cURL command"
+            value={draft.url}
+            onChange={(url) => set({ url })}
+            // Pasting `curl ...` fills in the whole request, replacing what is in the editor now.
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData("text");
+              if (!/^\s*curl(\.exe)?\s/i.test(pasted)) return;
+              e.preventDefault();
+              try {
+                const { request, notes } = parseCurl(pasted);
+                setDraft((d) => ({ ...d, ...request })); // scripts and the rest of the editor are left as they are
+                setNotice({ text: ["Filled in from the cURL command.", ...notes].join(" ") });
+              } catch (err) {
+                setNotice({ text: `Couldn't read that cURL command: ${err instanceof Error ? err.message : err}`, bad: true });
+              }
+            }}
+            autoFocus
+          />
+          <button type="submit" disabled={sending || !draft.url.trim()}>
+            {sending ? "Sending…" : "Send"}
+          </button>
+          <button type="button" aria-pressed={codeOpen} onClick={() => setCodeOpen(!codeOpen)}>
+            Code
+          </button>
+        </form>
+        {missing.length > 0 && (
+          <p className="warn" role="note">
+            Not defined{envName !== null ? ` in "${envName}"` : " (no environment is selected)"}: {missing.map((n) => `{{${n}}}`).join(", ")}.{" "}
+            {envName !== null ? "Add them to the environment" : "Pick or create an environment"}, or set them in a pre-request script; otherwise they are
+            sent as typed.
+          </p>
+        )}
+        {notice && (
+          <p className={notice.bad ? "error" : "hint"} role="status">
+            {notice.text}
+          </p>
+        )}
+        {codeOpen && <CodePanel req={sendable} />}
+
+        <section>
+          <Tabs
+            tabs={[
+              ["auth", draft.auth.type === "none" ? "Auth" : "Auth ●"],
+              ["headers", "Headers"],
+              ["body", "Body"],
+              ["pre", draft.preScript.trim() ? "Pre-request ●" : "Pre-request"],
+              ["tests", draft.testScript.trim() ? "Tests ●" : "Tests"],
+              ["examples", draft.examples.length ? `Examples (${draft.examples.length})` : "Examples"],
+            ]}
+            value={reqTab}
+            onChange={setReqTab}
+          />
+          {reqTab === "auth" ? (
+            <AuthEditor auth={draft.auth} onChange={(auth) => set({ auth })} vars={vars} onToken={() => setTokenVersion((v) => v + 1)} />
+          ) : reqTab === "pre" ? (
+            <ScriptEditor kind="prerequest" value={draft.preScript} onChange={(preScript) => set({ preScript })} />
+          ) : reqTab === "tests" ? (
+            <ScriptEditor kind="test" value={draft.testScript} onChange={(testScript) => set({ testScript })} />
+          ) : reqTab === "examples" ? (
+            <ExamplesTab examples={draft.examples} onChange={(examples) => set({ examples })} />
+          ) : reqTab === "headers" ? (
+            <VarTextarea
+              label="Headers"
+              defs={defs}
+              placeholder={"Accept: application/json\n// lines starting with // are skipped"}
+              value={draft.headers}
+              onChange={(headers) => set({ headers })}
+            />
+          ) : (
+            <>
+              <select aria-label="Body type" value={draft.bodyType} onChange={(e) => set({ bodyType: e.target.value })}>
+                {BODY_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+              {isFormType(draft.bodyType) && (
+                <p className="hint">
+                  One <code>name: value</code> per line; <code>//</code> skips a line; values can use {"{{variables}}"}. Names and values are
+                  encoded for you.{" "}
+                  {draft.bodyType === "formdata"
+                    ? "Sent as multipart/form-data, with its Content-Type set for you. File fields aren't supported yet."
+                    : "Sent as application/x-www-form-urlencoded."}
+                </p>
+              )}
+              {draft.bodyType !== "none" && (
+                <VarTextarea
+                  label="Body"
+                  defs={defs}
+                  value={draft.body}
+                  onChange={(body) => set({ body })}
+                  placeholder={isFormType(draft.bodyType) ? "name: value\n// lines starting with // are skipped" : undefined}
+                />
+              )}
+            </>
+          )}
+        </section>
+      </div>
+
+      <section className="response" aria-live="polite">
+        {error && <p className="error">{error}</p>}
+        {/* With no response (a failed pre-request script, or a send error) the script output is shown on its own. */}
+        {!res && scriptOut && <ScriptResults out={scriptOut} />}
+        {res && (
+          <ResponseView
+            res={res}
+            scriptOut={scriptOut}
+            actions={
+              // A new response is a new control: its name box and "added" message belong to the response they were made for.
+              <SaveExample
+                key={`${res.status}-${res.ms}-${res.size}-${res.body.length}`}
+                res={res}
+                onSave={(exampleName) => {
+                  const req = sentRequest ?? { method: draft.method, url: draft.url, bodyType: draft.bodyType, body: draft.body };
+                  setDraft((d) => ({ ...d, examples: [...d.examples, makeExample(exampleName, req, res)] }));
+                }}
+              />
+            }
+          />
+        )}
+      </section>
+    </div>
+  );
+}

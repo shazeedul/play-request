@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-10, after the Deck theme (step 1).
+**Last updated:** 2026-12-10, after Deck step 2 (split layout and open-request tabs).
 
 ## Now
 
@@ -36,13 +36,14 @@ background job); name it and say how to stop it.
 | Host interface | `src/host.ts`: the UI reaches the platform (send, collection files, OAuth, mock, folder picker) only through it; `src/hostTauri.ts` is the desktop implementation, and a test holds every call to the Rust command signatures. A web build adds its own implementation | 3 tests; 10 app smoke runs |
 | UI design options | Three UI directions for the app, each as a Desktop and a Web image (A Dispatch, B Deck, C Bloom), sent in the chat. B Deck was chosen | Rendered and reviewed; not published anywhere |
 | Deck theme (step 1 of 3) | `src/App.css` rebuilt on colour variables: dark is the native look, light follows the system setting. Amber Send button, tabs with a line under the open one, restyled buttons, fields, sidebar and response status, JetBrains Mono (bundled, no CDN) for URLs, bodies and code. No layout change. `vite.config.ts` no longer inlines small assets, so the desktop app's CSP can't block a font | Both builds clean; web build looked at in light and dark in a browser; the {{variable}} highlight test (22 checks, including that the overlay lines up with the field) passes in the real desktop app built with the production CSP |
+| Deck layout and open-request tabs (step 2 of 3) | The request sits left of its response on a window 1100 px or wider (each side scrolls by itself) and above it on a narrower one (the response is capped at 70% of the height). Every open request is a tab with its own fields, response and unsaved edits: opening a request that is already open shows its tab, a new request takes the place of an untouched one, × closes (a tab with unsaved edits asks first), + adds a new one, Ctrl+S saves the shown tab. This replaces the old "unsaved changes" prompt on switching requests. The editor moved out of `App.tsx` into `src/Editor.tsx`; the tab rules are in `src/openTabs.ts` | 10 tests of the tab rules (151 TypeScript and 21 Rust pass); 26 checks in the real desktop app (tabs against real files on disk, Ctrl+S, delete, wide and narrow geometry) and the 22-check highlight test again; 15 checks in the web build; both builds clean |
 | Developer guide | `DEVELOPING.md`: setup, a cheat sheet of commands, run, build, test (all of it, and each piece), how to check the real app, rules of the codebase, troubleshooting. Linked from the README | Commands in it were run, including a release build (15 minutes the first time, program 7.6 MB); tests also pass on Node 22.23, 24.23 and 26.14. Not tried: the installer step of `pnpm tauri build`, and running the release program |
 | Web alpha | `pnpm build:web` makes a static site: browser `fetch` for requests (a plain message when CORS or the network blocks one), collections in IndexedDB under the same rules as the desktop folders, Export to one file and Import of it, no Mock button, OAuth code grant says it needs the desktop app. Imports a Postman collection, runs it in the runner, and keeps it after a reload | 14 tests; run in a real browser against a CORS and a non-CORS server |
 | Command-line runner | `pnpm cli run <folder or Postman .json>`: environment, data file, iterations, delay, `--bail`, `--folder`, cli/json/junit reports, exit codes, OAuth client credentials, scripts in worker threads | 13 tests, including real runs against a local server |
 | Git | Repo on `master`, `.gitignore`, pushed to `origin` (`git@github.com:shazeedul/play-request.git`); `master` tracks `origin/master` | `git log`, `git status -sb` |
 | Postman update review | Postman v12 release notes (Mar–Dec 2026), product posts (Sep 2025–Jan 2026, Aug–Dec 2026) and a release tracker compared with `SCOPE.md`. Gaps added to `SCOPE.md`: inventory, MVP/v1/v2, out of scope, matrix, risks | Sources read; new terms checked in the file |
 
-Last checks: 21 Rust tests and 141 TypeScript tests pass, and `pnpm build` and `pnpm build:web` are clean. After the body types: a new smoke run of the Body tab in the real desktop app (14 checks) and the web build in a browser (6 checks) pass, and the desktop smoke runs for code, import, runner, examples and collections pass (the import run needed two expectations updated for the new form behaviour). Not covered: the desktop folder-picker dialog (a native window the smoke tests can't drive), and the web build in Firefox or Safari.
+Last checks: 21 Rust tests and 151 TypeScript tests pass, and `pnpm build` and `pnpm build:web` are clean. After Deck step 2: the new tab smoke run (26 checks) and the highlight run (22 checks) pass in the real desktop app built with the production CSP. The older desktop smoke runs that switch between requests (collections, auth, import, example, script) were not re-run: they expect the old "unsaved changes" prompt and the first field on the page, which tabs change. Before that, after the body types: a new smoke run of the Body tab in the real desktop app (14 checks) and the web build in a browser (6 checks) pass, and the desktop smoke runs for code, import, runner, examples and collections pass (the import run needed two expectations updated for the new form behaviour). Not covered: the desktop folder-picker dialog (a native window the smoke tests can't drive), and the web build in Firefox or Safari.
 
 ## Map against the MVP table in SCOPE.md
 
@@ -51,7 +52,7 @@ Last checks: 21 Rust tests and 141 TypeScript tests pass, and `pnpm build` and `
 | A Request builder | Partial | Methods, URL, headers; bodies: JSON, text, XML, HTML, JavaScript, urlencoded form, multipart form (text fields) | File uploads in multipart forms, binary and GraphQL bodies; request settings (timeout is fixed at 30 s); cancel button |
 | B Auth | Mostly | Bearer, Basic, API key, OAuth 2.0 | Digest, OAuth 1.0, inheritance from collection or folder |
 | C Response | Partial | Pretty body, headers, status/time/size, script results, save as example | Raw and preview views, search, cookies, timing breakdown, binary and download |
-| E Organization | Partial | Collections, folders | Open-request tabs, history, search |
+| E Organization | Partial | Collections, folders, open-request tabs | History, search |
 | F Variables | Partial | Environments, dynamic variables, highlighting, autocomplete | Global and collection scopes (one scope for now), secret masking, nested variables, environments as files |
 | G Scripting | Partial | Request-level scripts, core `pm.*`, runner flow control | Folder- and collection-level scripts, more libraries |
 | M Codegen | Done | cURL import, 7 snippet targets | — |
@@ -67,6 +68,6 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | 1 | MVP gaps above, starting with request settings (timeout, redirects, cancel), then file uploads, binary and GraphQL bodies, then Collection 3.0 import | MVP |
 | 2 | Web v1: the local agent that gets around CORS (with pairing), File System Access folders, an OAuth callback page, PWA install | Web v1 |
 | 3 | CLI follow-ups: `request` and `lint` commands, a GitHub Action example, publishing to npm | v1 |
-| 4 | Deck, step 2: split request/response layout (stacked on narrow windows) and open-request tabs; step 3: run bar and command bar. Also a manual light/dark switch if wanted | UI |
+| 4 | Deck, step 3: run bar (the collection runner as a bar under the editor) and command bar (Ctrl K). Also a manual light/dark switch, and keeping open tabs across a restart, if wanted | UI |
 
 The order is a suggestion; change it when priorities change.
