@@ -20,6 +20,8 @@ Usage:
 Options:
   -e, --environment <file>        environment: "key: value" lines, a Postman environment (.json or .environment.yaml), or a .env file
       --env-var <key=value>       set one variable, taking priority over the environment (repeat for more)
+  -g, --globals <file>            globals, in any of the environment's formats: every request sees them, below the
+                                  environment and the collection's variables
   -d, --iteration-data <file>     CSV or JSON data file; one row per iteration
   -n, --iteration-count <n>       times to run the collection (with data: at most the number of rows)
       --delay-request <ms>        wait between requests
@@ -29,6 +31,7 @@ Options:
       --reporter-json-export <f>  where the json report goes (default play-request-results.json)
       --reporter-junit-export <f> where the junit report goes (default play-request-results.xml)
       --export-environment <file> write the environment, as scripts left it, after the run
+      --export-globals <file>     write the globals, as scripts left them, after the run
       --no-color                  no colors in the terminal output
   -h, --help                      show this help
   -v, --version                   show the version
@@ -54,6 +57,7 @@ async function main(argv: string[]): Promise<number> {
       allowPositionals: true,
       options: {
         environment: { type: "string", short: "e" },
+        globals: { type: "string", short: "g" },
         "env-var": { type: "string", multiple: true },
         "iteration-data": { type: "string", short: "d" },
         "iteration-count": { type: "string", short: "n" },
@@ -64,6 +68,7 @@ async function main(argv: string[]): Promise<number> {
         "reporter-json-export": { type: "string" },
         "reporter-junit-export": { type: "string" },
         "export-environment": { type: "string" },
+        "export-globals": { type: "string" },
         "no-color": { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
@@ -93,8 +98,10 @@ async function main(argv: string[]): Promise<number> {
     if (eq < 1) throw new UsageError(`--env-var takes key=value, not "${pair}".`);
     return `${pair.slice(0, eq).trim()}: ${oneLine(pair.slice(eq + 1))}`;
   });
-  // The first definition of a variable wins: --env-var, then the environment file, then the collection's own variables.
+  // The first definition of a variable wins: --env-var, then the environment file, then the folders' and the collection's
+  // own variables (read from the collection as each request runs), then the globals.
   const vars = [...overrides, values.environment ? readEnvironment(values.environment) : "", source.vars].filter(Boolean).join("\n");
+  const globals = values.globals ? readEnvironment(values.globals) : "";
 
   let names = source.names;
   if (values.folder?.length) {
@@ -120,6 +127,7 @@ async function main(argv: string[]): Promise<number> {
     names,
     load: source.load,
     vars,
+    globals,
     options: { iterations, delayMs, stopOnFailure: !!values.bail, data: rows },
     send,
     run: makeRun(send),
@@ -139,6 +147,7 @@ async function main(argv: string[]): Promise<number> {
   if (reporters.includes("json")) writeFileSync(values["reporter-json-export"] ?? "play-request-results.json", JSON.stringify(jsonReport(steps, { collection: source.label, endedBy: result.endedBy, ms }), null, 2) + "\n");
   if (reporters.includes("junit")) writeFileSync(values["reporter-junit-export"] ?? "play-request-results.xml", junitReport(steps, source.label, ms, multi));
   if (values["export-environment"]) writeFileSync(values["export-environment"], result.vars + "\n");
+  if (values["export-globals"]) writeFileSync(values["export-globals"], result.globals + "\n");
   return steps.some((s) => !s.ok) || result.endedBy !== "done" ? 1 : 0;
 }
 

@@ -57,7 +57,7 @@ function allFiles(dir: string, prefix = ""): string[] {
 
 const fromImported = (imported: Extract<Imported, { kind: "collection" }>): Source => {
   const files = new Map(imported.requests.map((r) => [r.path, r.file]));
-  const folders = new Map((imported.folders ?? []).map((f) => [f.path, folderText({ auth: f.auth as never })]));
+  const folders = new Map((imported.folders ?? []).map((f) => [f.path, folderText({ ...(f.auth ? { auth: f.auth as never } : {}), ...(f.variables ? { variables: f.variables } : {}) })]));
   return {
     label: imported.name,
     names: [...files.keys()],

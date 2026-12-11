@@ -58,18 +58,22 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
           firstError ||= String(err);
         }
       }
-      // What the collection's folders share with their requests (their auth); the collection itself becomes the `top` folder.
+      // What the collection's folders share with their requests (auth, variables); the collection itself becomes the `top` folder.
       let folderError = "";
-      for (const { path, auth } of imp.folders ?? []) {
+      for (const { path, auth, variables } of imp.folders ?? []) {
         try {
-          await host.saveFolder({ root, folder: path ? `${top}/${path}` : top, content: folderText({ auth: auth as never }) });
+          await host.saveFolder({ root, folder: path ? `${top}/${path}` : top, content: folderText({ ...(auth ? { auth: auth as never } : {}), ...(variables ? { variables } : {}) }) });
         } catch (err) {
           folderError ||= String(err);
         }
       }
+      const variables = (imp.folders ?? []).find((f) => f.path === "")?.variables;
       out.push(`Imported "${imp.name}": ${saved} of ${imp.requests.length} requests into ${top}/ in ${rootLabel}.`);
       if (firstError) out.push(`Some requests could not be saved. First error: ${firstError}`);
-      if (folderError) out.push(`The auth that folders share could not be saved, so requests that inherit it have none. First error: ${folderError}`);
+      if (folderError) out.push(`What the folders share (auth, variables) could not all be saved. First error: ${folderError}`);
+      else if (variables) {
+        out.push(`The collection's ${variables.split("\n").length} variable(s) were kept with it, as the variables of ${top}/ (Collection variables, above the tabs).`);
+      }
       out.push(...imp.notes);
       if (imp.env) {
         envs.push(imp.env);

@@ -256,9 +256,9 @@ test("a collection folder: folders in order, requests with their fields, names t
   assert.deepEqual([by["02 Orders/Upload"].bodyType, by["02 Orders/Upload"].body], ["formdata", "note: hi\nphoto: @/pics/me.png\nmany: @/a/1.txt\nmany: @/a/2.txt"]);
   assert.deepEqual([by["02 Orders/Digest"].bodyType, by["02 Orders/Digest"].auth], ["none", { type: "digest", username: "", password: "" }]); // Digest is supported now
   // What the collection and its folders set is kept for them, for the requests that inherit it.
-  assert.deepEqual(shop.folders, [{ path: "", auth: { type: "bearer", token: "{{token}}" } }, { path: "01 Auth", auth: { type: "none" } }]);
+  assert.deepEqual(shop.folders, [{ path: "", auth: { type: "bearer", token: "{{token}}" }, variables: "baseUrl: https://shop.test\ntoken: " }, { path: "01 Auth", auth: { type: "none" } }]);
 
-  assert.deepEqual(shop.env, { name: "Shop API (variables)", vars: "baseUrl: https://shop.test\ntoken: " });
+  assert.equal(shop.env, null); // its variables are the collection's own (see `folders`), not an environment
 });
 
 test("what can't be imported is counted in the notes, and nothing is lost silently", () => {

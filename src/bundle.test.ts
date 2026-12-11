@@ -60,3 +60,12 @@ test("what the folders share travels with the collection: the collection's own a
   }))!;
   assert.deepEqual(odd.folders, [{ path: "Untitled/evil", auth: { type: "basic" } }]);
 });
+
+test("a folder's variables travel in the export too", () => {
+  const { text } = makeBundle("V", [{ path: "a/r", text: req("x") }], [
+    { path: "", text: JSON.stringify({ variables: ["base: https://x.io"] }) },
+    { path: "a", text: JSON.stringify({ auth: { type: "none" }, variables: ["v: 1", "w: 2"] }) },
+    { path: "b", text: JSON.stringify({ other: 1 }) },
+  ]);
+  assert.deepEqual(parseBundle(text)!.folders, [{ path: "", variables: "base: https://x.io" }, { path: "a", auth: { type: "none" }, variables: "v: 1\nw: 2" }]);
+});

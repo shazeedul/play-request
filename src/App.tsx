@@ -3,7 +3,9 @@ import { host, agent } from "./host";
 import { AgentPanel } from "./AgentPanel";
 import { DesktopAgentPanel } from "./DesktopAgentPanel";
 import { isFolderPath } from "./hostAgent";
-import { EnvironmentBar, useEnvironments } from "./Environments";
+import { EnvironmentBar, useEnvironments, useGlobals } from "./Environments";
+import { updateFolder } from "./inherit";
+import type { ScopeChanges } from "./scopes";
 import { Collections, folderName, useCollectionRoots } from "./Collections";
 import { ImportButton } from "./Import";
 import { RunnerPanel } from "./RunnerPanel";
@@ -45,6 +47,9 @@ function App() {
   const [envState, setEnvState] = useEnvironments();
   const vars = envState.envs[envState.active]?.vars ?? "";
   const envName = envState.envs[envState.active]?.name ?? null;
+  const [globals, setGlobals] = useGlobals();
+  // Bumped when a folder's settings (its variables or auth) are saved, so editors read them again.
+  const [folderVersion, setFolderVersion] = useState(0);
 
   // The open requests. Each has its own editor, kept (hidden) while another is shown.
   const [tabs, setTabs] = useState(() => T.single(blankTab(null)));
@@ -61,12 +66,12 @@ function App() {
   const saveRoot = shown.root ?? roots[0] ?? null;
 
   // The run bar follows a run while it goes on, wherever you are; otherwise it is for the collection you are working in.
-  const { run, start: startRun, stop: stopRun, clear: clearRun } = useRun(commitVars);
+  const { run, start: startRun, stop: stopRun, clear: clearRun } = useRun(commitScopes);
   const barRoot = run?.running ? run.root : saveRoot;
 
   async function runAll(root: string) {
     try {
-      startRun(root, await host.listRequests(root), vars, DEFAULT_RUN);
+      startRun(root, await host.listRequests(root), vars, globals, DEFAULT_RUN);
     } catch (err) {
       setOpenMsg(`Could not read "${folderName(root)}": ${err}`);
     }
@@ -139,13 +144,35 @@ function App() {
     setTabs(T.close(tabs, id, () => blankTab(t?.root ?? null)));
   }
 
-  // Variables set by scripts are saved in the active environment; with none selected, one is created for them.
-  function commitVars(newVars: string) {
-    setEnvState((s) =>
-      s.active >= 0
-        ? { ...s, envs: s.envs.map((env, i) => (i === s.active ? { ...env, vars: newVars } : env)) }
-        : { envs: [...s.envs, { name: "Script variables", vars: newVars }], active: s.envs.length },
-    );
+  /**
+   * Variables changed by scripts, saved where they belong: the active environment (with none selected, one is created for
+   * them), the globals, and a folder's or the collection's (in its folder.json).
+   */
+  function commitScopes(root: string | null, changes: ScopeChanges) {
+    const env = changes.env;
+    if (env !== undefined) {
+      setEnvState((s) =>
+        s.active >= 0
+          ? { ...s, envs: s.envs.map((e, i) => (i === s.active ? { ...e, vars: env } : e)) }
+          : env.trim()
+            ? { envs: [...s.envs, { name: "Script variables", vars: env }], active: s.envs.length }
+            : s,
+      );
+    }
+    if (changes.globals !== undefined) setGlobals(changes.globals);
+    if (root !== null && changes.folders.length) {
+      void (async () => {
+        try {
+          for (const f of changes.folders) {
+            const now = await host.loadFolder(root, f.folder);
+            await host.saveFolder({ root, folder: f.folder, content: updateFolder(now, f.folder, { variables: f.text }) });
+          }
+        } catch (err) {
+          setOpenMsg(`Could not save the collection variables a script set: ${err}`);
+        }
+        setFolderVersion((v) => v + 1);
+      })();
+    }
   }
 
   return (
@@ -187,7 +214,7 @@ function App() {
             label={folderName(runnerRoot)}
             envName={envName}
             run={run}
-            onStart={(names, options) => startRun(runnerRoot, names, vars, options)}
+            onStart={(names, options) => startRun(runnerRoot, names, vars, globals, options)}
             onStop={stopRun}
             onNew={clearRun}
             onClose={() => setRunnerRoot(null)}
@@ -201,7 +228,15 @@ function App() {
       )}
       {/* The editors stay mounted (just hidden) while the runner or the mock panel is open, so nothing in them is lost. */}
       <main hidden={runnerRoot !== null || mockRoot !== null}>
-        <EnvironmentBar state={envState} setState={setEnvState} />
+        <EnvironmentBar
+          state={envState}
+          setState={setEnvState}
+          globals={globals}
+          setGlobals={setGlobals}
+          scope={saveRoot === null ? null : { root: saveRoot, name: shown.saved ?? "" }}
+          folderVersion={folderVersion}
+          onFolderSaved={() => setFolderVersion((v) => v + 1)}
+        />
         <TabStrip
           tabs={tabs.tabs}
           active={tabs.active}
@@ -234,8 +269,10 @@ function App() {
             active={t.id === tabs.active}
             roots={roots}
             vars={vars}
+            globals={globals}
+            folderVersion={folderVersion}
             envName={envName}
-            commitVars={commitVars}
+            commitScopes={commitScopes}
             onMeta={(p) => setTabs((s) => T.patch(s, t.id, p))}
             onSaved={() => setListVersion((v) => v + 1)}
           />

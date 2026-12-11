@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AuthEditor, type Auth } from "./Auth";
 import { folderName } from "./Collections";
 import { host } from "./host";
-import { foldersAbove, folderText, parseFolder, type Resolved } from "./inherit";
+import { foldersAbove, parseFolder, updateFolder, type Resolved } from "./inherit";
 
 const LABELS: Record<string, string> = { none: "No auth", bearer: "Bearer token", basic: "Basic auth", digest: "Digest auth", apiKey: "API key", oauth2: "OAuth 2.0" };
 export const authLabel = (auth: unknown) => LABELS[(auth as { type?: string } | null)?.type ?? ""] ?? "Unknown auth";
@@ -58,7 +58,9 @@ export function InheritPanel({
   async function save() {
     if (root === null || editing === null) return;
     try {
-      await host.saveFolder({ root, folder: shown, content: folderText({ auth: editing as never }) });
+      // Read again just before writing, so the folder's variables (or anything else in it) are kept as they are now.
+      const now = await host.loadFolder(root, shown);
+      await host.saveFolder({ root, folder: shown, content: updateFolder(now, shown, { auth: editing as never }) });
       setMsg({ text: `Saved for ${shown ? `the folder "${shown}"` : "the collection"}.` });
       onChanged();
     } catch (err) {

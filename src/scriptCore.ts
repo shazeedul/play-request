@@ -5,6 +5,7 @@ import * as uuid from "uuid";
 import { CryptoJS } from "./cryptojs.ts";
 import { dynamicValue } from "./dynamic.ts";
 import { encodeKeepVars } from "./postman.ts";
+import { splitScopes } from "./scopes.ts";
 import { oneLine, parseVars, type VarChanges } from "./vars.ts";
 
 export type ScriptKind = "prerequest" | "test";
@@ -15,7 +16,7 @@ export type ScriptContext = {
   kind: ScriptKind;
   requestName: string;
   request: ScriptRequestData;
-  /** The active environment, as `key: value` lines. */
+  /** Every variable, as `key: value` lines: the active environment, then the folders' and the collection's, then the globals (see scopes.ts). */
   vars: string;
   /** Variables set earlier for this one send (by the pre-request script). */
   local: Record<string, string>;
@@ -36,6 +37,9 @@ export type ScriptResult = {
   /** The request after the script; unchanged for a test script. */
   request: ScriptRequestData;
   env: VarChanges;
+  /** What `pm.collectionVariables` and `pm.globals` changed (absent from older callers, which meant nothing). */
+  collection?: VarChanges;
+  globals?: VarChanges;
   local: Record<string, string>;
   /** What setNextRequest was last called with: a request name, null to end the iteration, or undefined if never called. */
   next?: string | null;
@@ -263,14 +267,32 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
   const consoleApi = { log: log("log"), info: log("info"), warn: log("warn"), error: log("error"), debug: log("debug") };
 
   // ---- variables ----
-  const initial = new Map<string, string>();
-  for (const [k, v] of parseVars(ctx.vars)) if (!initial.has(k)) initial.set(k, v); // the first match is the one used when sending
+  // The text holds every scope (see scopes.ts): the environment, the folders' and the collection's variables, the globals.
+  const parts = splitScopes(ctx.vars);
+  const firsts = (text: string) => {
+    const m = new Map<string, string>();
+    for (const [k, v] of parseVars(text)) if (!m.has(k)) m.set(k, v); // the first match is the one used when sending
+    return m;
+  };
+  const initial = firsts(parts.env);
+  const initialCollection = firsts(parts.folders.map((f) => f.text).join("\n")); // nearest folder first
+  const initialGlobals = firsts(parts.globals);
   const env = new Map<string, unknown>(initial);
+  const collection = new Map<string, unknown>(initialCollection);
+  const globals = new Map<string, unknown>(initialGlobals);
   const local = new Map<string, unknown>(Object.entries(ctx.local));
   const data = ctx.data ?? {};
   const hasData = (k: unknown) => Object.prototype.hasOwnProperty.call(data, String(k));
-  // Local variables win, then this iteration's data row, then the environment (Postman's order).
-  const lookup = (k: unknown) => (local.has(String(k)) ? local.get(String(k)) : hasData(k) ? data[String(k)] : env.get(String(k)));
+  // Postman's order: local variables, this iteration's data row, the environment, the collection, the globals.
+  const lookup = (k: unknown) => {
+    const key = String(k);
+    for (const m of [local, null, env, collection, globals]) {
+      if (m === null) {
+        if (hasData(key)) return data[key];
+      } else if (m.has(key)) return m.get(key);
+    }
+    return undefined;
+  };
   const replaceIn = (s: unknown) =>
     String(s).replace(/\{\{([^{}]*)\}\}/g, (m, name: string) => (lookup(name) === undefined ? (dynamicValue(name) ?? m) : asText(lookup(name))));
   const scope = (map: Map<string, unknown>) => ({
@@ -287,15 +309,16 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
     toObject: () => Object.fromEntries(map),
     replaceIn,
   });
-  // shortcut: this app has one variable scope, the active environment, so globals and collection variables share it
-  // (imported collection variables already live there). Local variables last for this one send.
+  // Each scope has its own; local variables last for this one send.
   const envApi = scope(env);
+  const collectionApi = scope(collection);
+  const globalsApi = scope(globals);
   const localApi = scope(local);
   const variables = {
     ...localApi,
     get: lookup,
-    has: (k: unknown) => local.has(String(k)) || hasData(k) || env.has(String(k)),
-    toObject: () => ({ ...Object.fromEntries(env), ...data, ...Object.fromEntries(local) }),
+    has: (k: unknown) => lookup(k) !== undefined,
+    toObject: () => ({ ...Object.fromEntries(globals), ...Object.fromEntries(collection), ...Object.fromEntries(env), ...data, ...Object.fromEntries(local) }),
   };
   // pm.iterationData: the current row of the data file, read-only. Empty outside a data-driven run.
   const iterationData = { get: (k: unknown) => (hasData(k) ? data[String(k)] : undefined), has: hasData, toObject: () => ({ ...data }) };
@@ -363,8 +386,8 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
 
   const pmApi: Record<string, unknown> = {
     environment: envApi,
-    globals: envApi,
-    collectionVariables: envApi,
+    globals: globalsApi,
+    collectionVariables: collectionApi,
     variables,
     request,
     response: ctx.kind === "test" && ctx.response ? makeResponse(ctx.response) : undefined,
@@ -387,9 +410,9 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
     setEnvironmentVariable: envApi.set,
     getEnvironmentVariable: envApi.get,
     clearEnvironmentVariable: envApi.unset,
-    setGlobalVariable: envApi.set,
-    getGlobalVariable: envApi.get,
-    clearGlobalVariable: envApi.unset,
+    setGlobalVariable: globalsApi.set,
+    getGlobalVariable: globalsApi.get,
+    clearGlobalVariable: globalsApi.unset,
     setNextRequest, // only has an effect in a collection run
   };
 
@@ -412,8 +435,11 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
   while (pending.length) await Promise.all(pending.splice(0));
   if (!error && errors.length) error = errors[0];
 
-  const set: Record<string, string> = {};
-  for (const [k, v] of env) if (initial.get(k) !== asText(v)) set[k] = asText(v);
+  const changes = (before: Map<string, string>, now: Map<string, unknown>): VarChanges => {
+    const set: Record<string, string> = {};
+    for (const [k, v] of now) if (before.get(k) !== asText(v)) set[k] = asText(v);
+    return { set, unset: [...before.keys()].filter((k) => !now.has(k)) };
+  };
   const body = String(request.body?.raw ?? "");
   return {
     error,
@@ -429,7 +455,9 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
             bodyType: ctx.request.bodyType === "none" && body ? "text" : ctx.request.bodyType,
             body,
           },
-    env: { set, unset: [...initial.keys()].filter((k) => !env.has(k)) },
+    env: changes(initial, env),
+    collection: changes(initialCollection, collection),
+    globals: changes(initialGlobals, globals),
     local: Object.fromEntries([...local].map(([k, v]) => [k, asText(v)])),
     next,
   };

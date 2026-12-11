@@ -23,11 +23,13 @@ test("a collection folder lists requests in the order the app does: a folder's f
   assert.deepEqual(await source.load("b"), { method: "POST", url: "x" });
 });
 
-test("a Postman collection file, an environment file and a data file", () => {
+test("a Postman collection file, an environment file and a data file", async () => {
   const collection = put("pm.json", JSON.stringify({ info: { name: "Demo", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" }, variable: [{ key: "k", value: "v" }], item: [{ name: "One", request: { method: "GET", url: "http://x" } }] }));
   const env = put("env.json", JSON.stringify({ name: "E", values: [{ key: "a", value: "1", enabled: true }] }));
   const source = openCollection(collection);
-  assert.deepEqual([source.label, source.names, source.vars], ["Demo", ["One"], "k: v"]);
+  // The collection's own variables are its scope (read like a folder's), not part of the environment.
+  assert.deepEqual([source.label, source.names, source.vars], ["Demo", ["One"], ""]);
+  assert.deepEqual(JSON.parse(await source.loadFolder("")).variables, ["k: v"]);
   assert.equal(readEnvironment(env), "a: 1");
   assert.equal(readEnvironment(put("env.txt", "﻿a: 1\nb: 2")), "a: 1\nb: 2"); // plain text is used as is, minus a BOM
   assert.deepEqual(readData(put("d.csv", "name,age\nAnn,3\n")), [{ name: "Ann", age: "3" }]);

@@ -50,14 +50,17 @@ export function parseBundle(source: string): Extract<Imported, { kind: "collecti
     if (typeof item?.path !== "string" || typeof item.file !== "object" || item.file === null) skipped++;
     else requests.push({ path: item.path.split("/").map(fileSafe).join("/"), file: item.file as never });
   }
-  // Only a folder's auth is read from its settings, and only as an object with a type; anything else in the file is ignored.
-  const folders: { path: string; auth: Auth }[] = [];
+  // A folder's auth (an object with a type) and variables (lines) are read from its settings; anything else is ignored.
+  const folders: { path: string; auth?: Auth; variables?: string }[] = [];
   if (Array.isArray(b.folders)) {
-    for (const f of b.folders as { path?: unknown; settings?: { auth?: { type?: unknown } } }[]) {
-      const auth = f?.settings?.auth;
-      if (typeof f?.path === "string" && typeof auth === "object" && auth !== null && typeof auth.type === "string") {
-        folders.push({ path: f.path ? f.path.split("/").map(fileSafe).join("/") : "", auth: auth as Auth });
-      }
+    for (const f of b.folders as { path?: unknown; settings?: { auth?: { type?: unknown }; variables?: unknown } }[]) {
+      if (typeof f?.path !== "string") continue;
+      const auth = f.settings?.auth;
+      const lines = f.settings?.variables;
+      const variables = Array.isArray(lines) ? lines.map(String).join("\n") : typeof lines === "string" ? lines : "";
+      const hasAuth = typeof auth === "object" && auth !== null && typeof auth.type === "string";
+      if (!hasAuth && !variables.trim()) continue;
+      folders.push({ path: f.path ? f.path.split("/").map(fileSafe).join("/") : "", ...(hasAuth ? { auth: auth as Auth } : {}), ...(variables.trim() ? { variables } : {}) });
     }
   }
   return {

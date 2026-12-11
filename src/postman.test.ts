@@ -45,7 +45,8 @@ test("folders, names, methods, urls, headers and variables", () => {
   assert.equal(del.method, "DELETE");
   assert.deepEqual([built.method, built.url], ["GET", "https://api.x.io:8443/v1/items?q=1"]);
   assert.equal(str.url, "http://old.example/x");
-  assert.deepEqual(r.env, { name: "API (variables)", vars: "baseUrl: https://x.io\n// off: 1" });
+  assert.equal(r.env, null); // the collection's own variables are a scope of their own now, not an environment
+  assert.deepEqual(r.folders?.[0], { path: "", auth: { type: "none" }, variables: "baseUrl: https://x.io\n// off: 1" });
   assert.deepEqual(notesOf(r), []);
 });
 

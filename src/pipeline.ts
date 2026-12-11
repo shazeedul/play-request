@@ -2,7 +2,8 @@ import type { ScriptContext, ScriptResponseData, ScriptResult, TestResult, LogLi
 import { sendDigest } from "./digest.ts";
 import { fillAll } from "./dynamic.ts";
 import type { RequestSettings } from "./settings.ts";
-import { applyVarChanges, withLocals } from "./vars.ts";
+import { applyScopeChanges } from "./scopes.ts";
+import { withLocals } from "./vars.ts";
 
 export type ScriptOutput = { tests: TestResult[]; logs: LogLine[]; error: string };
 export type RunScript = (source: string, ctx: ScriptContext) => Promise<ScriptResult>;
@@ -42,7 +43,7 @@ export async function sendWithScripts(a: {
     const r = await a.run(source, { kind, requestName: a.name, request: fields, vars, local, response, data, iteration: a.iteration, iterationCount: a.iterationCount });
     out.tests.push(...r.tests);
     out.logs.push(...r.logs);
-    vars = applyVarChanges(vars, r.env); // kept even if the script failed afterwards
+    vars = applyScopeChanges(vars, r); // each scope's changes to its own; kept even if the script failed afterwards
     local = r.local;
     if (r.next !== undefined) next = r.next;
     if (r.error) out.error ||= `${label}: ${r.error}`;

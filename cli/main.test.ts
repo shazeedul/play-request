@@ -447,3 +447,41 @@ test("a connection failure is a failed request with the cause, not a crash", asy
   assert.match(r.out, /✓ b {2}200 OK/); // the run carries on
   assert.match(r.out, /Invalid URL "http:\/\/"/);
 });
+
+test("variables come from the environment, then the folders and the collection, then the globals; scripts change each in its own", async () => {
+  hits.length = 0;
+  const dir = collection({
+    "01 Top": { url: "{{base}}/user/{{who}}", testScript: `pm.globals.set("seen", "top"); pm.collectionVariables.set("count", "1");` },
+    "shop/02 Shop": { url: "{{base}}/user/{{who}}-{{seen}}-{{count}}-{{agent}}" },
+  });
+  writeFileSync(join(dir, "folder.json"), JSON.stringify({ variables: ["who: collection", "agent: col"] }));
+  writeFileSync(join(dir, "shop", "folder.json"), JSON.stringify({ variables: ["who: shop"] }));
+  const globals = file("globals.txt", "agent: global\nseen: no");
+  const exported = join(work, "globals-out.txt");
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "-g", globals, "--export-globals", exported, "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  // 01: the collection's "who"; 02: its folder's, the global the script before set, the collection variable it added, and the collection's agent over the global one
+  assert.deepEqual(urls(), ["/user/collection", "/user/shop-top-1-col"]);
+  assert.equal(readFileSync(exported, "utf8"), "agent: global\nseen: top\n");
+  // A run from the command line leaves the collection's files as they were.
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "folder.json"), "utf8")), { variables: ["who: collection", "agent: col"] });
+
+  // The environment comes before the collection's variables.
+  hits.length = 0;
+  const env = file("env-who.txt", `base: ${base}\nwho: env`);
+  await cli(["run", dir, "-e", env, "--folder", "01 Top", "--no-color"]);
+  assert.deepEqual(urls(), ["/user/env"]);
+});
+
+test("a Postman collection's own variables are there together with an environment", async () => {
+  hits.length = 0;
+  const postman = file("vars.postman.json", JSON.stringify({
+    info: { name: "Vars", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+    variable: [{ key: "path", value: "from-collection" }, { key: "who", value: "collection" }],
+    item: [{ name: "one", request: { method: "GET", url: "{{base}}/user/{{path}}-{{who}}" } }],
+  }));
+  const env = file("vars-env.txt", `base: ${base}\nwho: env`);
+  const r = await cli(["run", postman, "-e", env, "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(urls(), ["/user/from-collection-env"]);
+});

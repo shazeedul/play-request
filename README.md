@@ -73,6 +73,15 @@ then folder, then request), so the pass and fail results match. Auth stays inher
 is kept in its `folder.json`, and the requests that didn't set their own say "Inherit from parent". Whatever can't be
 imported (GraphQL bodies, some auth types) is listed in the summary.
 
+## Variables
+
+A request sees, in this order (the first definition of a name wins): the active **environment**, the variables of the
+**folders** it is in (nearest first), the **collection's** own, then the **globals**. Edit them above the tabs: Edit (the
+environment), Collection variables (the collection's or a folder's, saved in its `folder.json`, so they travel with the
+collection in Git: keep secrets in an environment), and Globals. Scripts write to the right one: `pm.environment.set`,
+`pm.collectionVariables.set`, `pm.globals.set`. A Postman collection's own variables are imported as its collection variables.
+The command line takes globals with `-g` and writes them back with `--export-globals`.
+
 ## Auth
 
 None, Bearer, Basic, **Digest**, API key and OAuth 2.0 (client credentials, authorization code with PKCE, refresh). Digest

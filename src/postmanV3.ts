@@ -226,7 +226,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
       files: 0, scripts: 0, inheritedScripts: 0, examples: 0, disabledQuery: 0,
     };
     const requests: { path: string; file: RequestFile }[] = [];
-    const folders: { path: string; auth: Auth }[] = [];
+    const folders: { path: string; auth?: Auth; variables?: string }[] = [];
     const used = new Set<string>(); // lowercase "folder/name", since Windows ignores case
 
     const claim = (folder: string, wanted: string) => {
@@ -322,8 +322,11 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
     if (order) notes.push(order);
     if (index === 0 && otherResources) notes.push(`${otherResources} file(s) kept beside requests (scripts and other resources) were not imported.`);
 
+    // The collection's own variables are a scope of their own, kept with the collection (its folder.json).
     const vars = variableLines(rootDef?.variables);
-    return { kind: "collection", name, requests, folders, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
+    const own = folders.find((f) => f.path === "");
+    if (vars && own) own.variables = vars;
+    return { kind: "collection", name, requests, folders, env: null, notes };
   });
 
   if (!collections.length && !environments.length) {

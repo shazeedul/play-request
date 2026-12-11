@@ -8,6 +8,8 @@ const goodName = (k: string) => k.trim() !== "" && !/[:\r\n]/.test(k);
 const strings = (v: unknown): Record<string, string> =>
   Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([k]) => goodName(k)).map(([k, x]) => [k, String(x)]));
 
+const changes = (v: unknown) => (isObj(v) ? { set: strings(v.set), unset: list(v.unset).map(String).filter(goodName) } : { set: {}, unset: [] });
+
 /** The result a worker reported, with every field forced to the expected type; null if it isn't a result at all. */
 export function cleanResult(r: unknown, ctx: ScriptContext): ScriptResult | null {
   if (!isObj(r) || !isObj(r.request) || !isObj(r.env)) return null;
@@ -28,7 +30,9 @@ export function cleanResult(r: unknown, ctx: ScriptContext): ScriptResult | null
             bodyType: ["none", "json", "text"].includes(type) ? type : ctx.request.bodyType,
             body: String(q.body),
           },
-    env: { set: strings(r.env.set), unset: list(r.env.unset).map(String).filter(goodName) },
+    env: changes(r.env),
+    collection: changes(r.collection),
+    globals: changes(r.globals),
     local: strings(r.local),
     next: r.next === null ? null : typeof r.next === "string" ? r.next : undefined,
   };

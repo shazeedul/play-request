@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { execute, type Host, type HostRequest, type ScriptContext, type ScriptResponseData } from "./scriptCore.ts";
+import { joinScopes } from "./scopes.ts";
 
 const ctxOf = (over: Partial<ScriptContext> = {}): ScriptContext => ({
   kind: "prerequest",
@@ -35,15 +36,40 @@ test("environment variables: get, set, unset, has, toObject, and what changed is
   assert.equal(r.logs[1].text, '{"token":"new","added":5,"obj":{"a":1}}');
 });
 
-test("globals and collection variables share the environment; old postman.* calls work", async () => {
+test("globals and collection variables are scopes of their own; old postman.* calls work", async () => {
   const r = await run(`
     pm.globals.set("g", "1"); pm.collectionVariables.set("c", "2");
     postman.setEnvironmentVariable("p", "3");
-    console.log(pm.environment.get("g"), pm.globals.get("c"), postman.getEnvironmentVariable("p"));
-    postman.clearEnvironmentVariable("token"); postman.setNextRequest(null);
+    console.log(pm.environment.get("g"), pm.globals.get("g"), pm.collectionVariables.get("c"), pm.variables.get("c"), postman.getEnvironmentVariable("p"));
+    postman.clearEnvironmentVariable("token"); postman.setGlobalVariable("pg", "4"); postman.setNextRequest(null);
   `);
-  assert.deepEqual(r.env, { set: { g: "1", c: "2", p: "3" }, unset: ["token"] });
-  assert.equal(r.logs[0].text, "1 2 3");
+  assert.deepEqual(r.env, { set: { p: "3" }, unset: ["token"] });
+  assert.deepEqual(r.collection, { set: { c: "2" }, unset: [] });
+  assert.deepEqual(r.globals, { set: { g: "1", pg: "4" }, unset: [] });
+  assert.equal(r.logs[0].text, "undefined 1 2 2 3");
+});
+
+test("each scope reads its own, and a name is looked up local, data, environment, collection (nearest folder first), globals", async () => {
+  const vars = joinScopes({
+    env: "who: env",
+    folders: [{ folder: "Shop", text: "who: shop\nfolder: yes" }, { folder: "", text: "who: col\ncol: yes" }],
+    globals: "who: glob\nglob: yes",
+  });
+  const r = await run(
+    `console.log(pm.variables.get("who"), pm.environment.get("who"), pm.collectionVariables.get("who"), pm.globals.get("who"));
+     console.log(pm.variables.get("folder"), pm.variables.get("col"), pm.variables.get("glob"), pm.environment.has("glob"), pm.variables.has("glob"));
+     console.log(pm.variables.replaceIn("{{who}}-{{folder}}-{{col}}-{{glob}}"), JSON.stringify(pm.variables.toObject()));
+     pm.collectionVariables.unset("col"); pm.globals.clear();`,
+    { vars, data: { col: "data" } },
+  );
+  assert.deepEqual(r.logs.map((l) => l.text), [
+    "env env shop glob",
+    "yes data yes false true", // the data row comes before the collection
+    'env-yes-data-yes {"who":"env","glob":"yes","folder":"yes","col":"data"}',
+  ]);
+  assert.deepEqual(r.collection, { set: {}, unset: ["col"] });
+  assert.deepEqual(r.globals, { set: {}, unset: ["who", "glob"] });
+  assert.deepEqual(r.env, { set: {}, unset: [] });
 });
 
 test("local variables win over the environment, are returned for the send, and never saved", async () => {

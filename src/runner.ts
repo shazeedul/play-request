@@ -1,6 +1,7 @@
 import { isBodyType } from "./bodyTypes.ts";
 import type { DataRow } from "./data.ts";
-import { cachedLoader, resolveAuth, type FolderLoader } from "./inherit.ts";
+import { cachedLoader, foldersAbove, parseFolder, resolveAuth, type FolderLoader } from "./inherit.ts";
+import { scopeChanges, scopedVars, splitScopes, type ScopeChanges } from "./scopes.ts";
 import { sendWithScripts, type RunScript, type ScriptOutput } from "./pipeline.ts";
 import type { ScriptResponseData } from "./scriptCore.ts";
 import { cleanSettings, type RequestSettings } from "./settings.ts";
@@ -77,6 +78,8 @@ export async function runCollection(a: {
   load: (name: string) => Promise<unknown>;
   /** The environment text the run starts with. */
   vars: string;
+  /** The globals the run starts with (below the folders' and collection's variables, which come from `loadFolder`). */
+  globals?: string;
   options: RunOptions;
   send: Parameters<typeof sendWithScripts>[0]["send"];
   run: RunScript;
@@ -87,13 +90,13 @@ export async function runCollection(a: {
   /** This platform can't show the server's Digest challenge (see `sendWithScripts`). */
   digestHidden?: boolean;
   onStep: (step: Step) => void;
-  /** Called with the new environment text whenever a request's scripts changed it. */
-  onVars: (vars: string) => void;
+  /** Called whenever a request's scripts changed variables, with what changed: the environment, the globals, a folder's (or the collection's) variables. */
+  onVars: (changes: ScopeChanges) => void;
   shouldStop: () => boolean;
   sleep: (ms: number) => Promise<void>;
   now?: () => number;
   maxJumps?: number;
-}): Promise<{ vars: string; endedBy: "done" | "stopped" | "failure" }> {
+}): Promise<{ vars: string; globals: string; endedBy: "done" | "stopped" | "failure" }> {
   const { names, options } = a;
   const now = a.now ?? Date.now;
   const rows = options.data;
@@ -101,20 +104,29 @@ export async function runCollection(a: {
   const maxJumps = a.maxJumps ?? MAX_JUMPS;
   const folders = cachedLoader(a.loadFolder ?? (async () => "")); // each folder is read once for the whole run
   const failed = (iteration: number, name: string, error: string): Step => ({ iteration, name, ok: false, res: null, error, out: { tests: [], logs: [], error: "" }, ms: 0 });
-  let vars = a.vars;
+  // The variables as this run has them: scripts change them as it goes, and each request sees what the ones before it left.
+  let env = a.vars;
+  let globals = a.globals ?? "";
+  const chunks = new Map<string, string>(); // a folder's variables ("" is the collection's own), read once, then kept here
+  const chainOf = async (name: string) => {
+    for (const f of foldersAbove(name)) if (!chunks.has(f)) chunks.set(f, parseFolder(await folders(f), f).variables ?? "");
+    return foldersAbove(name).map((folder) => ({ folder, text: chunks.get(folder)! }));
+  };
+  const result = (endedBy: "done" | "stopped" | "failure") => ({ vars: env, globals, endedBy });
 
   for (let it = 0; it < total; it++) {
     const data = rows[it] ?? {};
     let i = 0;
     let jumps = 0;
     while (i < names.length) {
-      if (a.shouldStop()) return { vars, endedBy: "stopped" };
+      if (a.shouldStop()) return result("stopped");
       const name = names[i];
       const started = now();
       let step: Step;
       let next: string | null | undefined;
       try {
         const req = normalizeRequest(await a.load(name));
+        const vars = scopedVars({ env, folders: await chainOf(name), globals });
         const inherited = await resolveAuth(req.auth, name, folders);
         const auth = await a.authFor(inherited.auth, vars);
         const r = await sendWithScripts({
@@ -131,8 +143,11 @@ export async function runCollection(a: {
           digestHidden: a.digestHidden,
         });
         if (r.vars !== vars) {
-          vars = r.vars;
-          a.onVars(vars);
+          const after = splitScopes(r.vars);
+          env = after.env;
+          globals = after.globals;
+          for (const f of after.folders) chunks.set(f.folder, f.text);
+          a.onVars(scopeChanges(vars, r.vars));
         }
         next = r.next;
         step = { iteration: it + 1, name, ok: !r.error && !r.out.error && r.out.tests.every((t) => t.passed), res: r.res, error: r.error, out: r.out, ms: now() - started };
@@ -140,7 +155,7 @@ export async function runCollection(a: {
         step = { ...failed(it + 1, name, err instanceof Error ? err.message : String(err)), ms: now() - started };
       }
       a.onStep(step);
-      if (!step.ok && options.stopOnFailure) return { vars, endedBy: "failure" };
+      if (!step.ok && options.stopOnFailure) return result("failure");
 
       // Flow control: null ends this iteration; a name jumps to that request.
       let target = i + 1;
@@ -149,18 +164,18 @@ export async function runCollection(a: {
         const found = findRequest(names, next);
         if (found < 0) {
           a.onStep(failed(it + 1, name, `setNextRequest("${next}"): no request with that name is in this run.`));
-          if (options.stopOnFailure) return { vars, endedBy: "failure" };
+          if (options.stopOnFailure) return result("failure");
           target = names.length;
         } else if (++jumps > maxJumps) {
           a.onStep(failed(it + 1, name, `setNextRequest jumped ${maxJumps} times in one iteration, so the run was stopped (an endless loop?).`));
-          return { vars, endedBy: "failure" };
+          return result("failure");
         } else target = found;
       }
       i = target;
       if (options.delayMs > 0 && (i < names.length || it < total - 1)) await a.sleep(options.delayMs);
     }
   }
-  return { vars, endedBy: "done" };
+  return result("done");
 }
 
 export type Summary = { requests: number; failedRequests: number; tests: number; failedTests: number };

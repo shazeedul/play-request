@@ -49,7 +49,9 @@ src/                the UI and all shared logic (TypeScript)
   runner.ts         the collection runner's logic (pure; everything outside is passed in)
   pipeline.ts       one send: pre-request script, send, test script
   digest.ts         Digest auth: sends, reads the 401 challenge, sends again with the answer (above `send`, so every platform
-                    does it the same way);  inherit.ts: "Inherit from parent", read from each folder's folder.json
+                    does it the same way);  inherit.ts: "Inherit from parent" and folder variables, from each folder.json
+  scopes.ts         variable scopes: environment, folders (nearest first), collection, globals as one text with `//@scope`
+                    marker lines (comments to every parser), split again so each script change goes back to its own scope
   scriptCore.ts     the pm.* script API; script.worker.ts runs it in a Web Worker
   postman.ts        Postman v2.1 import;  curl.ts, snippets.ts: cURL import and code snippets
   body.ts           what a response body is, its formatting and colouring, and the Preview page's safety policy;
@@ -72,11 +74,18 @@ vite.config.ts      one config for the desktop and web builds (--mode web swaps 
 ```
 
 A collection is a folder of `<name>.req.json` files (a `/` in a name is a sub-folder). A folder, and the collection folder
-itself, may also hold a `folder.json` with what its requests share: `{ "auth": { "type": "bearer", "token": "{{token}}" } }`
-(any auth type of the Auth tab, including `none`, which stops the search, and `inherit`, which passes it up). A request whose
-auth is `{ "type": "inherit" }` uses the nearest one above it, and none when nothing above sets one. In the browser's own
-storage the same text is kept as a hidden entry beside the folder's requests. Environments, OAuth tokens and the list of open
-collections are kept in the webview's `localStorage`.
+itself, may also hold a `folder.json` with what its requests share:
+`{ "auth": { "type": "bearer", "token": "{{token}}" }, "variables": ["baseUrl: https://api.test", "page: 1"] }`. `auth` is any
+auth type of the Auth tab, including `none`, which stops the search, and `inherit`, which passes it up; a request whose auth is
+`{ "type": "inherit" }` uses the nearest one above it, and none when nothing above sets one. `variables` are `key: value`
+lines, as in an environment; the collection folder's are the collection variables. In the browser's own storage the same text
+is kept as a hidden entry beside the folder's requests. Environments, globals, OAuth tokens and the list of open collections
+are kept in the webview's `localStorage`.
+
+Variables, first definition wins: a send's local variables, the data row of a run, the active environment, the variables of
+the folders the request is in (nearest first), the collection's, the globals. Scripts write to their own scope:
+`pm.environment` to the environment, `pm.collectionVariables` to where the variable is (a new one to the nearest folder that
+has variables, else the collection), `pm.globals` to the globals.
 
 ## Run
 

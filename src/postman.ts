@@ -26,11 +26,12 @@ export type Imported =
       /** `path` uses / for folders, already safe to use as a request name. */
       requests: { path: string; file: RequestFile }[];
       /**
-       * The auth that folders (and the collection itself, `path` `""`) set for their requests, which say "inherit". `path` is
-       * a folder path like the ones above. Absent for an import that has none (a cURL command, an older file).
+       * What folders (and the collection itself, `path` `""`) share with their requests: the auth that requests saying
+       * "inherit" use, and variables (`key: value` lines). `path` is a folder path like the ones above. Absent for an
+       * import that has none (a cURL command, an older file).
        */
-      folders?: { path: string; auth: Auth }[];
-      /** The collection's own variables, as an environment. */
+      folders?: { path: string; auth?: Auth; variables?: string }[];
+      /** Variables to add as an environment (only from older files: a collection's own variables go to `folders` now). */
       env: ImportedEnv | null;
       /** Things in the file this app can't import yet, one sentence each. */
       notes: string[];
@@ -140,7 +141,9 @@ function convertCollection(c: J): Imported {
   // Postman auth and scripts are inherited collection -> folder -> request. Auth stays inherited here too: a folder or the
   // collection that sets one gets it in its `folder.json`, and a request that doesn't set its own is "inherit". Scripts
   // have no such place yet, so the ones above a request are copied into it.
-  const folders: { path: string; auth: Auth }[] = [{ path: "", auth: convertAuth(c.auth, new Map(), new Set()) }]; // the collection itself: no auth unless it says so
+  // The collection itself: no auth unless it says so, and its own variables (collection variables, a scope of their own).
+  const vars = varLines(list(c.variable));
+  const folders: { path: string; auth?: Auth; variables?: string }[] = [{ path: "", auth: convertAuth(c.auth, new Map(), new Set()), ...(vars ? { variables: vars } : {}) }];
   const walk = (items: unknown[], folder: string, inherited: unknown, behavior: Partial<RequestSettings>, scripts: Scripts) => {
     for (const item of items) {
       if (!isObj(item)) continue;
@@ -205,8 +208,7 @@ function convertCollection(c: J): Imported {
   const order = orderNote(requests.map((r) => r.path));
   if (order) notes.push(order);
 
-  const vars = varLines(list(c.variable));
-  return { kind: "collection", name, requests, folders, env: vars ? { name: `${name} (variables)`, vars } : null, notes };
+  return { kind: "collection", name, requests, folders, env: null, notes };
 }
 
 /**

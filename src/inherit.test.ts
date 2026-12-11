@@ -70,3 +70,23 @@ test("a loader that is cached asks each folder once", async () => {
   for (let i = 0; i < 3; i++) await resolveAuth({ type: "inherit" }, "a/Req", load);
   assert.deepEqual(f.asked, ["a", ""]);
 });
+
+test("a folder's variables are kept as a list of lines, read back as text, and an update keeps the rest of the file", async () => {
+  const { updateFolder, folderVariables } = await import("./inherit.ts");
+  const text = folderText({ auth: { type: "bearer", token: "t" }, variables: "a: 1\n// off: 2\nb: {{a}}\n" });
+  assert.deepEqual(JSON.parse(text), { auth: { type: "bearer", token: "t" }, variables: ["a: 1", "// off: 2", "b: {{a}}"] });
+  assert.deepEqual(parseFolder(text, ""), { auth: { type: "bearer", token: "t" }, variables: "a: 1\n// off: 2\nb: {{a}}" });
+  assert.deepEqual(parseFolder('{"variables":"x: 1"}', ""), { variables: "x: 1" }); // a hand-written string is fine too
+  assert.deepEqual(parseFolder('{"variables":[]}', ""), {});
+  // Changing the variables keeps the auth, and the other way round; with nothing left the file is blank (removed).
+  assert.deepEqual(JSON.parse(updateFolder(text, "", { variables: "c: 3" })), { auth: { type: "bearer", token: "t" }, variables: ["c: 3"] });
+  assert.deepEqual(JSON.parse(updateFolder(text, "", { auth: { type: "none" } })), { auth: { type: "none" }, variables: ["a: 1", "// off: 2", "b: {{a}}"] });
+  assert.deepEqual(JSON.parse(updateFolder(text, "", { variables: "  " })), { auth: { type: "bearer", token: "t" } });
+  assert.equal(updateFolder(folderText({ variables: "a: 1" }), "", { variables: "" }), "");
+  assert.equal(updateFolder("", "", { variables: "a: 1" }), folderText({ variables: "a: 1" }));
+  // The variables of every folder above a request, nearest first, ending with the collection's.
+  const files: Record<string, string> = { "": folderText({ variables: "c: col" }), a: folderText({ auth: { type: "none" } }), "a/b": folderText({ variables: "b: 1" }) };
+  assert.deepEqual(await folderVariables("a/b/Req", async (f) => files[f] ?? ""), [
+    { folder: "a/b", text: "b: 1" }, { folder: "a", text: "" }, { folder: "", text: "c: col" },
+  ]);
+});

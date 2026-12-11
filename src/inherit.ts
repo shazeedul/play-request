@@ -4,8 +4,11 @@
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** What a folder shares with its requests. Today that is their auth. */
-export type FolderSettings = { auth?: Obj & { type: string } };
+/**
+ * What a folder shares with its requests: their auth, and variables (`key: value` lines, like an environment's) that every
+ * request below it sees. In the file the variables are a list of lines, so they read well and change line by line in Git.
+ */
+export type FolderSettings = { auth?: Obj & { type: string }; variables?: string };
 
 /** Reads a folder's settings file; `folder` is only for the message. A blank file has no settings; a broken one is an error. */
 export function parseFolder(text: string, folder: string): FolderSettings {
@@ -17,10 +20,26 @@ export function parseFolder(text: string, folder: string): FolderSettings {
     throw new Error(`The settings of ${describeFolder(folder)} (folder.json) aren't valid JSON: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (!isObj(value)) throw new Error(`The settings of ${describeFolder(folder)} (folder.json) should be a JSON object.`);
-  return isObj(value.auth) && typeof value.auth.type === "string" ? { auth: value.auth as FolderSettings["auth"] } : {};
+  const vars = Array.isArray(value.variables) ? value.variables.map(String).join("\n") : typeof value.variables === "string" ? value.variables : "";
+  return {
+    ...(isObj(value.auth) && typeof value.auth.type === "string" ? { auth: value.auth as FolderSettings["auth"] } : {}),
+    ...(vars.trim() ? { variables: vars } : {}),
+  };
 }
 
-export const folderText = (settings: FolderSettings) => JSON.stringify(settings, null, 2) + "\n";
+export const folderText = (settings: FolderSettings) => {
+  const { variables, ...rest } = settings;
+  const lines = (variables ?? "").replace(/\n+$/, "");
+  return JSON.stringify({ ...rest, ...(lines.trim() ? { variables: lines.split(/\r?\n/) } : {}) }, null, 2) + "\n";
+};
+
+/** The text of a folder's settings with `patch` applied, keeping whatever else is in it. Blank when nothing is left. */
+export function updateFolder(text: string, folder: string, patch: FolderSettings): string {
+  const next = { ...parseFolder(text, folder), ...patch };
+  if (!next.variables?.trim()) delete next.variables;
+  if (!next.auth) delete next.auth;
+  return Object.keys(next).length ? folderText(next) : "";
+}
 
 export const describeFolder = (folder: string) => (folder ? `the folder "${folder}"` : "the collection");
 
@@ -56,6 +75,11 @@ export async function resolveAuth(auth: unknown, name: string, load: FolderLoade
     if (own && own.type !== "inherit") return { auth: own, from: describeFolder(folder) };
   }
   return { auth: { type: "none" }, from: "" };
+}
+
+/** The variables of each folder above the request `name`, nearest first, ending with the collection's own (`""`). */
+export async function folderVariables(name: string, load: FolderLoader): Promise<{ folder: string; text: string }[]> {
+  return Promise.all(foldersAbove(name).map(async (folder) => ({ folder, text: parseFolder(await load(folder), folder).variables ?? "" })));
 }
 
 /** A loader that reads each folder once (a collection run asks for the same folders over and over). */

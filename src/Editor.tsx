@@ -17,7 +17,8 @@ import { fillAll } from "./dynamic";
 import { VarInput, VarTextarea } from "./VarField";
 import { activeLines, allStrings, definedVars, undefinedVars } from "./highlight";
 import { authForSend } from "./oauthFlow";
-import { resolveAuth, type Resolved } from "./inherit";
+import { folderVariables, resolveAuth, type Resolved } from "./inherit";
+import { scopeChanges, scopedVars, type FolderVars, type ScopeChanges } from "./scopes";
 import { InheritPanel } from "./InheritPanel";
 import { asBearer, fillVars, tokenStore } from "./oauth";
 import type { Tab } from "./openTabs";
@@ -56,9 +57,11 @@ export function Editor({
   tab,
   active,
   roots,
-  vars,
+  vars: envVars,
+  globals,
+  folderVersion: appFolderVersion,
   envName,
-  commitVars,
+  commitScopes,
   onMeta,
   onSaved,
 }: {
@@ -67,9 +70,13 @@ export function Editor({
   roots: string[];
   /** The active environment's variables, and its name (null when none is selected). */
   vars: string;
+  /** The globals (below the environment and the collection's variables). */
+  globals: string;
+  /** Bumped when any folder's settings were saved, so the variables and auth that come from folders are read again. */
+  folderVersion: number;
   envName: string | null;
-  /** Variables set by scripts are saved in the active environment; with none selected, one is created for them. */
-  commitVars: (vars: string) => void;
+  /** Variables changed by scripts, saved where they belong (environment, globals, a folder's or the collection's). */
+  commitScopes: (root: string | null, changes: ScopeChanges) => void;
   onMeta: (patch: Partial<Pick<Tab<Start>, "root" | "saved" | "label" | "dirty">>) => void;
   /** A request file was saved or deleted, so the sidebar lists must be read again. */
   onSaved: () => void;
@@ -96,8 +103,23 @@ export function Editor({
   // A request that inherits its auth uses its folder's or the collection's; worked out again when any of them changes.
   const [inherited, setInherited] = useState<Resolved | null>(null);
   const [inheritError, setInheritError] = useState("");
-  const [folderVersion, setFolderVersion] = useState(0);
+  const [ownFolderVersion, setFolderVersion] = useState(0);
+  const folderVersion = ownFolderVersion + appFolderVersion;
   const readFolder = (root: string | null) => (folder: string) => (root === null ? Promise.resolve("") : host.loadFolder(root, folder));
+  // The variables of the folders this request is in, and of its collection: a send sees them under the environment's.
+  const [chain, setChain] = useState<FolderVars[]>([]);
+  useEffect(() => {
+    let current = true;
+    folderVariables(name.trim(), readFolder(saveRoot)).then(
+      (c) => current && setChain(c),
+      () => current && setChain([]), // a broken folder file is reported when sending
+    );
+    return () => {
+      current = false;
+    };
+  }, [saveRoot, name, folderVersion]);
+  // Every variable this request sees, as one text: environment, folders, collection, globals (see scopes.ts).
+  const vars = useMemo(() => scopedVars({ env: envVars, folders: chain, globals }), [envVars, chain, globals]);
   useEffect(() => {
     setInherited(null);
     setInheritError("");
@@ -206,12 +228,15 @@ export function Editor({
     setSending(true);
     try {
       let auth: Auth = draft.auth;
+      let before: string; // every variable the send starts with
       try {
-        // "Inherit from parent" is read fresh from the folders now, so what was just saved there is what is sent.
+        // The folders' variables and "Inherit from parent" are read fresh now, so what was just saved there is what is sent.
+        const folders = await folderVariables(name.trim(), readFolder(saveRoot));
+        before = scopedVars({ env: envVars, folders, globals });
         auth = (await resolveAuth(auth, name.trim(), readFolder(saveRoot))).auth as Auth;
         // OAuth 2.0: use the saved token, refreshing or (for client credentials) fetching one when needed. It is sent as Bearer.
         if (auth.type === "oauth2") {
-          auth = (await authForSend(auth, vars)) as Auth;
+          auth = (await authForSend(auth, before)) as Auth;
           setTokenVersion((v) => v + 1);
         }
       } catch (err) {
@@ -225,15 +250,17 @@ export function Editor({
         request: { method: draft.method, url: draft.url, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth, settings: draft.settings },
         preScript: draft.preScript,
         testScript: draft.testScript,
-        vars,
+        vars: before,
         send: (payload) => host.send(payload, control.signal),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
         digestHidden: host.platform.web && !host.platform.engine,
       });
-      // Variables set by scripts are saved in the active environment; with none selected, one is created for them.
-      if (r.vars !== vars) {
-        if (envName === null) r.out.logs.push({ level: "info", text: 'Created the environment "Script variables" for variables set by scripts.' });
-        commitVars(r.vars);
+      // Variables set by scripts are saved where they belong; with no environment selected, one is created for theirs.
+      if (r.vars !== before) {
+        const changes = scopeChanges(before, r.vars);
+        if (envName === null && changes.env?.trim()) r.out.logs.push({ level: "info", text: 'Created the environment "Script variables" for variables set by scripts.' });
+        if (saveRoot === null && changes.folders.length) r.out.logs.push({ level: "warn", text: "Collection variables set by the script were not kept: this request isn't in a collection." });
+        commitScopes(saveRoot, changes);
       }
       setRes(r.res);
       setSentRequest({ method: draft.method, url: draft.url, bodyType: draft.bodyType, body: draft.body });

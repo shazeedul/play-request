@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execute } from "./scriptCore.ts";
+import { resolveVars } from "./vars.ts";
 import { findRequest, normalizeRequest, resultsJson, runCollection, summarize, type RunOptions, type Step } from "./runner.ts";
 import type { ScriptResponseData } from "./scriptCore.ts";
 
@@ -24,7 +25,7 @@ function harness(files: Files, over: { options?: Partial<RunOptions>; vars?: str
       run: (src, ctx) => execute(src, ctx, noNet),
       authFor: over.authFor ?? (async (a) => a),
       onStep: (s) => steps.push(s),
-      onVars: (v) => varsSeen.push(v),
+      onVars: (c) => varsSeen.push(c.env ?? ""),
       shouldStop: () => over.stopAfter !== undefined && steps.length >= over.stopAfter,
       sleep: async (ms) => void sleeps.push(ms),
       now: (() => { let t = 0; return () => (t += 5); })(),
@@ -241,4 +242,49 @@ test("a request that inherits its auth gets its folder's, else the collection's,
   assert.deepEqual([...new Set(asked)].sort(), ["", "bad", "nested", "open"]);
   assert.equal(asked.length, new Set(asked).size, "no folder was read twice");
   assert.equal(seen.length, 10); // authFor saw what was resolved, for every request that got that far
+});
+
+test("a run sees each request's folder and collection variables and the globals, and carries what scripts change", async () => {
+  const folders: Record<string, string> = {
+    "": JSON.stringify({ variables: ["base: https://col.io", "who: col"] }),
+    shop: JSON.stringify({ variables: ["base: https://shop.io"] }),
+  };
+  const asked: string[] = [];
+  const changes: unknown[] = [];
+  const sent: any[] = [];
+  const names = ["top", "shop/a", "shop/b", "other/c"];
+  const files: Files = {
+    top: req("{{base}}/top", { testScript: `pm.collectionVariables.set("count", "1"); pm.globals.set("g", "set by top");` }),
+    "shop/a": req("{{base}}/a?who={{who}}&g={{g}}", { testScript: `pm.collectionVariables.set("base", "https://shop2.io"); pm.environment.set("env", "x");` }),
+    "shop/b": req("{{base}}/b?count={{count}}"),
+    "other/c": req("{{base}}/c?env={{env}}"),
+  };
+  const result = await runCollection({
+    names,
+    load: async (n) => files[n],
+    vars: "",
+    globals: "g: global",
+    options: { iterations: 1, delayMs: 0, stopOnFailure: false, data: [] },
+    send: async (p) => (sent.push(p), reply({ ok: true })),
+    run: (src, ctx) => execute(src, ctx, noNet),
+    authFor: async (a) => a,
+    loadFolder: async (f) => (asked.push(f), folders[f] ?? ""),
+    onStep: () => {},
+    onVars: (c) => changes.push(c),
+    shouldStop: () => false,
+    sleep: async () => {},
+  });
+  const urls = sent.map((p) => resolveVars(p.url, p.vars));
+  assert.deepEqual(urls, [
+    "https://col.io/top", // the collection's
+    "https://shop.io/a?who=col&g=set by top", // its folder's first, then the collection's; the global as the script before left it
+    "https://shop2.io/b?count=1", // changed in its folder by the script before, and the count the first script added
+    "https://col.io/c?env=x", // another folder: the collection's again; the environment as the script before left it
+  ]);
+  assert.deepEqual(changes, [
+    { globals: "g: set by top", folders: [{ folder: "", text: "base: https://col.io\nwho: col\ncount: 1" }] },
+    { env: "env: x", folders: [{ folder: "shop", text: "base: https://shop2.io" }] },
+  ]);
+  assert.deepEqual([result.vars, result.globals], ["env: x", "g: set by top"]);
+  assert.equal(asked.length, new Set(asked).size, "each folder is read once");
 });

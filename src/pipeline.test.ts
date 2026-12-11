@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sendWithScripts } from "./pipeline.ts";
+import { joinScopes, splitScopes } from "./scopes.ts";
 import { execute, type ScriptContext, type ScriptResponseData } from "./scriptCore.ts";
 import { cleanHostRequest, cleanResult } from "./scriptMessages.ts";
 
@@ -120,8 +121,11 @@ test("worker results are forced into shape; garbage is rejected", () => {
   assert.deepEqual(cleanResult(messy, ctx), {
     error: "", tests: [{ name: "1", passed: false }, { name: "ok", passed: true, error: "e" }], logs: [{ level: "1", text: "[object Object]" }],
     request: { method: "PUT", url: "5", headers: "null", bodyType: "none", body: "undefined" },
-    env: { set: { good: "1" }, unset: ["a", "5"] }, local: { l: "true" }, next: undefined,
+    env: { set: { good: "1" }, unset: ["a", "5"] }, collection: { set: {}, unset: [] }, globals: { set: {}, unset: [] }, local: { l: "true" }, next: undefined,
   });
+  // The other scopes are cleaned the same way.
+  const scoped = cleanResult({ ...messy, collection: { set: { c: 1, "x:y": 2 }, unset: ["u", 3] }, globals: "junk" }, ctx);
+  assert.deepEqual([scoped?.collection, scoped?.globals], [{ set: { c: "1" }, unset: ["u", "3"] }, { set: {}, unset: [] }]);
   assert.equal(cleanResult({ ...messy, next: "Users/Get" }, ctx)?.next, "Users/Get");
   assert.equal(cleanResult({ ...messy, next: null }, ctx)?.next, null);
   assert.equal(cleanResult({ ...messy, next: 5 }, ctx)?.next, undefined);
@@ -172,4 +176,19 @@ test("a platform that can't read the challenge makes a 401 an error that says wh
   assert.equal(r.res, null);
   assert.match(r.error, /^The server answered 401, but a browser doesn.t let a web page read its Digest challenge/); // no "Error: " in front
   assert.equal(h.sent.length, 1);
+});
+
+test("a send sees every scope, and each script change goes back to its own", async () => {
+  const vars = joinScopes({ env: "token: env", folders: [{ folder: "Shop", text: "base: https://shop.io" }, { folder: "", text: "token: col\nversion: 1" }], globals: "agent: g" });
+  const { sent, call } = setup({
+    vars,
+    request: { ...base, url: "{{base}}/v{{version}}", headers: "X-Token: {{token}}\nX-Agent: {{agent}}" },
+    testScript: `pm.collectionVariables.set("version", "2"); pm.globals.set("seen", "yes"); pm.environment.set("last", pm.response.code);`,
+  });
+  const r = await call();
+  assert.equal(sent[0].vars, vars); // the engine fills {{...}} from all of it, environment first
+  const after = splitScopes(r.vars);
+  assert.equal(after.env, "token: env\nlast: 200");
+  assert.deepEqual(after.folders, [{ folder: "Shop", text: "base: https://shop.io" }, { folder: "", text: "token: col\nversion: 2" }]);
+  assert.equal(after.globals, "agent: g\nseen: yes");
 });
