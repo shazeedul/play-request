@@ -1241,3 +1241,47 @@ details.console pre {
 .c-error {
   color: var(--bad);
 }
+
+/* Where a send's time went: opened from the time next to the status, over what is below it. */
+details.timing {
+  position: relative;
+}
+
+details.timing summary {
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline dotted;
+}
+
+details.timing summary::-webkit-details-marker {
+  display: none;
+}
+
+.timing-box {
+  position: absolute;
+  top: 1.8em;
+  left: 0;
+  z-index: 5;
+  width: 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--main);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+
+.timing-box td.bar {
+  width: 130px;
+}
+
+.timing-box td.bar span {
+  display: block;
+  height: 8px;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.timing-box p {
+  margin: 6px 0 0;
+}

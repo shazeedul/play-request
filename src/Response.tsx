@@ -14,6 +14,8 @@ export type Res = {
   body: string;
   size: number;
   ms: number;
+  /** Where the time went, in ms: building the request, waiting for the answer (connecting and the server), reading the body. */
+  timing?: { prepare: number; wait: number; download: number };
 };
 
 export const formatSize = (n: number) =>
@@ -22,6 +24,40 @@ export const formatSize = (n: number) =>
 type View = "body" | "raw" | "preview" | "cookies" | "headers" | "script";
 
 const spansToNodes = (spans: Span[]) => spans.map((s, i) => (s.cls ? <span key={i} className={s.cls}>{s.text}</span> : s.text));
+
+const PARTS: ["prepare" | "wait" | "download", string, string][] = [
+  ["prepare", "Prepare", "building the request: variables, auth, reading files"],
+  ["wait", "Wait", "until the answer starts: finding the server, connecting (and TLS), and the server's own time"],
+  ["download", "Download", "reading the body"],
+];
+
+/** The time taken, and, opened, where it went. */
+function TimeTaken({ res }: { res: Res }) {
+  const t = res.timing;
+  if (!t) return <span>{res.ms} ms</span>;
+  const total = Math.max(t.prepare + t.wait + t.download, 0.1);
+  return (
+    <details className="timing">
+      <summary title="Where the time went">{res.ms} ms</summary>
+      <div className="timing-box">
+        <table>
+          <tbody>
+            {PARTS.map(([key, label, what]) => (
+              <tr key={key} title={what}>
+                <th scope="row">{label}</th>
+                <td className="bar">
+                  <span style={{ width: `${(t[key] / total) * 100}%` }} />
+                </td>
+                <td>{t[key].toFixed(1)} ms</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="hint">Wait runs until the answer starts: it holds finding the server, connecting (with TLS) and the server's own time, which can't be told apart here.</p>
+      </div>
+    </details>
+  );
+}
 
 /**
  * A response: its status line, then Body (formatted and coloured) / Raw (exactly what came) / Preview (a web page, shown
@@ -57,7 +93,7 @@ export function ResponseView({
         <strong className={res.status < 400 ? "ok" : "bad"}>
           {res.status} {res.statusText}
         </strong>
-        {showTime && <span>{res.ms} ms</span>}
+        {showTime && <TimeTaken res={res} />}
         <span>{formatSize(res.size)}</span>
         {actions}
       </div>

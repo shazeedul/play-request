@@ -198,3 +198,16 @@ test("a folder's settings are kept in the browser's store like the files of a co
   await host.saveFolder({ root: "demo", folder: "users", content: "" });
   assert.equal(await host.loadFolder("demo", "users"), "");
 });
+
+test("a send says where its time went: preparing it, waiting for the answer, reading the body", async () => {
+  const ticks = [100, 102.04, 152.04, 182.06]; // before preparing, sent, headers in, body read
+  let i = 0;
+  const host = createWebHost({
+    store: memoryStore(), prompt: () => null, openLink: () => {}, pageProtocol: () => "http:", download: () => {},
+    fetch: async () => new Response("ok"),
+    now: () => ticks[Math.min(i++, ticks.length - 1)],
+  });
+  const res = await host.send(base);
+  assert.deepEqual(res.timing, { prepare: 2, wait: 50, download: 30 });
+  assert.equal(res.ms, 80); // the wait and the download, as before
+});

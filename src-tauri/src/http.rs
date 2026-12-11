@@ -96,6 +96,21 @@ pub struct Res {
     body: String,
     size: usize,
     ms: u64,
+    timing: Timing,
+}
+
+/// Where the time of a send went, in milliseconds. `wait` runs from sending until the response headers arrive, so it
+/// holds finding the server, connecting (and TLS) and the server's own time; `download` is reading the body. `ms` is
+/// wait plus download, as before. The engine doesn't say how long DNS, the connection or TLS took on their own.
+#[derive(Serialize, Debug, Default, Clone, Copy)]
+pub struct Timing {
+    pub prepare: f64,
+    pub wait: f64,
+    pub download: f64,
+}
+
+fn ms_between(a: Instant, b: Instant) -> f64 {
+    (b.duration_since(a).as_secs_f64() * 10_000.0).round() / 10.0 // to a tenth of a millisecond
 }
 
 /// One client per combination of the two settings that belong to the connection (redirects, certificate check), so
@@ -442,6 +457,7 @@ fn new_boundary(parts: &[Part]) -> String {
 
 #[tauri::command]
 pub async fn send(req: Req) -> Result<Res, String> {
+    let begin = Instant::now();
     let request = build(&req, &read_from_disk)?;
     let client = client_for(&req.settings);
     let secs = req.settings.timeout_secs;
@@ -456,6 +472,7 @@ pub async fn send(req: Req) -> Result<Res, String> {
     let start = Instant::now();
     let work = async {
         let res = client.execute(request).await.map_err(failed)?;
+        let headers_at = Instant::now();
         let status = res.status();
         let headers = res
             .headers()
@@ -476,6 +493,11 @@ pub async fn send(req: Req) -> Result<Res, String> {
             // shortcut: binary and non-UTF-8 bodies show replacement characters; add a raw/download view later.
             body: String::from_utf8_lossy(&bytes).into_owned(),
             ms: start.elapsed().as_millis() as u64,
+            timing: Timing {
+                prepare: ms_between(begin, start),
+                wait: ms_between(start, headers_at),
+                download: ms_between(headers_at, Instant::now()),
+            },
         })
     };
     let Some(id) = req.id.clone() else {
@@ -1287,5 +1309,30 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(4));
         assert!(!CANCELS.lock().unwrap().contains_key("test-cancel"));
         cancel_send("never-sent".into()); // nothing to cancel is not an error
+    }
+
+    #[test]
+    fn the_time_is_split_into_waiting_for_the_answer_and_reading_the_body() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf);
+            std::thread::sleep(std::time::Duration::from_millis(300)); // the server thinks
+            s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nhello").unwrap();
+            s.flush().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(200)); // then the body comes slowly
+            s.write_all(b"world").unwrap();
+        });
+        let res = tauri::async_runtime::block_on(send(req("GET", &format!("http://{addr}/"), "", "none", "", ""))).unwrap();
+        assert_eq!(res.body, "helloworld");
+        let t = res.timing;
+        assert!(t.wait >= 290.0 && t.wait < 1500.0, "{t:?}");
+        assert!(t.download >= 190.0 && t.download < 1500.0, "{t:?}");
+        assert!(t.prepare >= 0.0 && t.prepare < 100.0, "{t:?}");
+        // the total is the wait and the download, as before
+        assert!((res.ms as f64 - (t.wait + t.download)).abs() <= 2.0, "{} vs {t:?}", res.ms);
     }
 }

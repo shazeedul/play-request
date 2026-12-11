@@ -150,3 +150,14 @@ test("an engine that rejects the request is passed on, whichever of the two call
   let n = 0;
   await assert.rejects(sendDigest(async () => { if (n++) throw "Request cancelled."; return reply(401, [["WWW-Authenticate", challenge]]); }, payload()), /Request cancelled\./);
 });
+
+test("a Digest answer's time holds both calls, part by part", async () => {
+  const t = (prepare: number, wait: number, download: number) => ({ prepare, wait, download });
+  const answers = [
+    { ...reply(401, [["WWW-Authenticate", challenge]], 30), timing: t(1, 20, 9) },
+    { ...reply(200, [], 50), timing: t(2, 40, 8) },
+  ];
+  let n = 0;
+  const res = await sendDigest(async () => answers[n++], payload());
+  assert.deepEqual([res.ms, res.timing], [80, t(3, 60, 17)]);
+});

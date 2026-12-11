@@ -18,6 +18,8 @@ type Deps = {
   openLink: (url: string) => void;
   /** `https:` or `http:`: an https page can't call an http address. */
   pageProtocol: () => string;
+  /** A clock in milliseconds (performance.now in a browser). */
+  now?: () => number;
   /** Hands a file to the browser's download. */
   download: (name: string, text: string) => void;
 };
@@ -46,7 +48,8 @@ export function describeFailure(e: unknown, url: string, pageProtocol: string, t
  * The web app's host: requests go out with the browser's fetch, so only servers that allow cross-origin calls answer.
  * Collections live in the browser's storage. Errors are plain text, like the desktop app's, so screens show them as is.
  */
-export function createWebHost(d: Deps): Host {
+export function createWebHost(deps: Deps): Host {
+  const d = { ...deps, now: deps.now ?? (() => performance.now()) };
   // Rust commands reject with a string; do the same, so no screen has to care which host it runs on.
   const text = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => {
     try {
@@ -60,13 +63,14 @@ export function createWebHost(d: Deps): Host {
     platform: { web: true, engine: false },
 
     send: text(async (req, signal) => {
+      const begin = d.now();
       const p = prepareRequest(req);
       if (filesIn(req).length) throw needsDesktop("Sending a file");
       const settings = cleanSettings(req.settings);
       if (signal?.aborted) throw CANCELLED;
       // The request's own timeout and the caller's cancel, whichever comes first. A browser can't skip the certificate check.
       const stops = [...(settings.timeoutSecs > 0 ? [AbortSignal.timeout(settings.timeoutSecs * 1000)] : []), ...(signal ? [signal] : [])];
-      const started = Date.now();
+      const started = d.now();
       try {
         const res = await d.fetch(p.url, {
           method: p.method,
@@ -77,10 +81,13 @@ export function createWebHost(d: Deps): Host {
         });
         // With "manual" a browser hides the redirect (status, headers and all) from the page.
         if (res.type === "opaqueredirect") throw REDIRECT_HIDDEN;
+        const headersAt = d.now(); // fetch resolves when the headers are in, before the body is read
         const bytes = new Uint8Array(await res.arrayBuffer());
+        const done = d.now();
+        const tenth = (n: number) => Math.round(n * 10) / 10;
         const headers: [string, string][] = [];
         res.headers.forEach((v, k) => headers.push([k, v])); // only the headers the server lets a web page see
-        return { status: res.status, statusText: statusText(res.status), headers, body: new TextDecoder().decode(bytes), size: bytes.length, ms: Date.now() - started };
+        return { status: res.status, statusText: statusText(res.status), headers, body: new TextDecoder().decode(bytes), size: bytes.length, ms: Math.round(done - started), timing: { prepare: tenth(started - begin), wait: tenth(headersAt - started), download: tenth(done - headersAt) } };
       } catch (e) {
         throw e === REDIRECT_HIDDEN ? REDIRECT_HIDDEN : describeFailure(e, p.url, d.pageProtocol(), settings.timeoutSecs);
       }

@@ -113,5 +113,9 @@ export async function sendDigest<P extends Payload, R extends Reply>(send: (p: P
     password: resolveVars(auth.password ?? "", payload.vars),
   });
   const second = await send({ ...payload, auth: NONE, headers: `${payload.headers}${payload.headers && !payload.headers.endsWith("\n") ? "\n" : ""}Authorization: ${authorization}` });
-  return { ...second, ms: first.ms + second.ms }; // what it took to get in, both calls
+  // What it took to get in: both calls, and both calls' parts.
+  type T = { prepare: number; wait: number; download: number };
+  const [a, b] = [(first as { timing?: T }).timing, (second as { timing?: T }).timing];
+  const timing = a && b ? { timing: { prepare: a.prepare + b.prepare, wait: a.wait + b.wait, download: a.download + b.download } } : {};
+  return { ...second, ms: first.ms + second.ms, ...timing };
 }
