@@ -49,3 +49,20 @@ export function applyVarChanges(text: string, { set, unset }: VarChanges): strin
   for (const [key, value] of Object.entries(set)) if (!done.has(key)) lines.push(`${key}: ${oneLine(value)}`);
   return lines.join("\n");
 }
+
+/**
+ * Variables text with every value hidden: `token: ••••••••`. Names, comments and blank lines stay as they are, so you can
+ * still see what is defined. The length of a value isn't given away.
+ */
+export function maskVars(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const t = line.trim();
+      if (!t || t.startsWith("//")) return line;
+      const colon = line.indexOf(":");
+      if (colon < 0) return line;
+      return line.slice(colon + 1).trim() ? `${line.slice(0, colon)}: ••••••••` : line;
+    })
+    .join("\n");
+}

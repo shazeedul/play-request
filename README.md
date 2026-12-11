@@ -93,7 +93,8 @@ A request sees, in this order (the first definition of a name wins): the active 
 environment), Collection variables (the collection's or a folder's, saved in its `folder.json`, so they travel with the
 collection in Git: keep secrets in an environment), and Globals. Scripts write to the right one: `pm.environment.set`,
 `pm.collectionVariables.set`, `pm.globals.set`. A Postman collection's own variables are imported as its collection variables.
-The command line takes globals with `-g` and writes them back with `--export-globals`.
+The command line takes globals with `-g` and writes them back with `--export-globals`. **Hide values** under any of these
+editors shows every value as dots, for sharing your screen.
 
 ## Auth
 

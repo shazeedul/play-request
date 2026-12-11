@@ -1170,3 +1170,22 @@ th {
   color: var(--dim);
   font-weight: 500;
 }
+
+/* Variables with their values hidden (Hide values): the names stay readable, the values don't. */
+.vars-editor pre.masked {
+  min-height: 4lh;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--dim);
+}
+
+.hide-values {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: 13px;
+}

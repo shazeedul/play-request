@@ -28,3 +28,9 @@ test("applyVarChanges edits in place, keeps comments, appends new, drops removed
   assert.equal(applyVarChanges("a: 1\nb: 2", { set: {}, unset: [] }), "a: 1\nb: 2");
   assert.equal(oneLine("x\r\n  y\n\nz"), "x y z");
 });
+
+test("maskVars hides every value but keeps names, comments and blank lines, and not how long a value is", async () => {
+  const { maskVars } = await import("./vars.ts");
+  assert.equal(maskVars("token: abc123\n// note: keep\n\nurl: https://x.io:8443/a\nempty:\n  key :  v  \nflag"), "token: ••••••••\n// note: keep\n\nurl: ••••••••\nempty:\n  key : ••••••••\nflag");
+  assert.equal(maskVars(""), "");
+});

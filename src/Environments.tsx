@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { folderName } from "./Collections";
 import { DYNAMIC_NAMES } from "./dynamic";
+import { VarsEditor } from "./VarsEditor";
 import { host } from "./host";
 import { foldersAbove, parseFolder, updateFolder } from "./inherit";
 
@@ -89,11 +90,11 @@ function FolderVariables({ root, name, version, onSaved }: { root: string; name:
         </button>
       </div>
       {text !== null && (
-        <textarea
-          aria-label="Collection variables"
+        <VarsEditor
+          label="Collection variables"
           placeholder={"baseUrl: https://api.example.com\n// every request below sees these, under the environment's"}
           value={text}
-          onChange={(e) => (setText(e.target.value), setMsg(null))}
+          onChange={(v) => (setText(v), setMsg(null))}
         />
       )}
       <p className="hint">
@@ -171,11 +172,11 @@ export function EnvironmentBar({
       </div>
       {open === "globals" && (
         <>
-          <textarea
-            aria-label="Globals"
+          <VarsEditor
+            label="Globals"
             placeholder={"userAgent: play-request\n// every request sees these, under its environment's and its collection's"}
             value={globals}
-            onChange={(e) => setGlobals(e.target.value)}
+            onChange={setGlobals}
           />
           <p className="hint">Every request in every collection sees these, below its environment and its collection. Kept in this app, not in a file.</p>
         </>
@@ -215,11 +216,11 @@ export function EnvironmentBar({
               {confirmDelete ? "Click again to delete" : "Delete"}
             </button>
           </div>
-          <textarea
-            aria-label="Variables"
+          <VarsEditor
+            label="Variables"
             placeholder={"baseUrl: https://api.example.com\n// lines starting with // are skipped\nUse as {{baseUrl}} in the URL, headers or body."}
             value={env.vars}
-            onChange={(e) => update({ vars: e.target.value })}
+            onChange={(vars) => update({ vars })}
           />
         </>
       )}
