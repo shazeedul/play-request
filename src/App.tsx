@@ -15,7 +15,9 @@ import { CommandBar } from "./CommandBar";
 import type { Command } from "./commands";
 import { cleanExamples } from "./examples";
 import { cleanSettings } from "./settings";
-import { Editor, EMPTY, NEW_NAME, type Start } from "./Editor";
+import { Editor, EMPTY, NEW_NAME, type Draft, type Start } from "./Editor";
+import { HistoryPanel, useHistory } from "./HistoryPanel";
+import { addEntry, type HistoryEntry } from "./history";
 import { TabStrip } from "./TabStrip";
 import { DEFAULT_RUN, useRun } from "./useRun";
 import * as T from "./openTabs";
@@ -48,6 +50,7 @@ function App() {
   const vars = envState.envs[envState.active]?.vars ?? "";
   const envName = envState.envs[envState.active]?.name ?? null;
   const [globals, setGlobals] = useGlobals();
+  const [history, setHistory] = useHistory();
   // Bumped when a folder's settings (its variables or auth) are saved, so editors read them again.
   const [folderVersion, setFolderVersion] = useState(0);
 
@@ -134,6 +137,15 @@ function App() {
     }
   }
 
+  /** A request from the history, in a new tab: not tied to a file, so saving it makes a new request (or asks for a new name). */
+  function openFromHistory(e: HistoryEntry) {
+    const r = e.request;
+    const draft = { ...EMPTY, method: r.method, url: r.url, headers: r.headers, bodyType: r.bodyType, body: r.body, auth: r.auth as Draft["auth"], settings: cleanSettings(r.settings) };
+    const root = e.root !== null && roots.includes(e.root) ? e.root : (roots[0] ?? null);
+    setTabs((s) => T.open(s, { root, saved: null, label: e.name ?? NEW_NAME, dirty: false, start: { draft, name: e.name ?? NEW_NAME } }));
+    setOpenMsg(e.bodyLeftOut ? "This request's body was too long to keep in the history, so it opens without one." : "");
+  }
+
   function closeTab(id: number) {
     const t = tabs.tabs.find((x) => x.id === id);
     if (t?.dirty) {
@@ -186,6 +198,7 @@ function App() {
         onNew={(root) => setTabs((s) => T.open(s, blankTab(root)))}
         onRun={showRunner}
         onMock={(root) => (setRunnerRoot(null), setMockRoot(root))}
+        footer={<HistoryPanel entries={history} onOpen={openFromHistory} onClear={() => setHistory([])} />}
         extra={
           <>
             <ImportButton
@@ -273,6 +286,7 @@ function App() {
             folderVersion={folderVersion}
             envName={envName}
             commitScopes={commitScopes}
+            onSent={(entry) => setHistory((h) => addEntry(h, entry))}
             onMeta={(p) => setTabs((s) => T.patch(s, t.id, p))}
             onSaved={() => setListVersion((v) => v + 1)}
           />

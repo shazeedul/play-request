@@ -73,6 +73,12 @@ then folder, then request), so the pass and fail results match. Auth stays inher
 is kept in its `folder.json`, and the requests that didn't set their own say "Inherit from parent". Whatever can't be
 imported (GraphQL bodies, some auth types) is listed in the summary.
 
+## History
+
+Every Send is kept under **History** in the sidebar, newest first, by day, with its status; search it, and click one to
+open it again in a new tab. It is kept in the app (not in your collections), the request as you typed it: the values of
+its `{{variables}}` are not kept. The last 300 sends are kept; Clear history empties it.
+
 ## Exporting
 
 **Export** next to a collection's name saves a copy in one file: **Postman v2.1** (opens in Postman and anything that reads

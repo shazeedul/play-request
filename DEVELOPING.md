@@ -50,6 +50,7 @@ src/                the UI and all shared logic (TypeScript)
   pipeline.ts       one send: pre-request script, send, test script
   digest.ts         Digest auth: sends, reads the 401 challenge, sends again with the answer (above `send`, so every platform
                     does it the same way);  inherit.ts: "Inherit from parent" and folder variables, from each folder.json
+  history.ts        the history of sends (what is kept, the limit, search, days);  HistoryPanel.tsx shows it
   scopes.ts         variable scopes: environment, folders (nearest first), collection, globals as one text with `//@scope`
                     marker lines (comments to every parser), split again so each script change goes back to its own scope
   scriptCore.ts     the pm.* script API; script.worker.ts runs it in a Web Worker

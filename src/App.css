@@ -110,11 +110,62 @@ aside .notes ul {
   white-space: nowrap;
 }
 
+/* The buttons stay together: when the name needs the room, they move under it as one row. */
+.collection-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
 .collection button {
-  padding: 0 8px;
+  padding: 0 6px;
   border-color: transparent;
   background: none;
   color: var(--dim);
+}
+
+/* Past sends, under the collections: by day, each a method, the URL as typed, its status and the time. */
+details.history {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+details.history summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details.history input[type="search"] {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 4px;
+}
+
+details.history h3 {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+details.history li button {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.h-method {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.h-url {
+  overflow-wrap: anywhere;
+}
+
+.h-time {
+  color: var(--faint);
 }
 
 /* The two ways to export a collection, under its name while Export is pressed. */

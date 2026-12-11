@@ -37,9 +37,11 @@ type Props = {
   onMock: (root: string) => void;
   /** Extra controls shown under the "Open collection folder" button. */
   extra?: ReactNode;
+  /** Shown under the collections (the history). */
+  footer?: ReactNode;
 };
 
-export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRun, onMock, extra }: Props) {
+export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRun, onMock, extra, footer }: Props) {
   // Request names per folder, or the error text if the folder can't be read.
   const [lists, setLists] = useState<Record<string, string[] | string>>({});
   const [note, setNote] = useState("");
@@ -118,34 +120,36 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
           <section key={root}>
             <div className="collection">
               <strong title={root}>{label}</strong>
-              <button type="button" title="Run this collection" aria-label={`Run ${label}`} onClick={() => onRun(root)}>
-                ▶
-              </button>
-              {engine && onDisk && (
-                <button type="button" title="Mock server from this collection's saved examples" aria-label={`Mock ${label}`} onClick={() => onMock(root)}>
-                  Mock
+              <span className="collection-actions">
+                <button type="button" title="Run this collection" aria-label={`Run ${label}`} onClick={() => onRun(root)}>
+                  ▶
                 </button>
-              )}
-              <button
-                type="button"
-                title="Save a copy of this collection in one file"
-                aria-label={`Export ${label}`}
-                aria-expanded={exportFor === root}
-                onClick={() => setExportFor(exportFor === root ? null : root)}
-              >
-                Export
-              </button>
-              <button type="button" title="New request" aria-label={`New request in ${label}`} onClick={() => onNew(root)}>
-                +
-              </button>
-              <button
-                type="button"
-                title={onDisk ? "Close (files stay on disk)" : "Close (the collection stays in this browser)"}
-                aria-label={`Close ${label}`}
-                onClick={() => setRoots(roots.filter((r) => r !== root))}
-              >
-                ×
-              </button>
+                {engine && onDisk && (
+                  <button type="button" title="Mock server from this collection's saved examples" aria-label={`Mock ${label}`} onClick={() => onMock(root)}>
+                    Mock
+                  </button>
+                )}
+                <button
+                  type="button"
+                  title="Save a copy of this collection in one file"
+                  aria-label={`Export ${label}`}
+                  aria-expanded={exportFor === root}
+                  onClick={() => setExportFor(exportFor === root ? null : root)}
+                >
+                  Export
+                </button>
+                <button type="button" title="New request" aria-label={`New request in ${label}`} onClick={() => onNew(root)}>
+                  +
+                </button>
+                <button
+                  type="button"
+                  title={onDisk ? "Close (files stay on disk)" : "Close (the collection stays in this browser)"}
+                  aria-label={`Close ${label}`}
+                  onClick={() => setRoots(roots.filter((r) => r !== root))}
+                >
+                  ×
+                </button>
+              </span>
             </div>
             {exportFor === root && (
               <div className="export-choices" role="group" aria-label={`Export ${label} as`}>
@@ -177,6 +181,7 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
           </section>
         );
       })}
+      {footer}
     </aside>
   );
 }

@@ -20,6 +20,7 @@ import { authForSend } from "./oauthFlow";
 import { folderVariables, resolveAuth, type Resolved } from "./inherit";
 import { scopeChanges, scopedVars, type FolderVars, type ScopeChanges } from "./scopes";
 import { InheritPanel } from "./InheritPanel";
+import type { HistoryEntry } from "./history";
 import { asBearer, fillVars, tokenStore } from "./oauth";
 import type { Tab } from "./openTabs";
 import { SettingsTab } from "./SettingsTab";
@@ -62,6 +63,7 @@ export function Editor({
   folderVersion: appFolderVersion,
   envName,
   commitScopes,
+  onSent,
   onMeta,
   onSaved,
 }: {
@@ -77,6 +79,8 @@ export function Editor({
   envName: string | null;
   /** Variables changed by scripts, saved where they belong (environment, globals, a folder's or the collection's). */
   commitScopes: (root: string | null, changes: ScopeChanges) => void;
+  /** A request was sent (for the history). */
+  onSent?: (entry: Omit<HistoryEntry, "bodyLeftOut">) => void;
   onMeta: (patch: Partial<Pick<Tab<Start>, "root" | "saved" | "label" | "dirty">>) => void;
   /** A request file was saved or deleted, so the sidebar lists must be read again. */
   onSaved: () => void;
@@ -261,6 +265,19 @@ export function Editor({
         if (envName === null && changes.env?.trim()) r.out.logs.push({ level: "info", text: 'Created the environment "Script variables" for variables set by scripts.' });
         if (saveRoot === null && changes.folders.length) r.out.logs.push({ level: "warn", text: "Collection variables set by the script were not kept: this request isn't in a collection." });
         commitScopes(saveRoot, changes);
+      }
+      // The history keeps what was sent as it is in the editor ({{variables}} as typed); a pre-request script that failed sent nothing.
+      if (r.res || r.error) {
+        onSent?.({
+          id: crypto.randomUUID(),
+          at: new Date().toISOString(),
+          request: { method: draft.method, url: draft.url, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth: draft.auth, settings: draft.settings },
+          root: saveRoot,
+          name: tab.saved,
+          status: r.res?.status ?? 0,
+          ms: r.res?.ms ?? 0,
+          ...(r.error ? { error: r.error } : {}),
+        });
       }
       setRes(r.res);
       setSentRequest({ method: draft.method, url: draft.url, bodyType: draft.bodyType, body: draft.body });
