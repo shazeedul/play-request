@@ -339,3 +339,13 @@ test("environment files, API wrapper, and clear errors", () => {
   assert.throws(() => parsePostman('{"hello":1}'), /not a Postman/);
   assert.throws(() => parsePostman("[]"), /not a Postman/);
 });
+
+test("collection variables that came with no value are named, so a request doesn't quietly go nowhere", () => {
+  const r = collection({
+    variable: [{ key: "local", value: "" }, { key: "server" }, { key: "set", value: "x" }, { key: "off", value: "", disabled: true }, { key: null, value: "", disabled: true }],
+    item: [{ name: "a", request: { url: "{{local}}/a" } }],
+  });
+  assert.deepEqual(r.folders?.[0].variables, "local: \nserver: \nset: x\n// off: ");
+  assert.deepEqual(notesOf(r), ["Collection variables with no value in the file: local, server. Postman exports a variable's initial value and keeps the current one to itself, so set them in Collection variables (or in an environment) before sending."]);
+  assert.deepEqual(notesOf(collection({ variable: [{ key: "a", value: "1" }], item: [] })), []);
+});

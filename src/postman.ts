@@ -104,6 +104,21 @@ export function parsePostman(source: string): Imported {
 }
 
 /** Environment/variable list as `key: value` lines; disabled ones become `//` comment lines, which this app skips. */
+/**
+ * A note naming the variables (as `key: value` lines) that came in with no value, or null when every one has one. Postman
+ * exports a variable's initial value and keeps the current one to itself, so a collection often arrives with its base URL
+ * empty, and every request would go nowhere until it is set.
+ */
+export function emptyVarsNote(lines: string): string | null {
+  const empty = lines
+    .split("\n")
+    .filter((l) => l.trim() && !l.trim().startsWith("//"))
+    .filter((l) => !l.slice(l.indexOf(":") + 1).trim())
+    .map((l) => l.slice(0, l.indexOf(":")).trim());
+  if (!empty.length) return null;
+  return `Collection variables with no value in the file: ${empty.join(", ")}. Postman exports a variable's initial value and keeps the current one to itself, so set them in Collection variables (or in an environment) before sending.`;
+}
+
 export function varLines(values: unknown[]): string {
   return values
     .filter(isObj)
@@ -209,6 +224,8 @@ function convertCollection(c: J): Imported {
   }
   if (importedFiles) notes.push(`${importedFiles} file(s) in request bodies are referenced by the path they had in Postman. Check that each is at that path on this computer (the desktop app and the command line read them; a browser can't).`);
   for (const [what, n] of formFieldNotes) notes.push(`${n} form field(s) ${what}.`);
+  const empty = emptyVarsNote(vars);
+  if (empty) notes.push(empty);
   const order = orderNote(requests.map((r) => r.path));
   if (order) notes.push(order);
 

@@ -2,7 +2,7 @@ import { parse as parseYaml } from "yaml";
 import type { Example } from "./examples.ts";
 import type { Auth } from "./Auth";
 import {
-  addScripts, bump, convertAuth, fileSafe, fillPathVars, formLines, inheritedScriptsNote, isObj, joinScripts, list, noScripts, oneLine,
+  addScripts, bump, emptyVarsNote, convertAuth, fileSafe, fillPathVars, formLines, inheritedScriptsNote, isObj, joinScripts, list, noScripts, oneLine,
   orderNote, text, varLines,
   type Imported, type RequestFile, type Scripts,
 } from "./postman.ts";
@@ -318,6 +318,8 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
     for (const [what, n] of counts.formNotes) notes.push(`${n} form field(s) ${what}.`);
     for (const [kind, n] of counts.otherKinds) notes.push(`${n} request(s) of kind "${kind}" were not imported; only HTTP requests are supported yet.`);
     if (counts.disabledQuery) notes.push(`${counts.disabledQuery} disabled query parameter(s) were left out of the URLs.`);
+    const empty = emptyVarsNote(variableLines(rootDef?.variables));
+    if (empty) notes.push(empty);
     const order = orderNote(requests.map((r) => r.path));
     if (order) notes.push(order);
     if (index === 0 && otherResources) notes.push(`${otherResources} file(s) kept beside requests (scripts and other resources) were not imported.`);

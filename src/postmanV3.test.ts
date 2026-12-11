@@ -272,6 +272,7 @@ test("what can't be imported is counted in the notes, and nothing is lost silent
     "1 form field(s) were left out: a file field with no file chosen.",
     '1 request(s) of kind "graphql-request" were not imported; only HTTP requests are supported yet.',
     "1 disabled query parameter(s) were left out of the URLs.",
+    "Collection variables with no value in the file: token. Postman exports a variable's initial value and keeps the current one to itself, so set them in Collection variables (or in an environment) before sending.",
     ORDER_NOTE,
     "1 file(s) kept beside requests (scripts and other resources) were not imported.",
   ]);
