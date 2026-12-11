@@ -20,6 +20,7 @@ import { authForSend } from "./oauthFlow";
 import { folderVariables, resolveAuth, type Resolved } from "./inherit";
 import { scopeChanges, scopedVars, type FolderVars, type ScopeChanges } from "./scopes";
 import { InheritPanel } from "./InheritPanel";
+import { shortcutFor } from "./keys";
 import type { HistoryEntry } from "./history";
 import { loggedSend, scriptLines, type ConsoleLine } from "./consoleLog";
 import { asBearer, fillVars, tokenStore } from "./oauth";
@@ -105,6 +106,7 @@ export function Editor({
   const [sending, setSending] = useState(false);
   // Cancels the send in progress (Send turns into Cancel while one is).
   const sendControl = useRef<AbortController | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   // Bumped when an OAuth 2.0 token is saved or cleared, so what depends on it is worked out again.
   const [tokenVersion, setTokenVersion] = useState(0);
   const saveRoot = tab.root ?? roots[0] ?? null;
@@ -215,13 +217,17 @@ export function Editor({
     }
   }
 
-  // Ctrl+S / Cmd+S saves the shown request. Re-subscribed every render so it always sees the latest draft.
+  // Ctrl+S saves the shown request, Ctrl+Enter sends it (Cmd on a Mac). Re-subscribed every render so it always sees the latest draft.
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      const s = shortcutFor(e);
+      if (s?.do === "save") {
         e.preventDefault();
         save();
+      } else if (s?.do === "send") {
+        e.preventDefault();
+        if (draft.url.trim() && !sendControl.current) formRef.current?.requestSubmit();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -314,7 +320,7 @@ export function Editor({
                 ))}
               </select>
             )}
-            <button type="button" onClick={save} title="Ctrl+S">
+            <button type="button" onClick={save} title="Save (Ctrl+S)">
               {dirty ? "Save •" : "Save"}
             </button>
             {tab.saved !== null && (
@@ -326,7 +332,7 @@ export function Editor({
           {fileMsg && <p className="error">{fileMsg}</p>}
         </section>
 
-        <form className="bar" onSubmit={send}>
+        <form className="bar" onSubmit={send} ref={formRef}>
           <select aria-label="Method" value={draft.method} onChange={(e) => set({ method: e.target.value })}>
             {/* An imported request may use a method that isn't in the list (PROPFIND, LINK...). */}
             {[...new Set([...METHODS, draft.method])].map((m) => (
@@ -361,7 +367,7 @@ export function Editor({
               Cancel
             </button>
           ) : (
-            <button type="submit" disabled={!draft.url.trim()}>
+            <button type="submit" disabled={!draft.url.trim()} title="Send (Ctrl+Enter)">
               Send
             </button>
           )}

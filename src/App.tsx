@@ -23,6 +23,7 @@ import { ConsolePanel } from "./ConsolePanel";
 import { TabStrip } from "./TabStrip";
 import { DEFAULT_RUN, useRun } from "./useRun";
 import * as T from "./openTabs";
+import { SHORTCUTS, shortcutFor } from "./keys";
 import "./App.css";
 
 const blankTab = (root: string | null): T.NewTab<Start> => ({ root, saved: null, label: NEW_NAME, dirty: false, start: { draft: EMPTY, name: NEW_NAME } });
@@ -63,6 +64,7 @@ function App() {
   const [tabs, setTabs] = useState(() => T.single(blankTab(null)));
   const shown = tabs.tabs.find((t) => t.id === tabs.active) ?? tabs.tabs[0];
   const [openMsg, setOpenMsg] = useState("");
+  const [info, setInfo] = useState(""); // a note to read, not a problem (the list of shortcuts)
   // A tab with unsaved edits asks before it closes, in-page: window.confirm is a silent "yes" in Tauri's webview.
   const [closeAsk, setCloseAsk] = useState<number | null>(null);
   const asking = tabs.tabs.find((t) => t.id === closeAsk && t.dirty);
@@ -90,16 +92,25 @@ function App() {
   // The command bar (Ctrl K): requests of every collection, and what else can be done from the keyboard.
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [listed, setListed] = useState<Record<string, string[]>>({});
+  // The app's shortcuts (keys.ts; Save and Send are the editor's). Re-subscribed every render so they see the current tabs.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPaletteOpen((o) => !o);
+      const s = shortcutFor(e);
+      if (!s || s.do === "save" || s.do === "send") return;
+      e.preventDefault();
+      if (s.do === "palette") setPaletteOpen((o) => !o);
+      else if (s.do === "newTab") setTabs((t) => T.open(t, blankTab(shown.root ?? roots[0] ?? null)));
+      else if (s.do === "closeTab") closeTab(shown.id);
+      else {
+        const at = tabs.tabs.findIndex((t) => t.id === tabs.active);
+        const to = s.do === "tab" ? s.n - 1 : (at + s.by + tabs.tabs.length) % tabs.tabs.length;
+        const tab = tabs.tabs[to];
+        if (tab) (setCloseAsk(null), setTabs((t) => T.select(t, tab.id)));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  });
   useEffect(() => {
     if (!paletteOpen) return;
     roots.forEach((root) =>
@@ -113,8 +124,9 @@ function App() {
     ? []
     : [
         ...roots.flatMap((root) => (listed[root] ?? []).map((n) => ({ id: `open:${root}:${n}`, label: n, hint: folderName(root), run: () => openRequest(root, n) }))),
-        { id: "new", label: "New request", hint: saveRoot ? folderName(saveRoot) : undefined, run: () => setTabs((s) => T.open(s, blankTab(saveRoot))) },
-        { id: "close", label: "Close this tab", run: () => closeTab(shown.id) },
+        { id: "new", label: "New request", hint: `Alt+N${saveRoot ? ` · ${folderName(saveRoot)}` : ""}`, run: () => setTabs((s) => T.open(s, blankTab(saveRoot))) },
+        { id: "close", label: "Close this tab", hint: "Alt+W", run: () => closeTab(shown.id) },
+        { id: "keys", label: "Keyboard shortcuts", run: () => setInfo(`Keyboard shortcuts: ${SHORTCUTS.map(([k, what]) => `${k} ${what.toLowerCase()}`).join("; ")}.`) },
         ...roots.flatMap((root) => [
           { id: `run:${root}`, label: `Run ${folderName(root)}`, hint: "all requests", run: () => runAll(root) },
           { id: `runner:${root}`, label: `Runner options for ${folderName(root)}`, run: () => showRunner(root) },
@@ -263,6 +275,14 @@ function App() {
           onNew={() => setTabs((s) => T.open(s, blankTab(shown.root ?? roots[0] ?? null)))}
         />
         {openMsg && <p className="error">{openMsg}</p>}
+        {info && (
+          <p className="hint" role="status">
+            {info}{" "}
+            <button type="button" onClick={() => setInfo("")}>
+              OK
+            </button>
+          </p>
+        )}
         {asking && (
           <p className="warn" role="alert">
             Unsaved changes to "{asking.label}".{" "}

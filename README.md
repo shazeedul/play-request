@@ -79,6 +79,19 @@ Every Send is kept under **History** in the sidebar, newest first, by day, with 
 open it again in a new tab. It is kept in the app (not in your collections), the request as you typed it: the values of
 its `{{variables}}` are not kept. The last 300 sends are kept; Clear history empties it.
 
+## Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| Ctrl+Enter | Send the request |
+| Ctrl+S | Save it |
+| Ctrl+K | Search or run a command |
+| Alt+N / Alt+W | New request tab / close this tab |
+| Alt+1 … Alt+9 | Go to tab 1 … 9 |
+| Alt+PageDown / Alt+PageUp | Next / previous tab |
+
+Cmd stands in for Ctrl on a Mac. They are the same in the web app: none of them is a key the browser keeps for itself.
+
 ## Timing
 
 Click the time next to a response’s status to see where it went: **Prepare** (building the request), **Wait** (until the
