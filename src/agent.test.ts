@@ -131,6 +131,7 @@ function hosts(o: { ready: boolean; answers?: Record<string, unknown> }) {
     prompt: () => "Demo",
     openLink: () => {},
     pageProtocol: () => "http:",
+    download: () => {},
   });
   const host: Host = withAgent(web, agent);
   return { host, agent, f, browserCalls, ready: o.ready ? agent.refresh() : Promise.resolve() };

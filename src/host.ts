@@ -46,6 +46,11 @@ export type Host = {
   pickFolder(title: string): Promise<string | null>;
   /** Asks the user for a file, and returns its full path; null if they cancel (or, in a browser, always: it has no paths to give). */
   pickFile(title: string): Promise<string | null>;
+  /**
+   * Saves `text` as a file: the desktop app asks where (suggesting `name`), a browser downloads it. Resolves to where it
+   * went, or null if the user cancelled.
+   */
+  saveFile(name: string, text: string): Promise<string | null>;
 
   /** OAuth authorization code: listen for the redirect, then wait for its code. Listening starts first so it can't arrive early. */
   oauthListen(port: number): Promise<number>;

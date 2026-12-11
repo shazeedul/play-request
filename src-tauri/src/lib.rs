@@ -28,6 +28,7 @@ pub fn run() {
             collections::delete_request,
             collections::load_folder,
             collections::save_folder,
+            collections::write_text_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

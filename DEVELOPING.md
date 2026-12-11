@@ -53,7 +53,8 @@ src/                the UI and all shared logic (TypeScript)
   scopes.ts         variable scopes: environment, folders (nearest first), collection, globals as one text with `//@scope`
                     marker lines (comments to every parser), split again so each script change goes back to its own scope
   scriptCore.ts     the pm.* script API; script.worker.ts runs it in a Web Worker
-  postman.ts        Postman v2.1 import;  curl.ts, snippets.ts: cURL import and code snippets
+  postman.ts        Postman v2.1 import;  postmanExport.ts: the export, its inverse (tested by importing what it writes);
+                    curl.ts, snippets.ts: cURL import and code snippets
   body.ts           what a response body is, its formatting and colouring, and the Preview page's safety policy;
                     cookies.ts reads Set-Cookie;  Response.tsx shows them (plain TypeScript, so desktop and web agree)
   host.ts           what the UI needs from its platform (the interface)
@@ -65,7 +66,8 @@ src/                the UI and all shared logic (TypeScript)
   *.test.ts         tests, next to the code they test
 cli/                the command-line runner (Node), using the same src/ logic
 src-tauri/          the desktop app's Rust side
-  src/http.rs       send and prepare_request;  collections.rs: request files and folder.json;  oauth.rs: the redirect listener
+  src/http.rs       send and prepare_request;  collections.rs: request files, folder.json, and write_text_file (an export,
+                    desktop only: the agent doesn't offer it);  oauth.rs: the redirect listener
   src/mock.rs       the local mock server;  lib.rs: registers every command
   src/agent.rs      the local agent: the same commands over 127.0.0.1 with a pairing code, and agent_start / agent_stop /
                     agent_status so the desktop app can run it itself;  src/bin/play-request-agent.rs starts it standalone

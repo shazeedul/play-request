@@ -158,7 +158,11 @@ function convertCollection(c: J): Imported {
         const sub = fileSafe(text(item.name) || "Untitled folder");
         const here = addScripts(scripts, `folder "${oneLine(text(item.name) || sub)}"`, scriptOf(item.event, "prerequest"), scriptOf(item.event, "test"));
         const path = folder ? `${folder}/${sub}` : sub;
-        if (explicit) folders.push({ path, auth: convertAuth(set, new Map(), new Set()) }); // counted and noted per request below
+        const folderVars = varLines(list(item.variable)); // Postman's schema allows them on a folder too
+        if (explicit || folderVars) {
+          // auth is counted and noted per request below
+          folders.push({ path, ...(explicit ? { auth: convertAuth(set, new Map(), new Set()) } : {}), ...(folderVars ? { variables: folderVars } : {}) });
+        }
         walk(item.item, path, own, settings, here);
         continue;
       }

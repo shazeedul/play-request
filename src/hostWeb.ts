@@ -6,6 +6,7 @@ import { filesIn, prepareRequest } from "./request.ts";
 import { cleanSettings, DEFAULT_SETTINGS } from "./settings.ts";
 import { statusText } from "./statusText.ts";
 import type { Host } from "./host";
+import { download } from "./download.ts";
 
 const REDIRECT_HIDDEN = "The server answered with a redirect, and a browser doesn't show a web page what a redirect says. Turn on Follow redirects in the request's Settings tab, or use the desktop app or the local agent.";
 
@@ -17,6 +18,8 @@ type Deps = {
   openLink: (url: string) => void;
   /** `https:` or `http:`: an https page can't call an http address. */
   pageProtocol: () => string;
+  /** Hands a file to the browser's download. */
+  download: (name: string, text: string) => void;
 };
 
 const needsDesktop = (what: string) => `${what} needs the desktop app or the local agent: a browser tab can't do it.`;
@@ -93,6 +96,8 @@ export function createWebHost(d: Deps): Host {
     // Collections here have no folder to pick: ask for a name, which creates the collection or reopens one closed earlier.
     pickFolder: async (title) => d.prompt(title)?.replace(/[\\/]+/g, "-").trim() || null,
     pickFile: async () => null, // a browser never tells a page where a file is on the disk
+    // A browser decides where a download goes (usually asking, or the Downloads folder); it doesn't tell the page.
+    saveFile: async (name, text) => (d.download(name, text), "your browser's downloads"),
 
     oauthListen: text(async () => {
       throw `${needsDesktop("OAuth 2.0 sign-in with the authorization code grant")} Client credentials work here if the provider allows browser calls.`;
@@ -133,6 +138,7 @@ export const host = withAgent(
     prompt: (message) => window.prompt(message),
     openLink: (url) => void window.open(url, "_blank", "noopener"),
     pageProtocol: () => location.protocol,
+    download,
   }),
   agent,
 );

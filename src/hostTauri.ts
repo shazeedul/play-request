@@ -1,5 +1,5 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { engineCalls, type Invoke } from "./engine.ts";
 import type { Host } from "./host";
@@ -9,6 +9,8 @@ type Deps = {
   invoke: Invoke;
   pickFolder: (title: string) => Promise<string | null>;
   pickFile: (title: string) => Promise<string | null>;
+  /** The save dialog: where to write a file suggested as `name`; null if cancelled. */
+  pickSavePath: (name: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;
 };
 
@@ -16,7 +18,7 @@ type Deps = {
  * The desktop app's host: each call is one Rust command in src-tauri/src (src/engine.ts). The Tauri pieces are passed in
  * so a test can check every call against the Rust signatures.
  */
-export function createTauriHost({ invoke, pickFolder, pickFile, openUrl }: Deps): Host {
+export function createTauriHost({ invoke, pickFolder, pickFile, pickSavePath, openUrl }: Deps): Host {
   return {
     platform: { web: false, engine: true },
     ...engineCalls(invoke),
@@ -25,6 +27,12 @@ export function createTauriHost({ invoke, pickFolder, pickFile, openUrl }: Deps)
     agentStop: () => invoke("agent_stop"),
     pickFolder,
     pickFile,
+    saveFile: async (name, text) => {
+      const path = await pickSavePath(name);
+      if (!path) return null;
+      await invoke("write_text_file", { path, content: text });
+      return path;
+    },
     openUrl,
   };
 }
@@ -39,6 +47,7 @@ export const host = createTauriHost({
     const file = await open({ directory: false, multiple: false, title });
     return typeof file === "string" ? file : null;
   },
+  pickSavePath: async (name) => (await save({ defaultPath: name, title: "Export", filters: [{ name: "JSON", extensions: ["json"] }] })) ?? null,
   openUrl,
 });
 

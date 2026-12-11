@@ -93,15 +93,18 @@ aside .notes ul {
   padding-left: 16px;
 }
 
+/* A collection's name and its buttons; the buttons move to a line of their own before the name is cut short. */
 .collection {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin-top: 12px;
 }
 
 .collection strong {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 10ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -112,6 +115,19 @@ aside .notes ul {
   border-color: transparent;
   background: none;
   color: var(--dim);
+}
+
+/* The two ways to export a collection, under its name while Export is pressed. */
+.export-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+
+.export-choices button {
+  padding: 2px 10px;
+  font-size: 13px;
 }
 
 aside ul {

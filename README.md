@@ -73,6 +73,13 @@ then folder, then request), so the pass and fail results match. Auth stays inher
 is kept in its `folder.json`, and the requests that didn't set their own say "Inherit from parent". Whatever can't be
 imported (GraphQL bodies, some auth types) is listed in the summary.
 
+## Exporting
+
+**Export** next to a collection's name saves a copy in one file: **Postman v2.1** (opens in Postman and anything that reads
+its format: requests in their folders, the auth and variables the collection and folders share, scripts, saved examples,
+the redirect and certificate settings) or **this app's format** (everything as saved, for importing here again). The
+desktop app asks where to save it; the web app downloads it. Tokens are never exported.
+
 ## Variables
 
 A request sees, in this order (the first definition of a name wins): the active **environment**, the variables of the

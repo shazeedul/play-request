@@ -171,6 +171,17 @@ pub fn save_folder(root: String, folder: String, content: String) -> Result<(), 
     fs::rename(&tmp, &path).map_err(io_err(&path))
 }
 
+/// Writes an exported file where the user chose in the save dialog. Only the desktop app has this command: the local agent
+/// doesn't offer it, so a web page can't write files through it.
+#[tauri::command]
+pub fn write_text_file(path: String, content: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    if !path.is_absolute() {
+        return Err(format!("{}: not a full path", path.display()));
+    }
+    fs::write(&path, content).map_err(io_err(&path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,6 +262,21 @@ mod tests {
         delete_request(r.clone(), s("users/b")).unwrap();
         assert_eq!(list_requests(r.clone()).unwrap(), ["a", "users/a"]);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn an_export_is_written_where_the_dialog_said_and_only_to_a_full_path() {
+        let dir = std::env::temp_dir().join(format!("play-request-export-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("My API.postman_collection.json");
+        write_text_file(file.to_string_lossy().into_owned(), "{\"a\":1}\n".into()).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{\"a\":1}\n");
+        write_text_file(file.to_string_lossy().into_owned(), "again".into()).unwrap(); // the dialog already asked about replacing it
+        assert_eq!(fs::read_to_string(&file).unwrap(), "again");
+        assert!(write_text_file("relative.json".into(), "x".into()).unwrap_err().contains("not a full path"));
+        let missing = dir.join("no such folder").join("x.json");
+        assert!(write_text_file(missing.to_string_lossy().into_owned(), "x".into()).is_err());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

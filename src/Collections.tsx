@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { makeBundle } from "./bundle";
-import { download } from "./download";
 import { host } from "./host";
 import { isFolderPath } from "./hostAgent";
 import { foldersAbove } from "./inherit";
 import { fileSafe } from "./postman";
+import { toPostman } from "./postmanExport";
 
 const KEY = "collections";
 
@@ -64,17 +64,33 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
     if (dir && !roots.includes(dir)) setRoots([...roots, dir]);
   }
 
-  // The web app keeps collections in the browser, so this is how a copy gets out: one file with every request.
-  async function exportCollection(root: string, label: string) {
+  // The collection whose export choices are open.
+  const [exportFor, setExportFor] = useState<string | null>(null);
+
+  /**
+   * A copy of a collection in one file: as a Postman Collection v2.1 (to open it in Postman or anything that reads
+   * Postman's format), or in this app's own format (how a collection kept in the browser gets out). The desktop app asks
+   * where to save it; a browser downloads it.
+   */
+  async function exportCollection(root: string, label: string, as: "postman" | "app") {
+    setExportFor(null);
     try {
       const names = await host.listRequests(root);
       const files = await Promise.all(names.map(async (path) => ({ path, text: await host.loadRequest(root, path) })));
-      // What the folders share (their auth) goes with it: every folder a request is in, and the collection itself.
-      const above = [...new Set(names.flatMap(foldersAbove))].sort();
+      // What the folders share (auth, variables) goes with it: every folder a request is in, and the collection itself.
+      const above = [...new Set(names.flatMap((n) => foldersAbove(n)))].sort();
       const folders = (await Promise.all(above.map(async (path) => ({ path, text: await host.loadFolder(root, path) })))).filter((f) => f.text.trim());
-      const { text, skipped } = makeBundle(label, files, folders);
-      download(`${fileSafe(label)}.play-request.json`, text);
-      setNote(`Exported ${label}: ${files.length - skipped.length} request(s).${skipped.length ? ` Left out because the file isn't valid JSON: ${skipped.join(", ")}.` : ""}`);
+      let out: { text: string; notes: string[] };
+      if (as === "postman") out = toPostman(label, files, folders);
+      else {
+        const { text, skipped } = makeBundle(label, files, folders);
+        out = { text, notes: skipped.length ? [`Left out because the file isn't valid JSON: ${skipped.join(", ")}.`] : [] };
+      }
+      const name = `${fileSafe(label)}${as === "postman" ? ".postman_collection.json" : ".play-request.json"}`;
+      const where = await host.saveFile(name, out.text);
+      if (where === null) return setNote("");
+      const what = as === "postman" ? "as a Postman Collection v2.1" : "as one file for this app";
+      setNote([`Exported ${label} (${names.length} request(s)) ${what} to ${where}.`, ...out.notes].join(" "));
     } catch (err) {
       setNote(String(err));
     }
@@ -110,11 +126,15 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
                   Mock
                 </button>
               )}
-              {!onDisk && (
-                <button type="button" title="Download this collection as one file" aria-label={`Export ${label}`} onClick={() => exportCollection(root, label)}>
-                  Export
-                </button>
-              )}
+              <button
+                type="button"
+                title="Save a copy of this collection in one file"
+                aria-label={`Export ${label}`}
+                aria-expanded={exportFor === root}
+                onClick={() => setExportFor(exportFor === root ? null : root)}
+              >
+                Export
+              </button>
               <button type="button" title="New request" aria-label={`New request in ${label}`} onClick={() => onNew(root)}>
                 +
               </button>
@@ -127,6 +147,16 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
                 ×
               </button>
             </div>
+            {exportFor === root && (
+              <div className="export-choices" role="group" aria-label={`Export ${label} as`}>
+                <button type="button" onClick={() => exportCollection(root, label, "postman")}>
+                  Postman v2.1
+                </button>
+                <button type="button" onClick={() => exportCollection(root, label, "app")}>
+                  This app's format
+                </button>
+              </div>
+            )}
             {typeof list === "string" ? (
               <p className="error">{list}</p>
             ) : (

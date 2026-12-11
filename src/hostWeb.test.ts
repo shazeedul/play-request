@@ -10,6 +10,7 @@ function webHost(o: { respond?: (url: string, init?: RequestInit) => Response | 
   const calls: Call[] = [];
   const opened: string[] = [];
   const prompts: string[] = [];
+  const downloads: [string, string][] = [];
   const host = createWebHost({
     store: memoryStore(),
     fetch: async (input, init) => {
@@ -19,9 +20,16 @@ function webHost(o: { respond?: (url: string, init?: RequestInit) => Response | 
     prompt: (m) => (prompts.push(m), o.typed === undefined ? null : o.typed),
     openLink: (u) => void opened.push(u),
     pageProtocol: () => o.protocol ?? "http:",
+    download: (name, text) => void downloads.push([name, text]),
   });
-  return { host, calls, opened, prompts };
+  return { host, calls, opened, prompts, downloads };
 }
+
+test("saving a file in a browser is a download, and says where it went", async () => {
+  const { host, downloads } = webHost();
+  assert.equal(await host.saveFile("My API.postman_collection.json", "{}"), "your browser's downloads");
+  assert.deepEqual(downloads, [["My API.postman_collection.json", "{}"]]);
+});
 const base = { method: "GET", url: "http://api.test/x", headers: "", bodyType: "none", body: "", vars: "" };
 /** What a call rejects with. (`assert.rejects` won't take a string that equals the rejection, so compare it directly.) */
 const failure = (p: Promise<unknown>) => p.then(() => assert.fail("should have been refused"), (e: unknown) => e);
@@ -174,8 +182,8 @@ test("what a browser tab can't do says so, and links open in a new tab", async (
 });
 
 test("the web host offers exactly what the desktop host does", () => {
-  const web = createWebHost({ store: memoryStore(), fetch, prompt: () => null, openLink: () => {}, pageProtocol: () => "http:" });
-  const desktop = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, pickFile: async () => null, openUrl: async () => {} });
+  const web = createWebHost({ store: memoryStore(), fetch, prompt: () => null, openLink: () => {}, pageProtocol: () => "http:", download: () => {} });
+  const desktop = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, pickFile: async () => null, pickSavePath: async () => null, openUrl: async () => {} });
   assert.deepEqual(Object.keys(web).sort(), Object.keys(desktop).sort());
 });
 
