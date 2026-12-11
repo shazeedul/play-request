@@ -18,6 +18,8 @@ import { cleanSettings } from "./settings";
 import { Editor, EMPTY, NEW_NAME, type Draft, type Start } from "./Editor";
 import { HistoryPanel, useHistory } from "./HistoryPanel";
 import { addEntry, type HistoryEntry } from "./history";
+import { addLines, type ConsoleLine } from "./consoleLog";
+import { ConsolePanel } from "./ConsolePanel";
 import { TabStrip } from "./TabStrip";
 import { DEFAULT_RUN, useRun } from "./useRun";
 import * as T from "./openTabs";
@@ -51,6 +53,9 @@ function App() {
   const envName = envState.envs[envState.active]?.name ?? null;
   const [globals, setGlobals] = useGlobals();
   const [history, setHistory] = useHistory();
+  // The console: every send this session, as it really went out, and what scripts printed (in memory only).
+  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
+  const log = (lines: ConsoleLine[]) => setConsoleLines((l) => addLines(l, lines));
   // Bumped when a folder's settings (its variables or auth) are saved, so editors read them again.
   const [folderVersion, setFolderVersion] = useState(0);
 
@@ -69,7 +74,7 @@ function App() {
   const saveRoot = shown.root ?? roots[0] ?? null;
 
   // The run bar follows a run while it goes on, wherever you are; otherwise it is for the collection you are working in.
-  const { run, start: startRun, stop: stopRun, clear: clearRun } = useRun(commitScopes);
+  const { run, start: startRun, stop: stopRun, clear: clearRun } = useRun(commitScopes, log);
   const barRoot = run?.running ? run.root : saveRoot;
 
   async function runAll(root: string) {
@@ -287,10 +292,12 @@ function App() {
             envName={envName}
             commitScopes={commitScopes}
             onSent={(entry) => setHistory((h) => addEntry(h, entry))}
+            onLog={log}
             onMeta={(p) => setTabs((s) => T.patch(s, t.id, p))}
             onSaved={() => setListVersion((v) => v + 1)}
           />
         ))}
+        <ConsolePanel lines={consoleLines} onClear={() => setConsoleLines([])} />
         {barRoot !== null && roots.includes(barRoot) && (
           <RunBar
             root={barRoot}

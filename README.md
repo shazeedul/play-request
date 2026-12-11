@@ -79,6 +79,12 @@ Every Send is kept under **History** in the sidebar, newest first, by day, with 
 open it again in a new tab. It is kept in the app (not in your collections), the request as you typed it: the values of
 its `{{variables}}` are not kept. The last 300 sends are kept; Clear history empties it.
 
+## Console
+
+The **Console** under the editors lists every request sent this session (from Send and from runs) as it really went out,
+variables filled in, with its answer; open one for the headers and bodies. What scripts print with `console.log` is there
+too. It is kept in memory only, until the app closes.
+
 ## Exporting
 
 **Export** next to a collection's name saves a copy in one file: **Postman v2.1** (opens in Postman and anything that reads

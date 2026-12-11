@@ -5,7 +5,7 @@ const KEY = "hideValues";
 const listeners = new Set<(on: boolean) => void>();
 
 /** Whether variable values are hidden: one setting for every editor, remembered across restarts. */
-function useHidden() {
+export function useHidden() {
   const [on, setOn] = useState(() => localStorage.getItem(KEY) === "on");
   useEffect(() => {
     listeners.add(setOn);

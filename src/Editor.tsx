@@ -21,6 +21,7 @@ import { folderVariables, resolveAuth, type Resolved } from "./inherit";
 import { scopeChanges, scopedVars, type FolderVars, type ScopeChanges } from "./scopes";
 import { InheritPanel } from "./InheritPanel";
 import type { HistoryEntry } from "./history";
+import { loggedSend, scriptLines, type ConsoleLine } from "./consoleLog";
 import { asBearer, fillVars, tokenStore } from "./oauth";
 import type { Tab } from "./openTabs";
 import { SettingsTab } from "./SettingsTab";
@@ -64,6 +65,7 @@ export function Editor({
   envName,
   commitScopes,
   onSent,
+  onLog,
   onMeta,
   onSaved,
 }: {
@@ -79,6 +81,8 @@ export function Editor({
   envName: string | null;
   /** Variables changed by scripts, saved where they belong (environment, globals, a folder's or the collection's). */
   commitScopes: (root: string | null, changes: ScopeChanges) => void;
+  /** Lines for the console: what went out and came back, and what scripts printed. */
+  onLog?: (lines: ConsoleLine[]) => void;
   /** A request was sent (for the history). */
   onSent?: (entry: Omit<HistoryEntry, "bodyLeftOut">) => void;
   onMeta: (patch: Partial<Pick<Tab<Start>, "root" | "saved" | "label" | "dirty">>) => void;
@@ -255,10 +259,11 @@ export function Editor({
         preScript: draft.preScript,
         testScript: draft.testScript,
         vars: before,
-        send: (payload) => host.send(payload, control.signal),
+        send: loggedSend((payload) => host.send(payload, control.signal), name.trim() || NEW_NAME, (line) => onLog?.([line])),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
         digestHidden: host.platform.web && !host.platform.engine,
       });
+      if (r.out.logs.length) onLog?.(scriptLines(r.out.logs, name.trim() || NEW_NAME));
       // Variables set by scripts are saved where they belong; with no environment selected, one is created for theirs.
       if (r.vars !== before) {
         const changes = scopeChanges(before, r.vars);

@@ -4,6 +4,8 @@ import { authForSend } from "./oauthFlow";
 import { runCollection, type RunOptions, type Step } from "./runner";
 import { runInWorker, scriptSend } from "./scripting";
 import type { ScopeChanges } from "./scopes";
+import { loggedSend, scriptLines, type ConsoleLine } from "./consoleLog";
+import { folderName } from "./Collections";
 import { withLocals } from "./vars";
 
 /** A run of a collection, from the first request to the end (or the error that stopped it). */
@@ -31,7 +33,7 @@ export const DEFAULT_RUN: RunOptions = { iterations: 1, delayMs: 0, stopOnFailur
  * The one run the app has at a time. It lives here, above the runner panel and the run bar, so the bar keeps showing
  * (and can stop) a run started from the panel or the command bar, and closing the panel does not end it.
  */
-export function useRun(commitVars: (root: string, changes: ScopeChanges) => void) {
+export function useRun(commitVars: (root: string, changes: ScopeChanges) => void, onLog?: (lines: ConsoleLine[]) => void) {
   const [run, setRun] = useState<RunState | null>(null);
   const stopping = useRef(false);
   const busy = useRef(false);
@@ -51,13 +53,15 @@ export function useRun(commitVars: (root: string, changes: ScopeChanges) => void
         vars,
         globals,
         options,
-        send: (payload) => host.send(payload),
+        send: loggedSend((payload) => host.send(payload), `Run: ${folderName(root)}`, (line) => onLog?.([line])),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
         authFor: authForSend,
         loadFolder: (folder) => host.loadFolder(root, folder),
         digestHidden: host.platform.web && !host.platform.engine,
-        onStep: (step) =>
-          setRun((r) => r && { ...r, steps: [...r.steps, step.res ? { ...step, res: { ...step.res, body: step.res.body.slice(0, KEEP_BODY) } } : step] }),
+        onStep: (step) => {
+          if (step.out.logs.length) onLog?.(scriptLines(step.out.logs, `Run: ${step.name}`));
+          setRun((r) => r && { ...r, steps: [...r.steps, step.res ? { ...step, res: { ...step.res, body: step.res.body.slice(0, KEEP_BODY) } } : step] });
+        },
         onVars: (changes) => commitVars(root, changes),
         shouldStop: () => stopping.current,
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
