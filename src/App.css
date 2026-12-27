@@ -1285,3 +1285,40 @@ details.timing summary::-webkit-details-marker {
 .timing-box p {
   margin: 6px 0 0;
 }
+
+/* Over the body: find in it, and save it as a file. */
+.body-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+
+.body-tools input[type="search"] {
+  flex: 0 1 240px;
+}
+
+.found-count {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+mark.found {
+  background: light-dark(#ffe58f, #6b5310);
+  color: inherit;
+}
+
+mark.found.current {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* A body that isn't text: what it is, and a picture shown as one. */
+.binary img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin-top: 8px;
+  background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+}

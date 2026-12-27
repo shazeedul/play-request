@@ -1,0 +1,88 @@
+# Builds the local agent (play-request-agent) for Windows, macOS and Linux, so the web app's users can download it
+# instead of building it with Rust. It runs only when you ask: push a tag like `agent-v0.1.0` (which also publishes the
+# three files as a GitHub release), or start it by hand from the Actions tab (the files are then kept with that run).
+name: Agent release
+
+on:
+  push:
+    tags: ["agent-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to publish the release when a tag was pushed
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            built: play-request-agent.exe
+            asset: play-request-agent-windows-x64.exe
+          - os: macos-latest
+            built: play-request-agent
+            asset: play-request-agent-macos-arm64
+          - os: ubuntu-22.04
+            built: play-request-agent
+            asset: play-request-agent-linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # The agent is built from the same crate as the desktop app, which links the system's web view and dialogs.
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev
+
+      - run: pnpm install --frozen-lockfile
+
+      # The crate embeds the app's built pages, so they have to exist even though the agent doesn't show them.
+      - run: pnpm build
+
+      - run: cargo build --release --bin play-request-agent --manifest-path src-tauri/Cargo.toml
+
+      - name: Name it for its system
+        shell: bash
+        run: cp "src-tauri/target/release/${{ matrix.built }}" "${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/agent-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: agent
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: agent/*
+          body: |
+            The local agent for the play-request web app: it lets the web app reach any server, send files, open
+            collection folders on your computer, run the mock server and sign in with OAuth.
+
+            Download the file for your system and run it; it prints a pairing code to paste into the web app's
+            Local agent panel. On macOS and Linux, make it runnable first: `chmod +x play-request-agent-*`. These
+            builds aren't signed, so Windows SmartScreen and macOS Gatekeeper ask before the first run (on macOS:
+            right-click, Open).

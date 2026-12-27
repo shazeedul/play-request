@@ -39,6 +39,10 @@ pnpm agent -- --port 5000  # another port (put the same one in the web app)
 pnpm agent -- --new-code   # a new pairing code (the web app has to be paired again)
 ```
 
+Without Rust, download it instead: the **Agent release** workflow (`.github/workflows/agent-release.yml`) builds it for
+Windows, macOS and Linux when a tag like `agent-v0.1.0` is pushed, and publishes the three files as a GitHub release. The
+same options work on the downloaded file (`play-request-agent --port 5000`).
+
 If you already run the desktop app you don't need the second program: open **Web app link** in its sidebar, press Turn on,
 and paste the code it shows into the web app. It is off until you turn it on, and it comes back on when the app starts if
 you left it on. The standalone agent and the desktop app share one pairing code, so you pair once whichever you use (only
@@ -73,10 +77,16 @@ then folder, then request), so the pass and fail results match. Auth stays inher
 is kept in its `folder.json`, and the requests that didn't set their own say "Inherit from parent". Whatever can't be
 imported (GraphQL bodies, some auth types) is listed in the summary.
 
+## Responses
+
+A response has Body (formatted and coloured), Raw, Preview (an HTML page, shown safely), Cookies and Headers. **Find in
+the body** searches the Body or Raw text (Enter for the next match). A body that isn’t text (a picture, a PDF, a zip) is
+kept as its bytes: a picture is shown as one, and **Save to file** saves any body exactly as it came.
+
 ## History
 
 Every Send is kept under **History** in the sidebar, newest first, by day, with its status; search it, and click one to
-open it again in a new tab. It is kept in the app (not in your collections), the request as you typed it: the values of
+open it again in a new tab. Ctrl+K finds them too: type part of a URL. It is kept in the app (not in your collections), the request as you typed it: the values of
 its `{{variables}}` are not kept. The last 300 sends are kept; Clear history empties it.
 
 ## Keyboard shortcuts

@@ -29,6 +29,7 @@ pub fn run() {
             collections::load_folder,
             collections::save_folder,
             collections::write_text_file,
+            collections::write_bytes_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

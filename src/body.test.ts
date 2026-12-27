@@ -82,3 +82,33 @@ test("a preview keeps the doctype first and forbids loading anything from the ne
   assert.match(previewDoc("<p>hi</p>"), /^<meta http-equiv="Content-Security-Policy"[^>]*><p>hi<\/p>$/);
   assert.match(previewDoc(""), /^<meta /);
 });
+
+test("a body that isn't text comes as base64 and text stays text; base64 goes both ways", async () => {
+  const { decodeBody, toBase64, fromBase64 } = await import("./body.ts");
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0xff]);
+  assert.deepEqual(decodeBody(png), { body: "", bodyBase64: "iVBORw0KGgoA/w==" });
+  assert.deepEqual(decodeBody(new TextEncoder().encode("héllo")), { body: "héllo" });
+  assert.deepEqual(fromBase64(toBase64(png)), png);
+  const big = new Uint8Array(200_000).map((_, i) => i % 251); // longer than one chunk of the conversion
+  assert.deepEqual(fromBase64(toBase64(big)), big);
+});
+
+test("a body is saved under the name the server gave, else 'response' with the type's extension", async () => {
+  const { fileNameFor } = await import("./body.ts");
+  const h = (...pairs: [string, string][]) => pairs;
+  assert.equal(fileNameFor(h(["Content-Disposition", 'attachment; filename="report 2026.pdf"'])), "report 2026.pdf");
+  assert.equal(fileNameFor(h(["content-disposition", "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.txt"])), "résumé.txt");
+  assert.equal(fileNameFor(h(["Content-Disposition", 'attachment; filename="../../etc/passwd"'])), "passwd"); // never a path
+  assert.equal(fileNameFor(h(["Content-Type", "image/png"])), "response.png");
+  assert.equal(fileNameFor(h(["Content-Type", "application/json; charset=utf-8"])), "response.json");
+  assert.equal(fileNameFor(h(["Content-Type", "application/x-mystery"])), "response.bin");
+  assert.equal(fileNameFor([]), "response.bin");
+});
+
+test("find marks every match, ignoring case, without overlaps", async () => {
+  const { findRanges } = await import("./body.ts");
+  assert.deepEqual(findRanges('{"Name": "ann", "name2": "ANN"}', "ann"), [[10, 13], [26, 29]]);
+  assert.deepEqual(findRanges("aaaa", "aa"), [[0, 2], [2, 4]]);
+  assert.deepEqual(findRanges("abc", ""), []);
+  assert.deepEqual(findRanges("abc", "x"), []);
+});

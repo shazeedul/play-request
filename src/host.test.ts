@@ -64,6 +64,7 @@ test("every host call names a registered Rust command with exactly its parameter
   await host.agentStart(47831);
   await host.agentStop();
   assert.equal(await host.saveFile("c.json", "{}"), "C:\\out\\c.json"); // the save dialog, then write_text_file
+  assert.equal(await host.saveFile("pic.png", new Uint8Array([1, 2])), "C:\\out\\pic.png"); // the save dialog, then write_bytes_file
 
   for (const { command, keys } of calls) {
     assert.ok(registered.has(command), `${command} is not in generate_handler!`);

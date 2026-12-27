@@ -2,6 +2,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { engineCalls, type Invoke } from "./engine.ts";
+import { toBase64 } from "./body.ts";
 import type { Host } from "./host";
 import type { Agent } from "./agent";
 
@@ -27,10 +28,11 @@ export function createTauriHost({ invoke, pickFolder, pickFile, pickSavePath, op
     agentStop: () => invoke("agent_stop"),
     pickFolder,
     pickFile,
-    saveFile: async (name, text) => {
+    saveFile: async (name, data) => {
       const path = await pickSavePath(name);
       if (!path) return null;
-      await invoke("write_text_file", { path, content: text });
+      if (typeof data === "string") await invoke("write_text_file", { path, content: data });
+      else await invoke("write_bytes_file", { path, base64: toBase64(data) });
       return path;
     },
     openUrl,

@@ -139,6 +139,13 @@ function App() {
           run: () => setEnvState((s) => ({ ...s, active: i })),
         })),
         ...(envState.active >= 0 ? [{ id: "env:none", label: "Use no environment", run: () => setEnvState((s) => ({ ...s, active: -1 })) }] : []),
+        // Past sends, last so the rest is seen first: type part of a URL or a status to find one, and open it again in a new tab.
+        ...history.map((e) => ({
+          id: `hist:${e.id}`,
+          label: `${e.request.method} ${e.request.url}`,
+          hint: `History · ${e.error ? "failed" : e.status} · ${new Date(e.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}${e.name ? ` · ${e.name}` : ""}`,
+          run: () => openFromHistory(e),
+        })),
       ];
 
   async function openRequest(root: string, n: string) {

@@ -182,6 +182,20 @@ pub fn write_text_file(path: String, content: String) -> Result<(), String> {
     fs::write(&path, content).map_err(io_err(&path))
 }
 
+/// Writes a saved response body (sent as base64) where the user chose in the save dialog. Desktop only, like write_text_file.
+#[tauri::command]
+pub fn write_bytes_file(path: String, base64: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64.as_bytes())
+        .map_err(|e| format!("Not valid base64: {e}"))?;
+    let path = PathBuf::from(path);
+    if !path.is_absolute() {
+        return Err(format!("{}: not a full path", path.display()));
+    }
+    fs::write(&path, bytes).map_err(io_err(&path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +290,18 @@ mod tests {
         assert!(write_text_file("relative.json".into(), "x".into()).unwrap_err().contains("not a full path"));
         let missing = dir.join("no such folder").join("x.json");
         assert!(write_text_file(missing.to_string_lossy().into_owned(), "x".into()).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn saved_bytes_are_the_bytes_sent() {
+        let dir = std::env::temp_dir().join(format!("play-request-bytes-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("pic.png");
+        write_bytes_file(file.to_string_lossy().into_owned(), "iVBORw0KGgr/AA==".into()).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0]);
+        assert!(write_bytes_file(file.to_string_lossy().into_owned(), "not base64!".into()).unwrap_err().contains("Not valid base64"));
+        assert!(write_bytes_file("rel.png".into(), "AA==".into()).unwrap_err().contains("not a full path"));
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
@@ -97,6 +98,10 @@ pub struct Res {
     size: usize,
     ms: u64,
     timing: Timing,
+    /// A body that isn't text (a picture, a PDF, a zip) as base64, with `body` left empty: as text it would only be
+    /// replacement characters, and the app shows it, or saves it, from the bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    body_base64: Option<String>,
 }
 
 /// Where the time of a send went, in milliseconds. `wait` runs from sending until the response headers arrive, so it
@@ -485,13 +490,17 @@ pub async fn send(req: Req) -> Result<Res, String> {
             })
             .collect();
         let bytes = res.bytes().await.map_err(failed)?;
+        let (text, binary) = match std::str::from_utf8(&bytes) {
+            Ok(t) => (Some(t.to_string()), None),
+            Err(_) => (None, Some(base64::engine::general_purpose::STANDARD.encode(&bytes))),
+        };
         Ok::<Res, String>(Res {
             status: status.as_u16(),
             status_text: status.canonical_reason().unwrap_or_default().to_string(),
             headers,
             size: bytes.len(),
-            // shortcut: binary and non-UTF-8 bodies show replacement characters; add a raw/download view later.
-            body: String::from_utf8_lossy(&bytes).into_owned(),
+            body: text.unwrap_or_default(),
+            body_base64: binary,
             ms: start.elapsed().as_millis() as u64,
             timing: Timing {
                 prepare: ms_between(begin, start),
@@ -1334,5 +1343,29 @@ mod tests {
         assert!(t.prepare >= 0.0 && t.prepare < 100.0, "{t:?}");
         // the total is the wait and the download, as before
         assert!((res.ms as f64 - (t.wait + t.download)).abs() <= 2.0, "{} vs {t:?}", res.ms);
+    }
+
+    #[test]
+    fn a_body_that_is_not_text_comes_as_base64_and_text_stays_text() {
+        use std::io::{Read, Write};
+        let png: Vec<u8> = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0xff];
+        let serve = |body: Vec<u8>, kind: &'static str| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            std::thread::spawn(move || {
+                let (mut s, _) = listener.accept().unwrap();
+                let _ = s.read(&mut [0u8; 4096]);
+                s.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n\r\n", body.len()).as_bytes()).unwrap();
+                s.write_all(&body).unwrap();
+            });
+            format!("http://{addr}/")
+        };
+        let res = tauri::async_runtime::block_on(send(req("GET", &serve(png.clone(), "image/png"), "", "none", "", ""))).unwrap();
+        assert_eq!(res.body, "");
+        assert_eq!(res.size, png.len());
+        let back = base64::engine::general_purpose::STANDARD.decode(res.body_base64.unwrap()).unwrap();
+        assert_eq!(back, png);
+        let text = tauri::async_runtime::block_on(send(req("GET", &serve("héllo".as_bytes().to_vec(), "text/plain"), "", "none", "", ""))).unwrap();
+        assert_eq!((text.body.as_str(), text.body_base64), ("héllo", None));
     }
 }

@@ -1,5 +1,50 @@
 import { pretty } from "./pretty.ts";
 
+/** Bytes as base64 and back, in a browser and in Node alike. */
+export function toBase64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+/** A body as the engine reports it: text, or (when it isn't text) its bytes as base64 and no text. */
+export function decodeBody(bytes: Uint8Array): { body: string; bodyBase64?: string } {
+  try {
+    return { body: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return { body: "", bodyBase64: toBase64(bytes) };
+  }
+}
+
+const EXTENSIONS: Record<string, string> = {
+  "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg", "image/bmp": "bmp",
+  "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico", "application/pdf": "pdf", "application/zip": "zip", "application/gzip": "gz",
+  "application/json": "json", "text/plain": "txt", "text/html": "html", "text/csv": "csv", "application/xml": "xml", "text/xml": "xml",
+};
+
+/** The name to save a response body as: the one the server gave (Content-Disposition), else "response" with the type's extension. */
+export function fileNameFor(headers: [string, string][]): string {
+  const disposition = headers.find(([k]) => k.toLowerCase() === "content-disposition")?.[1] ?? "";
+  const star = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition)?.[1];
+  const given = (star ? decodeURIComponent(star.trim().replace(/^"|"$/g, "")) : plain?.trim()) ?? "";
+  const safe = given.split(/[\\/]/).pop()?.replace(/[:*?"<>|\u0000-\u001f]/g, "-").trim();
+  if (safe && safe !== "." && safe !== "..") return safe;
+  const type = (headers.find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "").split(";")[0].trim().toLowerCase();
+  return `response.${EXTENSIONS[type] ?? "bin"}`;
+}
+
+/** Where `query` is in `text`, ignoring case: [start, end) of each match, in order, none overlapping. */
+export function findRanges(text: string, query: string): [number, number][] {
+  if (!query) return [];
+  const hay = text.toLowerCase();
+  const needle = query.toLowerCase();
+  const out: [number, number][] = [];
+  for (let i = hay.indexOf(needle); i >= 0 && out.length < 10_000; i = hay.indexOf(needle, i + needle.length)) out.push([i, i + needle.length]);
+  return out;
+}
+
 /** What a response body is, for formatting and colouring. */
 export type Kind = "json" | "xml" | "html" | "text";
 

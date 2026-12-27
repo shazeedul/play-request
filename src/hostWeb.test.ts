@@ -10,7 +10,7 @@ function webHost(o: { respond?: (url: string, init?: RequestInit) => Response | 
   const calls: Call[] = [];
   const opened: string[] = [];
   const prompts: string[] = [];
-  const downloads: [string, string][] = [];
+  const downloads: [string, string | Uint8Array][] = [];
   const host = createWebHost({
     store: memoryStore(),
     fetch: async (input, init) => {
@@ -210,4 +210,13 @@ test("a send says where its time went: preparing it, waiting for the answer, rea
   const res = await host.send(base);
   assert.deepEqual(res.timing, { prepare: 2, wait: 50, download: 30 });
   assert.equal(res.ms, 80); // the wait and the download, as before
+});
+
+test("in a browser too, a body that isn't text comes as base64, and a file to save can be bytes", async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0xff]);
+  const { host, downloads } = webHost({ respond: () => new Response(png, { headers: { "content-type": "image/png" } }) });
+  const res = await host.send(base);
+  assert.deepEqual([res.body, res.bodyBase64, res.size], ["", "iVBORwD/", 6]);
+  await host.saveFile("pic.png", png);
+  assert.deepEqual(downloads.at(-1), ["pic.png", png]);
 });

@@ -50,7 +50,7 @@ export type Host = {
    * Saves `text` as a file: the desktop app asks where (suggesting `name`), a browser downloads it. Resolves to where it
    * went, or null if the user cancelled.
    */
-  saveFile(name: string, text: string): Promise<string | null>;
+  saveFile(name: string, data: string | Uint8Array): Promise<string | null>;
 
   /** OAuth authorization code: listen for the redirect, then wait for its code. Listening starts first so it can't arrive early. */
   oauthListen(port: number): Promise<number>;
