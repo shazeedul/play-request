@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Play Request sign-in</title>
+  </head>
+  <body>
+    <p id="said">Passing the sign-in back to Play Request…</p>
+    <script>
+      // Only pages of this site can hear this channel; the app checks the state before using the code.
+      new BroadcastChannel("play-request-oauth").postMessage(location.href);
+      history.replaceState(null, "", location.pathname);
+      document.getElementById("said").textContent = "Done. You can close this tab and go back to Play Request.";
+      window.close();
+    </script>
+  </body>
+</html>

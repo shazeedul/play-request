@@ -48,7 +48,7 @@ before(async () => {
       json(200, { path: url });
     });
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 after(() => {
@@ -484,4 +484,35 @@ test("a Postman collection's own variables are there together with an environmen
   const r = await cli(["run", postman, "-e", env, "--no-color"]);
   assert.equal(r.code, 0, r.out + r.err);
   assert.deepEqual(urls(), ["/user/from-collection-env"]);
+});
+
+test("lint names what would fail without sending anything", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pr-lint-"));
+  try {
+    writeFileSync(join(dir, "good.req.json"), JSON.stringify({ url: "http://x", bodyType: "json", body: '{"a": {{n}}}', testScript: "await 1;" }));
+    assert.deepEqual([(await cli(["lint", dir])).code], [0]);
+    writeFileSync(join(dir, "bad.req.json"), JSON.stringify({ url: "", bodyType: "json", body: "{", preScript: "if (" }));
+    const { code, out } = await cli(["lint", dir]);
+    assert.equal(code, 1);
+    for (const what of [/bad: no URL/, /bad: the JSON body/, /bad: the pre-request script/, /2 request\(s\), 3 problem/]) assert.match(out, what);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("request sends one request and fails on an error status", async () => {
+  const server = createHttp((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => res.writeHead(req.url === "/no" ? 404 : 200).end(`${req.method} ${req.headers["x-a"]} ${body}`));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    const sent = await cli(["request", "{{base}}/yes", "--env-var", `base=${url}`, "-H", "x-a: 1", "--body", "hi"]);
+    assert.deepEqual([sent.code, sent.out], [0, "POST 1 hi"]);
+    assert.equal((await cli(["request", `${url}/no`])).code, 1);
+  } finally {
+    server.close();
+  }
 });

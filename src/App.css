@@ -1361,3 +1361,50 @@ aside li summary {
 aside li summary:hover {
   background: var(--raised);
 }
+
+/* Method labels in the tree. */
+.method {
+  display: inline-block;
+  min-width: 3.4em;
+  margin-right: 4px;
+  font: 600 10px var(--mono);
+  color: var(--faint);
+}
+.method[data-method="GET"] {
+  color: var(--ok);
+}
+.method[data-method="POST"] {
+  color: var(--warn);
+}
+.method[data-method="PUT"],
+.method[data-method="PATCH"] {
+  color: var(--tk-lit);
+}
+.method[data-method="DELETE"] {
+  color: var(--bad);
+}
+
+/* A folder's own buttons sit at the end of its row and show when it is pointed at or focused. */
+aside li.folder {
+  position: relative;
+}
+.folder-actions {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  opacity: 0;
+}
+aside li.folder:hover > .folder-actions,
+.folder-actions:focus-within {
+  opacity: 1;
+}
+aside li .folder-actions button {
+  width: auto;
+  padding: 0 5px;
+}
+aside li.folder > form input {
+  width: 100%;
+}
+aside select.theme {
+  margin-top: 12px;
+}

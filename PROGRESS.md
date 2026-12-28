@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after fixing exported URLs with path variables (Postman showed none); comparison with real Postman is waiting on its results.
+**Last updated:** 2026-12-28, after Web v1 without the agent, the CLI request and lint commands, and the sidebar polish.
 
 ## Now
 
@@ -19,6 +19,9 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
+| Web v1 without the agent | Real folders (File System Access), OAuth authorization code through a callback page, install and offline cache | Tests; folder read and save and the callback page checked in the in-app browser with its private file system. Not checked: the folder chooser and offline cache (that browser has neither), a sign-in with a real provider |
+| CLI `request` and `lint` | One request from the command line; checks a collection without sending; a GitHub Action example | TypeScript tests; the Action example has not run on GitHub |
+| UI polish | Theme switch, open requests restored, method labels, new request and rename on a folder | Tests and the web build; not yet the desktop app |
 | Folder tree | The sidebar shows each collection as folders and requests, built from the request names; folders open and close, the open request’s folders open by themselves, and a collection folds away by its name | A TypeScript test; checked in the web build, not yet in the desktop app |
 | Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; all four builds and the draft release passed on GitHub (tag `v0.1.0`); the local Windows `-setup.exe` installs and the app starts, the others are not yet run |
 | Params tab and environment export | Query parameters edited as rows (the URL stays the record of them); values for `:name` path segments, saved as `pathVars`, filled in at send (Send, runner, command line, code snippets) and no longer baked into the URL by Postman imports; an environment exports as a Postman environment file | 283 TypeScript tests; params and path value sent correctly in the desktop app and web build; export checked in the web build only (the desktop save dialog was not driven) |
@@ -103,23 +106,23 @@ app does; on its own, a browser can't:
 | Digest auth | Works | Works | Only with servers that expose `WWW-Authenticate` to browser pages (CORS): a browser hides the challenge otherwise, and the error says so |
 | Showing a redirect (Follow redirects off) | Shows the 3xx | Shows the 3xx | An explained error |
 | Mock server | Yes | Yes | No |
-| OAuth 2.0 authorization code | Yes | Yes (the agent listens for the redirect) | No (client credentials only) |
-| Collections | A folder on disk | A folder on disk (native folder dialog), or kept in the browser | Kept in the browser (export / import as one file) |
-| Open the same project files in Git | Yes | Yes, with a folder | Only through export |
+| OAuth 2.0 authorization code | Yes | Yes (the agent listens for the redirect) | Yes, through the app's callback page, if the provider allows browser calls (CORS) |
+| Collections | A folder on disk | A folder on disk (native folder dialog), or kept in the browser | A folder on disk in Chrome and Edge, else kept in the browser (export / import as one file) |
+| Open the same project files in Git | Yes | Yes, with a folder | With a folder (Chrome, Edge), else only through export |
 
 Still open: with the desktop app the agent is one switch (Web app link in its sidebar); without the desktop app it has to be
-started by hand (`pnpm agent`, needs Rust) or downloaded from a release once the agent release workflow has run (push a tag `agent-v*`); without it a
-browser that has the File System Access API could still open real folders (not built); an OAuth callback page would let the
-authorization-code grant work without the agent (not built). Everything else (editor, tabs, run bar, command bar, settings,
+started by hand (`pnpm agent`, needs Rust) or downloaded from a release once the agent release workflow has run (push a tag `agent-v*`); Installing the web
+app as a PWA has no desktop counterpart (the desktop app is installed already). Everything else (editor, tabs, run bar, command bar, settings,
 Cancel, imports, runner, scripts, variables) is the same code on both.
 
 ## Next
 
 | Order | Task | From |
 |---|---|---|
-| 1 | Compare with real Postman: run one collection that uses OAuth 2.0 and test scripts in both (here it matches the expected results, not yet Postman's own).  Push a tag `agent-v0.1.0` to try the agent release workflow on GitHub | MVP |
-| 2 | Rest of Web v1 that needs no agent: File System Access folders (a real folder where the browser has it), an OAuth callback page, PWA install | Web v1 |
-| 3 | CLI follow-ups: `request` and `lint` commands, a GitHub Action example, publishing to npm | v1 |
-| 4 | Deck polish, if wanted: a manual light/dark switch, open tabs kept across a restart, the runner and mock panels in the Deck look; in the folder tree: method labels, a folder’s own new-request and rename actions, remembering which folders were open | UI |
+| 1 | Compare with real Postman: run one collection that uses OAuth 2.0 and test scripts in both | MVP |
+| 2 | Push a tag `agent-v0.1.0` to try the agent release workflow (it publishes a release at once, so it waits for a yes) | MVP |
+| 3 | Check this round in the desktop app; try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
+| 4 | Publish the CLI to npm (needs an npm account; the package is marked private) | v1 |
+| 5 | Cookie jar: send back the cookies a response sets, as Postman does (needs the `cookie_store` crate) | v1 |
 
 The order is a suggestion; change it when priorities change.

@@ -184,7 +184,9 @@ test("what a browser tab can't do says so, and links open in a new tab", async (
 test("the web host offers exactly what the desktop host does", () => {
   const web = createWebHost({ store: memoryStore(), fetch, prompt: () => null, openLink: () => {}, pageProtocol: () => "http:", download: () => {} });
   const desktop = createTauriHost({ invoke: async () => undefined as never, pickFolder: async () => null, pickFile: async () => null, pickSavePath: async () => null, openUrl: async () => {} });
-  assert.deepEqual(Object.keys(web).sort(), Object.keys(desktop).sort());
+  // Only a browser needs these: the desktop app opens folders and listens for OAuth redirects by itself.
+  const browserOnly = ["allowFolder", "oauthRedirect", "openDiskFolder"];
+  assert.deepEqual(Object.keys(web).filter((k) => !browserOnly.includes(k)).sort(), Object.keys(desktop).sort());
 });
 
 test("a folder's settings are kept in the browser's store like the files of a collection", async () => {

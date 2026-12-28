@@ -1,0 +1,34 @@
+# Runs a collection on every push. Copy to .github/workflows/api-tests.yml in the repository that holds your collection,
+# and change the two paths. The command line isn't on npm yet, so the steps check play-request out and run it from source.
+name: API tests
+
+on: [push]
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: shazeedul/play-request
+          path: play-request
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: pnpm install --frozen-lockfile
+        working-directory: play-request
+
+      - run: node play-request/cli/main.ts lint ./my-collection
+
+      # Keep secrets in the repository's Actions secrets, not in the environment file.
+      - run: node play-request/cli/main.ts run ./my-collection -e ./ci.env --env-var "token=$API_TOKEN" -r cli,junit
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}

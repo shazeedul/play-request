@@ -5,6 +5,7 @@ import { runCollection, type Step } from "../src/runner.ts";
 import { oneLine } from "../src/vars.ts";
 import { makeAuthFor } from "./auth.ts";
 import { UsageError } from "./errors.ts";
+import { lint } from "./lint.ts";
 import { openCollection, readData, readEnvironment } from "./inputs.ts";
 import { formatStep, formatSummary, jsonReport, junitReport } from "./report.ts";
 import { makeRun } from "./scripts.ts";
@@ -14,6 +15,11 @@ const HELP = `play-request: run a collection from the command line
 
 Usage:
   play-request run <collection> [options]
+  play-request request <url> [-X <method>] [-H "Name: value"] [--body <text>] [-i] [-e <file>] [--env-var <key=value>] [-g <file>]
+  play-request lint <collection>
+
+\`request\` sends one request and prints the response body (-i adds the status and headers); it fails on a 4xx or 5xx.
+\`lint\` checks a collection's files, JSON bodies and script syntax without sending anything.
 
 <collection> is a collection folder (the app's own format), a Postman Collection v3 folder (YAML files), or a Postman collection .json file.
 
@@ -49,6 +55,47 @@ function whole(name: string, value: string | undefined, fallback: number, min: n
   return n;
 }
 
+/** `--env-var key=value` pairs as environment lines. */
+const envVars = (pairs: string[] = []) =>
+  pairs.map((pair) => {
+    const eq = pair.indexOf("=");
+    if (eq < 1) throw new UsageError(`--env-var takes key=value, not "${pair}".`);
+    return `${pair.slice(0, eq).trim()}: ${oneLine(pair.slice(eq + 1))}`;
+  });
+
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+type One = { method?: string; header?: string[]; body?: string; include?: boolean; environment?: string; globals?: string; "env-var"?: string[] };
+
+/** The `request` command. */
+async function sendOne(url: string, values: One): Promise<number> {
+  const vars = [...envVars(values["env-var"]), values.environment ? readEnvironment(values.environment) : "", values.globals ? readEnvironment(values.globals) : ""];
+  let res;
+  try {
+    res = await send({
+      method: (values.method ?? (values.body === undefined ? "GET" : "POST")).toUpperCase(),
+      url,
+      headers: (values.header ?? []).join("\n"),
+      bodyType: values.body === undefined ? "none" : isJson(values.body) ? "json" : "text",
+      body: values.body ?? "",
+      vars: vars.filter(Boolean).join("\n"),
+    });
+  } catch (e) {
+    process.stderr.write(`play-request: ${e instanceof Error ? e.message : String(e)}\n`);
+    return 1;
+  }
+  if (values.include) process.stdout.write([`${res.status} ${res.statusText}`, ...res.headers.map(([k, v]) => `${k}: ${v}`), "", ""].join("\n"));
+  process.stdout.write(res.body);
+  return res.status >= 400 ? 1 : 0;
+}
+
 async function main(argv: string[]): Promise<number> {
   let args;
   try {
@@ -63,6 +110,10 @@ async function main(argv: string[]): Promise<number> {
         "iteration-count": { type: "string", short: "n" },
         "delay-request": { type: "string" },
         folder: { type: "string", multiple: true },
+        method: { type: "string", short: "X" },
+        header: { type: "string", short: "H", multiple: true },
+        body: { type: "string" },
+        include: { type: "boolean", short: "i" },
         bail: { type: "boolean" },
         reporters: { type: "string", short: "r" },
         "reporter-json-export": { type: "string" },
@@ -81,6 +132,18 @@ async function main(argv: string[]): Promise<number> {
   if (values.help) return process.stdout.write(HELP), 0;
   if (values.version) return process.stdout.write(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version + "\n"), 0;
   const [command, target, ...extra] = positionals;
+  if (command === "request") {
+    if (!target || extra.length) throw new UsageError("Give one URL: play-request request <url>");
+    return sendOne(target, values);
+  }
+  if (command === "lint") {
+    if (!target || extra.length) throw new UsageError("Give the collection to check: play-request lint <collection>");
+    const source = openCollection(target);
+    for (const note of source.notes) process.stderr.write(`Note: ${note}\n`);
+    const problems = await lint(source);
+    process.stdout.write([...problems, `${source.label}: ${source.names.length} request(s), ${problems.length} problem(s)`].join("\n") + "\n");
+    return problems.length ? 1 : 0;
+  }
   if (command !== "run") throw new UsageError(command ? `Unknown command "${command}".` : "Missing command.");
   if (!target || extra.length) throw new UsageError("Give the collection to run: play-request run <collection>");
 
@@ -93,11 +156,7 @@ async function main(argv: string[]): Promise<number> {
   const source = openCollection(target);
   const rows = values["iteration-data"] ? readData(values["iteration-data"]) : [];
   const iterations = whole("--iteration-count", values["iteration-count"], Math.max(1, rows.length), 1);
-  const overrides = (values["env-var"] ?? []).map((pair) => {
-    const eq = pair.indexOf("=");
-    if (eq < 1) throw new UsageError(`--env-var takes key=value, not "${pair}".`);
-    return `${pair.slice(0, eq).trim()}: ${oneLine(pair.slice(eq + 1))}`;
-  });
+  const overrides = envVars(values["env-var"]);
   // The first definition of a variable wins: --env-var, then the environment file, then the folders' and the collection's
   // own variables (read from the collection as each request runs), then the globals.
   const vars = [...overrides, values.environment ? readEnvironment(values.environment) : "", source.vars].filter(Boolean).join("\n");

@@ -34,6 +34,16 @@ answer, a browser can't read files from a path, turn off the certificate check o
 for a mock server or a sign-in. Collections are kept in the browser: export one to keep a copy (Export), and Import
 brings it back. **The local agent removes every one of those limits.**
 
+Without the agent the web app can still do these:
+
+- **Real folders** (Chrome and Edge): **Open folder** works on a folder of this app's request files, the same files the
+  desktop app uses. The browser asks for access again after a restart (**Allow access**). A folder renamed in the sidebar
+  leaves its empty directory behind.
+- **OAuth 2.0 authorization code:** register the callback address the Auth tab shows (`…/oauth-callback.html`) with the
+  provider. The token call still needs the provider to allow browser calls (CORS).
+- **Installing and offline use:** the browser can install it as an app, and after the first visit its pages open without
+  a network. Sending still needs the server.
+
 ### The local agent
 
 The agent is the desktop app's own engine (the Rust code that sends requests, reads files and folders, runs the mock
@@ -71,8 +81,12 @@ Collection v3 folder (the YAML files Postman keeps in Git), or a Postman collect
 pnpm cli run ./my-collection -e dev.env -d people.csv -r cli,junit --bail
 pnpm cli run export.postman_collection.json -e prod.postman_environment.json
 pnpm cli run "postman/collections/Shop API" -e postman/environments/local.environment.yaml
+pnpm cli request "{{base}}/users" -e dev.env -i    # one request: status, headers, body
+pnpm cli lint ./my-collection                      # files, JSON bodies and script syntax, without sending
 pnpm cli --help
 ```
+
+[docs/github-action-example.yml](docs/github-action-example.yml) runs a collection in GitHub Actions.
 
 ## Importing
 
@@ -87,7 +101,9 @@ imported (GraphQL bodies, some auth types) is listed in the summary.
 ## Sidebar
 
 Each collection is a tree: its folders (closed until you open them), then its requests. A request's folder is what comes
-before the `/` in its name (`users/Get user`). Click a collection's name to fold it away.
+before the `/` in its name (`users/Get user`). Click a collection's name to fold it away. Point at a folder for its
+**new request** and **rename** buttons. The requests you had open come back after a restart (unsaved edits don't), and
+**Theme** at the bottom of the sidebar picks light, dark or the system's.
 
 ## Params
 

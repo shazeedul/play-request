@@ -33,6 +33,8 @@ export function withAgent(base: Host, agent: Agent): Host {
     saveFolder: (a) => (isFolderPath(a.root) ? (agent.ready() ? engine.saveFolder(a) : Promise.reject(NEEDS_AGENT)) : base.saveFolder(a)),
     pickFolder: pick((title) => agent.call<string | null>("pick_folder", { title }), base.pickFolder),
     pickFile: pick((title) => agent.call<string | null>("pick_file", { title }), base.pickFile),
+    openDiskFolder: base.openDiskFolder,
+    oauthRedirect: () => (agent.ready() ? null : (base.oauthRedirect?.() ?? null)),
     oauthListen: pick(engine.oauthListen, base.oauthListen),
     oauthWait: pick(engine.oauthWait, base.oauthWait),
     oauthCancel: pick(engine.oauthCancel, base.oauthCancel),

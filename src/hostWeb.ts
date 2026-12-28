@@ -1,5 +1,8 @@
 import { deleteRequest, listRequests, loadFolder, loadRequest, saveFolder, saveRequest, type FileStore } from "./collectionStore.ts";
 import { indexedDbStore } from "./idbStore.ts";
+import { dirStore } from "./dirStore.ts";
+import { allowFolder, canOpenFolders, folderHandle, isDirRoot, pickDiskFolder } from "./browserFolders.ts";
+import { waitForCallback, type Listen } from "./oauthCallback.ts";
 import { createAgent } from "./agent.ts";
 import { withAgent } from "./hostAgent.ts";
 import { filesIn, prepareRequest } from "./request.ts";
@@ -23,6 +26,9 @@ type Deps = {
   now?: () => number;
   /** Hands a file to the browser's download. */
   download: (name: string, data: string | Uint8Array) => void;
+  /** Real folders and the OAuth callback page, where the browser has them. */
+  disk?: Pick<Host, "openDiskFolder" | "allowFolder">;
+  callback?: { url: () => string; listen: Listen };
 };
 
 const needsDesktop = (what: string) => `${what} needs the desktop app or the local agent: a browser tab can't do it.`;
@@ -43,6 +49,24 @@ export function describeFailure(e: unknown, url: string, pageProtocol: string, t
   }
   const mixed = pageProtocol === "https:" && url.startsWith("http:") ? "This page is https, and a browser won't call an http address from it. " : "";
   return `The browser couldn't complete this request to ${origin}. ${mixed}Either the server isn't reachable, or it doesn't allow requests from this web app (CORS), which a browser can't get around. Connect the local agent (Local agent, in the sidebar) and this request goes through, or use the desktop app.`;
+}
+
+/** The authorization code grant: the provider sends the browser back to a page of this app, which hands the address on. */
+function signIn(callback: Deps["callback"]): Pick<Host, "oauthRedirect" | "oauthListen" | "oauthWait" | "oauthCancel"> {
+  let stop = new AbortController();
+  return {
+    oauthRedirect: () => callback?.url() ?? null,
+    oauthListen: async () => {
+      if (!callback) throw `${needsDesktop("OAuth 2.0 sign-in with the authorization code grant")} Client credentials work here if the provider allows browser calls.`;
+      stop = new AbortController();
+      return 0;
+    },
+    oauthWait: async (_path, state, timeoutSecs) => {
+      if (!callback) throw needsDesktop("OAuth 2.0 sign-in");
+      return waitForCallback(callback.listen, state, timeoutSecs, stop.signal);
+    },
+    oauthCancel: async () => stop.abort(),
+  };
 }
 
 /**
@@ -107,13 +131,8 @@ export function createWebHost(deps: Deps): Host {
     // A browser decides where a download goes (usually asking, or the Downloads folder); it doesn't tell the page.
     saveFile: async (name, data) => (d.download(name, data), "your browser's downloads"),
 
-    oauthListen: text(async () => {
-      throw `${needsDesktop("OAuth 2.0 sign-in with the authorization code grant")} Client credentials work here if the provider allows browser calls.`;
-    }),
-    oauthWait: text(async () => {
-      throw needsDesktop("OAuth 2.0 sign-in");
-    }),
-    oauthCancel: async () => {},
+    ...d.disk,
+    ...signIn(d.callback),
     openUrl: async (url) => d.openLink(url),
 
     // The web app is the one that connects to an agent; it doesn't run one.
@@ -131,6 +150,17 @@ export function createWebHost(deps: Deps): Host {
   };
 }
 
+/** A folder on disk (`dir:/…`) is read and written as files; any other collection stays in the browser's storage. */
+function routed(browser: FileStore, disk: FileStore): FileStore {
+  const of = (root: string) => (isDirRoot(root) ? disk : browser);
+  return {
+    names: (root) => of(root).names(root),
+    get: (root, name) => of(root).get(root, name),
+    put: (root, name, text) => of(root).put(root, name, text),
+    remove: (root, name) => of(root).remove(root, name),
+  };
+}
+
 // Browser objects are only touched when a call is made, so importing this file anywhere (a test) does nothing.
 /** The link to the local agent: the same engine as the desktop app, running on this computer. */
 export const agent = createAgent({
@@ -141,7 +171,16 @@ export const agent = createAgent({
 /** What the browser can do alone, and the real engine for everything once the agent is connected (src/hostAgent.ts). */
 export const host = withAgent(
   createWebHost({
-    store: indexedDbStore(),
+    store: routed(indexedDbStore(), dirStore(folderHandle)),
+    disk: canOpenFolders() ? { openDiskFolder: pickDiskFolder, allowFolder } : undefined,
+    callback: {
+      url: () => new URL("oauth-callback.html", location.href.split(/[?#]/)[0]).href,
+      listen: (on) => {
+        const channel = new BroadcastChannel("play-request-oauth");
+        channel.onmessage = (e) => on(String(e.data));
+        return () => channel.close();
+      },
+    },
     fetch: (input, init) => fetch(input, init),
     prompt: (message) => window.prompt(message),
     openLink: (url) => void window.open(url, "_blank", "noopener"),

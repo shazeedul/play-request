@@ -19,6 +19,7 @@ export function OAuthPanel({ auth, onChange, vars, onToken, show }: Props) {
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [link, setLink] = useState("");
   const code = auth.grant === "authorization_code";
+  const page = code ? (host.oauthRedirect?.() ?? null) : null;
   const set = (patch: Partial<OAuthConfig>) => onChange({ ...auth, ...patch });
   const store = tokenStore(localStorage);
   const token = store.get(fillVars(auth, vars));
@@ -73,7 +74,7 @@ export function OAuthPanel({ auth, onChange, vars, onToken, show }: Props) {
       </div>
       {code && (
         <div className="bar">
-          {text("Callback URL", "redirectUri", "Callback URL, http://127.0.0.1:8765/callback")}
+          {!page && text("Callback URL", "redirectUri", "Callback URL, http://127.0.0.1:8765/callback")}
           <label>
             <input type="checkbox" checked={auth.pkce} onChange={(e) => set({ pkce: e.target.checked })} /> PKCE
           </label>
@@ -111,7 +112,9 @@ export function OAuthPanel({ auth, onChange, vars, onToken, show }: Props) {
           {msg.text}
         </p>
       )}
-      {code && <p className="hint">Register {auth.redirectUri || "the Callback URL"} with your provider. The app listens there only while you sign in.</p>}
+      {code && !page && <p className="hint">Register {auth.redirectUri || "the Callback URL"} with your provider. The app listens there only while you sign in.</p>}
+      {code && page && <p className="hint">Register <code className="link">{page}</code> with your provider as the callback URL. Allow pop-ups, or open the link shown while signing in.</p>}
+      {page && auth.clientSecret && <p className="hint">A client secret typed here is kept in this browser and sent from it. Use a public client with PKCE where your provider allows.</p>}
     </div>
   );
 }

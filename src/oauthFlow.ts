@@ -28,8 +28,11 @@ async function tokenCall(cfg: OAuthConfig, params: Record<string, string>, previ
 }
 
 /** Opens the provider's sign-in page in the browser and waits for it to redirect back with a code. */
-async function authorizationCode(cfg: OAuthConfig, onUrl?: (url: string) => void): Promise<Token> {
-  const { port, path } = redirectTarget(cfg.redirectUri);
+async function authorizationCode(config: OAuthConfig, onUrl?: (url: string) => void): Promise<Token> {
+  // A web page can't listen on a port: there the provider comes back to a page of the app instead.
+  const page = host.oauthRedirect?.();
+  const cfg = page ? { ...config, redirectUri: page } : config;
+  const { port, path } = page ? { port: 0, path: "" } : redirectTarget(cfg.redirectUri);
   const state = randomString(24); // sent out and checked on the way back, so a redirect we didn't ask for is ignored
   const pkce = cfg.pkce ? await newPkce() : null;
   await host.oauthListen(port); // listening before the browser opens, so the redirect can't arrive early

@@ -42,6 +42,12 @@ export type Host = {
   loadFolder(root: string, folder: string): Promise<string>;
   /** Saves a folder's settings; blank `content` removes them. */
   saveFolder(a: { root: string; folder: string; content: string }): Promise<void>;
+  /** Web only, without the agent: opens a real folder where the browser can (Chromium). Null if cancelled. */
+  openDiskFolder?: () => Promise<string | null>;
+  /** Web only: asks again for access to such a folder. Must be called from a click. */
+  allowFolder?(root: string): Promise<boolean>;
+  /** Web only, without the agent: where an OAuth provider must send the browser back to. Null where the app listens. */
+  oauthRedirect?(): string | null;
   /** Asks the user for a folder; null if they cancel. */
   pickFolder(title: string): Promise<string | null>;
   /** Asks the user for a file, and returns its full path; null if they cancel (or, in a browser, always: it has no paths to give). */

@@ -7,6 +7,7 @@ import { fileSafe } from "./postman";
 import { toPostman } from "./postmanExport";
 import { CollectionTree } from "./CollectionTree";
 import { folderTree } from "./tree";
+import { savedTheme, setTheme, type Theme } from "./theme";
 
 const KEY = "collections";
 
@@ -32,7 +33,10 @@ type Props = {
   version: number;
   current: { root: string | null; saved: string | null };
   onOpen: (root: string, name: string) => void;
-  onNew: (root: string) => void;
+  /** A new request, in a folder of the collection when one is named. */
+  onNew: (root: string, folder?: string) => void;
+  /** Renames a folder, with the open tabs following. Resolves to what went wrong, or null. */
+  onRename: (root: string, names: string[], from: string, to: string) => Promise<string | null>;
   /** Open the collection runner for this collection. */
   onRun: (root: string) => void;
   /** Open the mock server for this collection. */
@@ -43,7 +47,8 @@ type Props = {
   footer?: ReactNode;
 };
 
-export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRun, onMock, extra, footer }: Props) {
+export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRename, onRun, onMock, extra, footer }: Props) {
+  const [theme, chooseTheme] = useState(savedTheme);
   // Request names per folder, or the error text if the folder can't be read.
   const [lists, setLists] = useState<Record<string, string[] | string>>({});
   const [note, setNote] = useState("");
@@ -66,6 +71,21 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
   async function add() {
     const dir = await host.pickFolder(engine ? "Open collection folder" : "Name of the collection to create or open");
     if (dir && !roots.includes(dir)) setRoots([...roots, dir]);
+  }
+
+  async function openDisk() {
+    try {
+      const dir = await host.openDiskFolder!();
+      if (dir && !roots.includes(dir)) setRoots([...roots, dir]);
+    } catch (err) {
+      setNote(String(err));
+    }
+  }
+
+  async function allow(root: string) {
+    if (!(await host.allowFolder!(root))) return;
+    const names = await host.listRequests(root);
+    setLists((l) => ({ ...l, [root]: names }));
   }
 
   // The collection whose export choices are open.
@@ -108,6 +128,11 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
         <button type="button" onClick={add}>
           {engine ? "Open collection folder" : "Add collection"}
         </button>
+        {!engine && host.openDiskFolder && (
+          <button type="button" title="A real folder on this computer, the same files the desktop app uses" onClick={openDisk}>
+            Open folder
+          </button>
+        )}
         {extra}
       </div>
       {!engine && <p className="hint">Collections are kept in this browser. Export one to keep a copy; clearing the browser's site data deletes them.</p>}
@@ -174,16 +199,44 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
               </div>
             )}
             {typeof list === "string" ? (
-              <p className="error">{list}</p>
+              <>
+                <p className="error">{list}</p>
+                {host.allowFolder && root.startsWith("dir:/") && (
+                  <button type="button" onClick={() => allow(root)}>
+                    Allow access
+                  </button>
+                )}
+              </>
             ) : (
               !folded.includes(root) && (
-                <CollectionTree folder={folderTree(list ?? [])} current={current.root === root ? current.saved : null} onOpen={(name) => onOpen(root, name)} />
+                <CollectionTree
+                  root={root}
+                  folder={folderTree(list ?? [])}
+                  current={current.root === root ? current.saved : null}
+                  version={version}
+                  onOpen={(name) => onOpen(root, name)}
+                  onNew={(folder) => onNew(root, folder)}
+                  onRename={async (from, to) => setNote((await onRename(root, list ?? [], from, to)) ?? "")}
+                />
               )
             )}
           </section>
         );
       })}
       {footer}
+      <select
+        className="theme"
+        aria-label="Theme"
+        value={theme}
+        onChange={(e) => {
+          setTheme(e.target.value as Theme);
+          chooseTheme(e.target.value as Theme);
+        }}
+      >
+        <option value="system">Theme: system</option>
+        <option value="light">Theme: light</option>
+        <option value="dark">Theme: dark</option>
+      </select>
     </aside>
   );
 }

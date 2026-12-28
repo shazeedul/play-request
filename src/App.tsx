@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { host, agent } from "./host";
 import { AgentPanel } from "./AgentPanel";
 import { DesktopAgentPanel } from "./DesktopAgentPanel";
@@ -23,10 +23,26 @@ import { ConsolePanel } from "./ConsolePanel";
 import { TabStrip } from "./TabStrip";
 import { DEFAULT_RUN, useRun } from "./useRun";
 import * as T from "./openTabs";
+import { renameFolder } from "./renameFolder";
 import { SHORTCUTS, shortcutFor } from "./keys";
 import "./App.css";
 
-const blankTab = (root: string | null): T.NewTab<Start> => ({ root, saved: null, label: NEW_NAME, dirty: false, start: { draft: EMPTY, name: NEW_NAME } });
+const blankTab = (root: string | null, folder?: string): T.NewTab<Start> => {
+  const name = folder ? `${folder}/${NEW_NAME}` : NEW_NAME;
+  return { root, saved: null, label: name, dirty: false, start: { draft: EMPTY, name } };
+};
+
+/** Which saved requests were open, so they open again next time. Only their names: unsaved edits are not kept. */
+const OPEN_TABS = "openTabs";
+type OpenTabs = { tabs: { root: string; saved: string }[]; active: number };
+const lastTabs = (): OpenTabs => {
+  try {
+    const v = JSON.parse(localStorage.getItem(OPEN_TABS) ?? "null");
+    return Array.isArray(v?.tabs) ? v : { tabs: [], active: 0 };
+  } catch {
+    return { tabs: [], active: 0 };
+  }
+};
 
 const noSubscribe = () => () => {};
 const noState = () => null;
@@ -148,13 +164,62 @@ function App() {
         })),
       ];
 
+  /** A saved request as a tab to open. */
+  async function savedTab(root: string, n: string): Promise<T.NewTab<Start>> {
+    const file = JSON.parse(await host.loadRequest(root, n));
+    const draft = { ...EMPTY, ...file, settings: cleanSettings(file.settings), examples: cleanExamples(file.examples) }; // a hand-edited file can't break the editor
+    return { root, saved: n, label: n, dirty: false, start: { draft, name: n } };
+  }
+
+  // Open what was open last time. Nothing is written until that is done, so a reload part-way loses nothing.
+  const restored = useRef(false);
+  const restoring = useRef(false);
+  useEffect(() => {
+    if (restoring.current) return;
+    restoring.current = true;
+    const last = lastTabs();
+    void (async () => {
+      const found: T.NewTab<Start>[] = [];
+      for (const t of last.tabs.filter((t) => roots.includes(t.root))) await savedTab(t.root, t.saved).then((tab) => found.push(tab), () => {}); // one that is gone is skipped
+      setTabs((s) => {
+        let next = found.reduce((set, tab) => T.open(set, tab), s);
+        const want = last.tabs[last.active];
+        const at = want && next.tabs.find((t) => t.root === want.root && t.saved === want.saved);
+        if (at) next = T.select(next, at.id);
+        return next;
+      });
+      restored.current = true;
+    })();
+  }, []);
+  useEffect(() => {
+    if (!restored.current) return;
+    const open = tabs.tabs.filter((t) => t.root !== null && t.saved !== null);
+    const state: OpenTabs = { tabs: open.map((t) => ({ root: t.root!, saved: t.saved! })), active: open.findIndex((t) => t.id === tabs.active) };
+    localStorage.setItem(OPEN_TABS, JSON.stringify(state));
+  }, [tabs]);
+
+  /** Renames a folder and reopens its tabs under the new names. */
+  async function renameInTree(root: string, names: string[], from: string, to: string): Promise<string | null> {
+    const inside = tabs.tabs.filter((t) => t.root === root && t.saved?.startsWith(from + "/"));
+    if (inside.some((t) => t.dirty)) return "Save or close the unsaved requests in this folder first.";
+    try {
+      const moved = await renameFolder(host, root, names, from, to);
+      const again = await Promise.all(inside.map((t) => savedTab(root, moved.get(t.saved!)!)));
+      setTabs((s) => again.reduce((set, tab) => T.open(set, tab), inside.reduce((set, t) => T.close(set, t.id, () => blankTab(root)), s)));
+      return null;
+    } catch (err) {
+      return String(err);
+    } finally {
+      setListVersion((v) => v + 1);
+    }
+  }
+
   async function openRequest(root: string, n: string) {
     const have = tabs.tabs.find((t) => t.root === root && t.saved === n);
     if (have) return setTabs(T.select(tabs, have.id));
     try {
-      const file = JSON.parse(await host.loadRequest(root, n));
-      const draft = { ...EMPTY, ...file, settings: cleanSettings(file.settings), examples: cleanExamples(file.examples) }; // a hand-edited file can't break the editor
-      setTabs((s) => T.open(s, { root, saved: n, label: n, dirty: false, start: { draft, name: n } }));
+      const tab = await savedTab(root, n);
+      setTabs((s) => T.open(s, tab));
       setOpenMsg("");
     } catch (err) {
       setOpenMsg(`Could not open "${n}": ${err}`);
@@ -219,7 +284,8 @@ function App() {
         version={listKey}
         current={{ root: shown.root, saved: shown.saved }}
         onOpen={openRequest}
-        onNew={(root) => setTabs((s) => T.open(s, blankTab(root)))}
+        onNew={(root, folder) => setTabs((s) => T.open(s, blankTab(root, folder)))}
+        onRename={renameInTree}
         onRun={showRunner}
         onMock={(root) => (setRunnerRoot(null), setMockRoot(root))}
         footer={<HistoryPanel entries={history} onOpen={openFromHistory} onClear={() => setHistory([])} />}
