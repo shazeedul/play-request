@@ -102,6 +102,8 @@ Browser behaviour to verify before building the agent: whether Chrome asks permi
 
 **Checked 2026-12-28:** met for v2.1 with a made-up 7-request collection: the same 12 passes and 1 planned failure in Postman’s desktop runner and here. Its Collection 3.0 form, converted by Postman’s CLI, imports the same and gives the same results here; a folder written by the desktop app is still to be compared.
 
+**Status 2026-12-28:** 9 of the 11 Phase 1 tickets are done. Open: P1-R (run the macOS and Linux installers) and P1-W (a real collection against a CORS-enabled API).
+
 ### Phase 1 tickets
 
 One ticket per row of the MVP table, then the host interface and the web alpha. What each covers is its row above;
@@ -153,6 +155,8 @@ What each covers is its bullet above; status is in [PROGRESS.md](PROGRESS.md).
 | P2-9 | Docs | Static HTML docs from a collection |
 | P2-10 | Git workflow | A git status and commit panel |
 | P2-11 | Secret protection | Secret values are kept outside the collection files, and committing a detected secret warns first |
+
+**Status 2026-12-28:** built, needing checks against real files or services: P2-1, P2-2, P2-7, P2-8, P2-9, P2-10. In part: P2-3 (npm, shipping in the desktop app), P2-4 (WebSocket and SSE are blocked in the desktop app by its security policy), P2-5 (no proxy or certificates in the command line), P2-6 (NTLM), P2-11 (OS keychain). No Phase 2 ticket is closed yet; details are in [PROGRESS.md](PROGRESS.md).
 
 ### Phase 3 – v2 (later, or community-driven)
 - **Mock server:** local mocks from saved examples, with match rules and delays, also runnable from the CLI. Then: mocks with script-defined logic and state, mocks generated from an OpenAPI spec, several mocks grouped into one "simulation" with injected delays and errors, and pass-through of unmatched requests to the real server
@@ -218,5 +222,5 @@ What each covers is its bullet above; status is in [PROGRESS.md](PROGRESS.md).
 
 ## 5. Next steps
 - Phase 0 is settled: the Tauri shell, one `<name>.req.json` file per request, and request building ported to TypeScript (`src/request.ts`, used by the command line and the web app), and a host interface between the UI and the platform (`src/host.ts`). The desktop app still sends through Rust, and both builders are held to the same test cases.
-- Phase 1 is broken into tickets (see [Phase 1 tickets](#phase-1-tickets)).
+- Phase 1 is broken into tickets (see [Phase 1 tickets](#phase-1-tickets)), and so is Phase 2 (see [Phase 2 tickets](#phase-2-tickets)).
 - Collect 5–10 real exported Postman collections to use as the import and `pm.*` compatibility test suite. Include some exported as Collection 3.0 (YAML), and read its format spec first.

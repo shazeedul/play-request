@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after comparing a Collection 3.0 form of the test collection.
+**Last updated:** 2026-12-28, after bringing this map and SCOPE.md up to date.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -23,6 +23,7 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
+| Phase 2 features (P2-4 to P2-11) | AWS SigV4, OAuth 1.0 and JWT auth; cookie jar; GraphQL bodies with schema suggestions; WebSocket and SSE (web); proxy and certificates; OpenAPI 3, HAR and Insomnia import; HTML docs; git status and commit panel with a secret warning, also on Save; `runRequest`; more script libraries. What is left of each is under Phase 2 tickets | Tests; web build checks; in the desktop app: folder scripts, `runRequest`, libraries, cookies, SigV4, GraphQL, git commit and a proxy send |
 | Folder and collection scripts (P2-1) | A script on the collection or a folder runs before the request’s own, on Send, in the runner and in the command line; kept in `folder.json`, checked by `lint`, carried by both export formats | Tests; saved and sent in the web build; sent in the desktop app |
 | Web v1 without the agent | Real folders (File System Access), OAuth authorization code through a callback page, install and offline cache | Tests; folder read and save and the callback page checked in the in-app browser with its private file system. Not checked: the folder chooser and offline cache (that browser has neither), a sign-in with a real provider |
 | CLI `request` and `lint` | One request from the command line; checks a collection without sending; a GitHub Action example | TypeScript tests; the Action example has not run on GitHub |
@@ -76,7 +77,9 @@ background job); name it and say how to stop it.
 
 A real Postman v2.1 export (17 requests in 6 folders, 18 saved examples, a file field; no auth or scripts) imports field for field: every URL, header, body, form field and example matches the file. It showed one gap, now fixed: Postman exports only a variable’s initial value, so its base URL came in empty without a word; the import now names such variables. Not done yet: running it against its API and comparing with Postman, and a collection that uses OAuth 2.0 and test scripts.
 
-Last checks (2026-12-27): 279 TypeScript and 46 Rust tests pass; `pnpm build`, `pnpm build:web` and `pnpm tauri build --debug --no-bundle` are clean. A 7-request, 13-test collection (env vars, OAuth 2.0 client credentials, folder auth, `pm.sendRequest`, lodash, crypto-js, uuid) gives 12 passes and the one planned failure in the desktop app and the web build; in the web build the same holds for its Collection 3.0 form and for both export formats imported again. Not covered: comparison with real Postman, the authorization code grant in this run, macOS and Linux. Known limits: `src/bsti_api.test.ts` (read a file from one Downloads folder) has been removed, leaving 278 TypeScript tests; the layout does not fit a phone-width window.
+Latest checks (2026-12-28): 311 TypeScript and 48 Rust tests pass; `pnpm build` and `pnpm build:web` are clean.
+
+Earlier checks (2026-12-27): 279 TypeScript and 46 Rust tests pass; `pnpm build`, `pnpm build:web` and `pnpm tauri build --debug --no-bundle` are clean. A 7-request, 13-test collection (env vars, OAuth 2.0 client credentials, folder auth, `pm.sendRequest`, lodash, crypto-js, uuid) gives 12 passes and the one planned failure in the desktop app and the web build; in the web build the same holds for its Collection 3.0 form and for both export formats imported again. Not covered: comparison with real Postman, the authorization code grant in this run, macOS and Linux. Known limits: `src/bsti_api.test.ts` (read a file from one Downloads folder) has been removed, leaving 278 TypeScript tests; the layout does not fit a phone-width window.
 
 Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass, and `pnpm build`, `pnpm build:web` and `pnpm tauri build --debug --no-bundle` (now two programs) are clean. After the local agent: the desktop app passes all the earlier runs again (import 14, files 14, settings 17, and the ones below), and the web app was tried in a real browser against the real agent. Not covered: the agent's native file and folder dialogs (they open a window on the desktop; the checks type the paths instead), Chrome's one-time "reach a program on this computer" permission prompt (the in-app browser doesn't show one), Firefox and Safari, and the agent over an https-hosted copy of the web app. The runs: the run bar and command bar run (21), the older runner run, the tab run (26) and the highlight run (22), all in the real desktop app built with the production CSP. Earlier: the import run (14), the file run (14) and the settings run (17), and so do the run bar and command bar run (21), the older runner run, the tab run (26) and the highlight run (22), all in the real desktop app built with the production CSP. Not covered: the native file and folder pickers behind Add a file field, Choose file and Import folder (the smoke tests hand the files to the same input, as the picker would, but can't drive the dialog), Collection 3.0 folders that hold saved examples or scripts in `.resources` (their layout is not documented, and none was available to test), a proxy or client certificate (not built), and the certificate switch in the command line (no TLS test there). The older desktop smoke runs that switch between requests (collections, auth, import, example, script) were not re-run since the tabs: they expect the old "unsaved changes" prompt and the first field on the page, which tabs change. Before that, after the body types: a new smoke run of the Body tab in the real desktop app (14 checks) and the web build in a browser (6 checks) pass, and the desktop smoke runs for code, import, runner, examples and collections pass (the import run needed two expectations updated for the new form behaviour). Not covered: the desktop folder-picker dialog (a native window the smoke tests can't drive), and the web build in Firefox or Safari.
 
@@ -148,9 +151,15 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 | Order | Task | From |
 |---|---|---|
 | 1 | Import a Collection 3.0 folder written by the Postman desktop app (Native Git) and compare | MVP |
-| 2 | Push a tag `agent-v0.1.0` to try the agent release workflow (it publishes a release at once, so it waits for a yes) | MVP |
-| 3 | Try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
-| 4 | Publish the CLI to npm (needs an npm account; the package is marked private) | v1 |
-| 5 | Cookie jar: keep the cookies set during a redirect, and use the jar in `pm.sendRequest` | v1 |
+| 2 | Decide on `connect-src` for `ws:`, `wss:`, `http:`, `https:` in the desktop CSP, so WebSocket and SSE work there (it loosens the app’s security policy, so it waits for a yes) | P2-4 |
+| 3 | NTLM, in both engines | P2-6 |
+| 4 | Secret environment values in the OS keychain | P2-11 |
+| 5 | Proxy and certificate options in the command line | P2-5 |
+| 6 | Check against real things: a collection of your own, OpenAPI/HAR/Insomnia files, a GraphQL server, SigV4, OAuth 1.0 and mTLS | P1-W, Phase 2 |
+| 7 | Run the macOS and Linux installers; signing | P1-R |
+| 8 | Push a tag `agent-v0.1.0` to try the agent release workflow (it publishes a release at once, so it waits for a yes) | MVP |
+| 9 | Try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
+| 10 | Ship the CLI in the desktop app and publish it to npm (needs an npm account; the package is marked private) | v1 |
+| 11 | Cookie jar: keep the cookies set during a redirect, and use the jar in `pm.sendRequest` | v1 |
 
 The order is a suggestion; change it when priorities change.
