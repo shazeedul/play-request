@@ -94,6 +94,10 @@ tests.
 the server URL and any secrets as collection variables. Swagger 2.0 has to be converted first. The command line does not
 read OpenAPI files; run the imported collection folder.
 
+It also takes a HAR file (saved from a browser's network tab) and an Insomnia export (v4 JSON or v5 YAML). A HAR file
+holds real cookies and tokens, so check the requests before sharing them. Insomnia scripts and sub-environments are not
+imported.
+
 [docs/github-action-example.yml](docs/github-action-example.yml) runs a collection in GitHub Actions.
 
 ## Importing

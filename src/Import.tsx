@@ -5,6 +5,7 @@ import { folderText } from "./inherit";
 import { dotenvName, isDotenvFile, parseDotenv } from "./dotenv";
 import { fileSafe, parsePostman, type Imported } from "./postman";
 import { parseOpenApi } from "./openapi";
+import { parseOtherImport } from "./otherImports";
 import { parseCollectionFolder, type SourceFile } from "./postmanV3";
 import type { Env } from "./Environments";
 
@@ -108,12 +109,11 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
             envs.push({ name: dotenvName(file.name), vars });
             out.push(`Added environment "${dotenvName(file.name)}" with ${vars ? vars.split("\n").length : 0} variable(s) from ${file.name}.`);
             if (skipped) out.push(`${skipped} line(s) of ${file.name} weren't KEY=value, so they were skipped.`);
-          } else if (parseOpenApi(source)) {
-            await apply([parseOpenApi(source)!], file.name, out, envs);
-          } else if (YAML.test(file.name)) {
-            await apply(parseCollectionFolder([{ path: file.name, text: source }]), file.name, out, envs);
           } else {
-            await apply([parseBundle(source) ?? parsePostman(source)], file.name, out, envs); // a collection exported from this app, or a Postman file
+            const other = parseOpenApi(source) ?? parseOtherImport(source); // OpenAPI, HAR or Insomnia
+            if (other) await apply([other], file.name, out, envs);
+            else if (YAML.test(file.name)) await apply(parseCollectionFolder([{ path: file.name, text: source }]), file.name, out, envs);
+            else await apply([parseBundle(source) ?? parsePostman(source)], file.name, out, envs); // a collection exported from this app, or a Postman file
           }
         } catch (err) {
           out.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
@@ -139,7 +139,7 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
       <button
         type="button"
         disabled={busy}
-        title="Postman collections and environments (.json), an OpenAPI 3 description (.json or .yaml), a .env file, or a collection exported from this app"
+        title="Postman collections and environments (.json), an OpenAPI 3 description, a HAR or Insomnia export, a .env file, or a collection exported from this app"
         onClick={() => input.current?.click()}
       >
         {busy ? "Importing…" : "Import file"}
@@ -147,7 +147,7 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
       <input
         ref={input}
         type="file"
-        accept=".json,.env,.yaml,.yml,application/json"
+        accept=".json,.har,.env,.yaml,.yml,application/json"
         multiple
         hidden
         aria-label="File to import"
