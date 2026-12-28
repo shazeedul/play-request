@@ -108,3 +108,11 @@ test("path variables export with the URL and import beside it", () => {
   assert.ok(back.kind === "collection");
   assert.deepEqual([back.requests[0].file.url, back.requests[0].file.pathVars], [file.url, file.pathVars]);
 });
+
+test("a URL with path variables is written with the parts Postman builds it from", () => {
+  const urlOf = (url: string) => JSON.parse(toPostman("C", [{ path: "R", text: JSON.stringify({ url, pathVars: { id: "7" } }) }], []).text).item[0].request.url;
+  const full = urlOf("http://127.0.0.1:8000/u/:id?a={{b}}");
+  assert.deepEqual([full.protocol, full.host, full.port, full.path, full.query], ["http", ["127", "0", "0", "1"], "8000", ["u", ":id"], [{ key: "a", value: "{{b}}" }]]);
+  const based = urlOf("{{baseUrl}}/u/:id");
+  assert.deepEqual([based.protocol, based.host, based.port, based.path], [undefined, ["{{baseUrl}}"], undefined, ["u", ":id"]]);
+});

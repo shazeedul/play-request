@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after the folder tree in the sidebar.
+**Last updated:** 2026-12-28, after fixing exported URLs with path variables (Postman showed none); comparison with real Postman is waiting on its results.
 
 ## Now
 

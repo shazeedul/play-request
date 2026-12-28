@@ -1,3 +1,4 @@
+import { queryRows } from "./url.ts";
 import { parseFolder } from "./inherit.ts";
 
 // A collection as a Postman Collection v2.1 file, the inverse of the importer in postman.ts: requests in their folders,
@@ -110,9 +111,24 @@ function exampleOf(e: unknown): J | null {
   };
 }
 
-/** With path variables Postman wants the URL as an object that lists them. */
-const urlWithVars = (url: string, vars: unknown) =>
-  isObj(vars) && Object.keys(vars).length ? { raw: url, variable: Object.entries(vars).map(([key, value]) => ({ key, value: str(value) })) } : url;
+/**
+ * With path variables Postman wants the URL as an object that lists them. It builds the URL it shows from the parts, not
+ * from `raw`, so they are all written.
+ */
+function urlWithVars(url: string, vars: unknown) {
+  if (!isObj(vars) || !Object.keys(vars).length) return url;
+  const [, protocol, host, port, path = ""] = /^(?:([a-z][a-z0-9+.-]*):\/\/)?([^/?#]*?)(?::(\d+))?(?:\/([^?#]*))?(?:[?#]|$)/i.exec(url) ?? [];
+  const query = queryRows(url).map(([key, value]) => ({ key, value }));
+  return {
+    raw: url,
+    ...(protocol ? { protocol } : {}),
+    host: (host ?? "").split("."),
+    ...(port ? { port } : {}),
+    path: path.split("/"),
+    ...(query.length ? { query } : {}),
+    variable: Object.entries(vars).map(([key, value]) => ({ key, value: str(value) })),
+  };
+}
 
 /** A Postman environment file. `// key: value` lines are its switched-off values. */
 export function toPostmanEnv(name: string, vars: string): string {
