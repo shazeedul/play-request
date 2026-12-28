@@ -49,7 +49,7 @@ export const host = createTauriHost({
     const file = await open({ directory: false, multiple: false, title });
     return typeof file === "string" ? file : null;
   },
-  pickSavePath: async (name) => (await save({ defaultPath: name, title: "Export", filters: [{ name: "JSON", extensions: ["json"] }] })) ?? null,
+  pickSavePath: async (name) => (await save({ defaultPath: name, title: "Export", filters: [{ name: name.endsWith(".html") ? "HTML" : "JSON", extensions: [name.endsWith(".html") ? "html" : "json"] }] })) ?? null,
   openUrl,
 });
 

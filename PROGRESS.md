@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after starting Phase 2 with folder and collection scripts (P2-1).
+**Last updated:** 2026-12-28, after the HTML report and the runner's error list (P2-2).
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -105,7 +105,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | Ticket | Title | State | Left |
 |---|---|---|---|
 | P2-1 | Scripting depth | In part | Folder and collection scripts and `setNextRequest` work. A snippets menu is under each script editor. Left: `runRequest`, cheerio, ajv, xml2js and moment; Postman imports still copy folder scripts into each request |
-| P2-2 | Collection runner | In part | Iterations, delay, data files, results, JUnit and JSON work. Left: HTML report, errors listed apart |
+| P2-2 | Collection runner | Done, to check | Iterations, delay, data files, results, JUnit, JSON and HTML reports work, with errors listed apart. Left: check the report button in the desktop app |
 | P2-3 | Command line | In part | `run`, `request`, `lint` work. Left: npm, shipping it in the desktop app |
 | P2-4 | Protocols | Not started | |
 | P2-5 | Network | Not started | Cookie jar needs the `cookie_store` crate |

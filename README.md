@@ -86,6 +86,10 @@ pnpm cli lint ./my-collection                      # files, JSON bodies and scri
 pnpm cli --help
 ```
 
+`-r html` writes a results page (`--reporter-html-export` names it); the runner panel's **Save HTML report** writes the
+same. It holds no response bodies or headers. Errors (a request or script that didn't work) are listed apart from failed
+tests.
+
 [docs/github-action-example.yml](docs/github-action-example.yml) runs a collection in GitHub Actions.
 
 ## Importing

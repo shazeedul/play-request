@@ -25,8 +25,8 @@ test("the summary counts requests and tests and lists every failure", () => {
   assert.match(text, /requests\s+3 total, 2 failed/);
   assert.match(text, /tests\s+3 total, 1 failed/);
   assert.match(text, /time\s+2\.5 s/);
-  assert.match(text, /Failures\n {2}1\. Me: a <b> & "c": line one\nline two\n/);
-  assert.match(text, /2\. Gone\u0001: fetch failed: connect ECONNREFUSED\n {5}Test script: boom/);
+  assert.match(text, /Errors\n {2}1\. Gone\u0001: fetch failed: connect ECONNREFUSED\n {2}2\. Gone\u0001: Test script: boom\n/);
+  assert.match(text, /Failures\n {2}1\. Me: a <b> & "c": line one\nline two/);
   assert.match(formatSummary([good], 0, "failure", { color: false, multi: false }), /Stopped at the first failure\./);
   assert.match(formatSummary([good], 0, "stopped", { color: false, multi: false }), /Interrupted\./);
   assert.ok(!formatSummary([good], 0, "done", { color: false, multi: false }).includes("Failures"));

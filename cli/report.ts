@@ -1,4 +1,4 @@
-import { resultsJson, summarize, type Step } from "../src/runner.ts";
+import { errorsOf, resultsJson, summarize, type Step } from "../src/runner.ts";
 
 export type EndedBy = "done" | "stopped" | "failure";
 
@@ -32,14 +32,13 @@ export function formatSummary(steps: Step[], ms: number, endedBy: EndedBy, o: { 
   const lines = ["", row("requests", s.requests, s.failedRequests), row("tests", s.tests, s.failedTests), `  ${"time".padEnd(9)} ${(ms / 1000).toFixed(1)} s`];
   if (endedBy === "failure") lines.push("", "Stopped at the first failure.");
   if (endedBy === "stopped") lines.push("", "Interrupted.");
-  const bad = steps.filter((x) => !x.ok);
-  if (bad.length) {
-    lines.push("", "Failures");
-    bad.forEach((step, i) => {
-      const [first, ...rest] = problems(step);
-      lines.push(`  ${i + 1}. ${o.multi ? `#${step.iteration} ` : ""}${step.name}: ${first ?? "failed"}`, ...rest.map((r) => `     ${r}`));
-    });
-  }
+  // Errors (the request or a script didn't work) apart from tests that ran and failed.
+  const at = (x: { iteration: number; name: string }) => `${o.multi ? `#${x.iteration} ` : ""}${x.name}`;
+  const section = (title: string, list: string[]) => {
+    if (list.length) lines.push("", title, ...list.map((l, i) => `  ${i + 1}. ${l}`));
+  };
+  section("Errors", errorsOf(steps).map((e) => `${at(e)}: ${e.error}`));
+  section("Failures", steps.flatMap((x) => x.out.tests.filter((t) => !t.passed).map((t) => `${at(x)}: ${t.name}${t.error ? `: ${t.error}` : ""}`)));
   return lines.join("\n");
 }
 

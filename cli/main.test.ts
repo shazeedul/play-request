@@ -228,7 +228,7 @@ test("usage and file mistakes exit with 2 and say what is wrong", async () => {
     [["run", join(work, "nope")], /Can't find/],
     [["run", empty], /no requests/],
     [["run", dir, "--folder", "Nope"], /No request or folder named "Nope"/],
-    [["run", dir, "-r", "html"], /Unknown reporter "html"/],
+    [["run", dir, "-r", "pdf"], /Unknown reporter "pdf"/],
     [["run", dir, "-n", "0"], /--iteration-count must be a whole number/],
     [["run", dir, "--delay-request=-5"], /--delay-request must be a whole number/],
     [["run", dir, "--delay-request", "-5"], /argument is ambiguous/], // the argument parser's own message

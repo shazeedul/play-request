@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { host } from "./host";
 import { parseDataFile, type DataRow } from "./data";
 import { ResponseView } from "./Response";
-import { resultsJson, summarize, type RunOptions } from "./runner";
+import { errorsOf, resultsJson, summarize, type RunOptions } from "./runner";
+import { htmlReport } from "./htmlReport";
+import { fileSafe } from "./postman";
 import { ScriptResults } from "./Script";
 import type { RunState } from "./useRun";
 
@@ -61,6 +63,7 @@ export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew,
   }
 
   const summary = summarize(steps);
+  const errors = errorsOf(steps);
   const elapsed = running ? 0 : mine?.took ?? 0;
   // What the results show comes from the run itself: the options above may have been changed since.
   const shownIterations = mine?.iterations ?? 1;
@@ -199,6 +202,19 @@ export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew,
                   Copy results (JSON)
                 </button>
                 {copyMsg && <span role="status">{copyMsg}</span>}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const where = await host.saveFile(`${fileSafe(label)}-results.html`, htmlReport(steps, { collection: label, endedBy: endedBy ?? "done", ms: elapsed }));
+                      if (where !== null) setCopyMsg(`Saved to ${where}`);
+                    } catch (err) {
+                      setCopyMsg(String(err));
+                    }
+                  }}
+                >
+                  Save HTML report
+                </button>
                 <button type="button" onClick={onNew}>
                   New run
                 </button>
@@ -208,8 +224,19 @@ export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew,
           <p className="summary" aria-label="Summary">
             {summary.requests} request(s), <span className={summary.failedRequests ? "bad" : "ok"}>{summary.failedRequests} failed</span>;{" "}
             {summary.tests} test(s), <span className={summary.failedTests ? "bad" : "ok"}>{summary.failedTests} failed</span>
+            {errors.length ? <>; <span className="bad">{errors.length} error(s)</span></> : null}
             {!running && elapsed ? `; ${(elapsed / 1000).toFixed(1)} s` : ""}
           </p>
+          {errors.length > 0 && (
+            <ul className="run-errors" aria-label="Errors">
+              {errors.map((e, i) => (
+                <li key={i} className="error">
+                  {shownIterations > 1 || shownRows ? `#${e.iteration} ` : ""}
+                  {e.name}: {e.error}
+                </li>
+              ))}
+            </ul>
+          )}
           <ol className="steps">
             {steps.map((s, i) => {
               const passed = s.out.tests.filter((t) => t.passed).length;

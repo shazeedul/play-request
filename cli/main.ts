@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { htmlReport } from "../src/htmlReport.ts";
 import { runCollection, type Step } from "../src/runner.ts";
 import { oneLine } from "../src/vars.ts";
 import { makeAuthFor } from "./auth.ts";
@@ -33,9 +34,10 @@ Options:
       --delay-request <ms>        wait between requests
       --folder <name>             run only this folder or request (repeat for more)
       --bail                      stop at the first failed request or test
-  -r, --reporters <list>          cli, json, junit (comma separated; default cli)
+  -r, --reporters <list>          cli, json, junit, html (comma separated; default cli)
       --reporter-json-export <f>  where the json report goes (default play-request-results.json)
       --reporter-junit-export <f> where the junit report goes (default play-request-results.xml)
+      --reporter-html-export <f>  where the html report goes (default play-request-results.html)
       --export-environment <file> write the environment, as scripts left it, after the run
       --export-globals <file>     write the globals, as scripts left them, after the run
       --no-color                  no colors in the terminal output
@@ -46,7 +48,7 @@ Exit code: 0 when everything passed, 1 when a request or test failed, 2 when the
 OAuth 2.0 client credentials work; authorization code needs the app (a browser sign-in).
 `;
 
-const REPORTERS = ["cli", "json", "junit"];
+const REPORTERS = ["cli", "json", "junit", "html"];
 
 function whole(name: string, value: string | undefined, fallback: number, min: number): number {
   if (value === undefined) return fallback;
@@ -118,6 +120,7 @@ async function main(argv: string[]): Promise<number> {
         reporters: { type: "string", short: "r" },
         "reporter-json-export": { type: "string" },
         "reporter-junit-export": { type: "string" },
+        "reporter-html-export": { type: "string" },
         "export-environment": { type: "string" },
         "export-globals": { type: "string" },
         "no-color": { type: "boolean" },
@@ -205,6 +208,7 @@ async function main(argv: string[]): Promise<number> {
   if (show) out(formatSummary(steps, ms, result.endedBy, { color, multi }));
   if (reporters.includes("json")) writeFileSync(values["reporter-json-export"] ?? "play-request-results.json", JSON.stringify(jsonReport(steps, { collection: source.label, endedBy: result.endedBy, ms }), null, 2) + "\n");
   if (reporters.includes("junit")) writeFileSync(values["reporter-junit-export"] ?? "play-request-results.xml", junitReport(steps, source.label, ms, multi));
+  if (reporters.includes("html")) writeFileSync(values["reporter-html-export"] ?? "play-request-results.html", htmlReport(steps, { collection: source.label, endedBy: result.endedBy, ms }));
   if (values["export-environment"]) writeFileSync(values["export-environment"], result.vars + "\n");
   if (values["export-globals"]) writeFileSync(values["export-globals"], result.globals + "\n");
   return steps.some((s) => !s.ok) || result.endedBy !== "done" ? 1 : 0;

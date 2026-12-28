@@ -192,6 +192,10 @@ export function summarize(steps: Step[]): Summary {
   };
 }
 
+/** What stopped a request or one of its scripts from working, as opposed to a test that ran and failed. */
+export const errorsOf = (steps: Step[]) =>
+  steps.flatMap((s) => [s.error, s.out.error].filter(Boolean).map((error) => ({ iteration: s.iteration, name: s.name, error })));
+
 /** The results as plain data for copying out: no response bodies, which can be large and hold secrets. */
 export function resultsJson(steps: Step[]) {
   return {
