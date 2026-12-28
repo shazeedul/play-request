@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after the first agent release (`agent-v0.1.0`).
+**Last updated:** 2026-12-28, after the `v0.2.0` desktop release run.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -29,7 +29,7 @@ background job); name it and say how to stop it.
 | CLI `request` and `lint` | One request from the command line; checks a collection without sending; a GitHub Action example | TypeScript tests; the Action example has not run on GitHub |
 | UI polish | Theme switch, open requests restored, method labels, new request and rename on a folder | Tests, the web build and the desktop app (tree, rename on disk, theme, tabs restored) |
 | Folder tree | The sidebar shows each collection as folders and requests, built from the request names; folders open and close, the open request’s folders open by themselves, and a collection folds away by its name | A TypeScript test; checked in the web build, not yet in the desktop app |
-| Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; all four builds and the draft release passed on GitHub (tag `v0.1.0`); the local Windows `-setup.exe` installs and the app starts, the others are not yet run |
+| Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; all four builds and the draft release passed on GitHub (tags `v0.1.0` and `v0.2.0`; the `v0.2.0` installers have not been run); the local Windows `-setup.exe` installs and the app starts, the others are not yet run |
 | Params tab and environment export | Query parameters edited as rows (the URL stays the record of them); values for `:name` path segments, saved as `pathVars`, filled in at send (Send, runner, command line, code snippets) and no longer baked into the URL by Postman imports; an environment exports as a Postman environment file | 283 TypeScript tests; params and path value sent correctly in the desktop app and web build; export checked in the web build only (the desktop save dialog was not driven) |
 | Scope | `SCOPE.md`: Postman feature inventory, phases, Desktop + Web platform plan | Reviewed |
 | App shell | Tauri (Rust) + React + TypeScript + Vite, pnpm | Builds and runs |
