@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { folderName } from "./Collections";
 import { DYNAMIC_NAMES } from "./dynamic";
 import { VarsEditor } from "./VarsEditor";
+import { fileSafe } from "./postman";
+import { toPostmanEnv } from "./postmanExport";
 import { host } from "./host";
 import { foldersAbove, parseFolder, updateFolder } from "./inherit";
 
@@ -128,6 +130,16 @@ export function EnvironmentBar({
   const toggle = (which: "globals" | "collection") => setOpen((o) => (o === which ? null : which));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const env = state.envs[state.active];
+  const [exported, setExported] = useState("");
+
+  async function exportEnv(e: Env) {
+    try {
+      const where = await host.saveFile(`${fileSafe(e.name)}.postman_environment.json`, toPostmanEnv(e.name, e.vars));
+      setExported(where === null ? "" : `Exported "${e.name}" to ${where}. The file holds every value, secrets included.`);
+    } catch (err) {
+      setExported(String(err));
+    }
+  }
   const update = (patch: Partial<Env>) =>
     setState((s) => ({ ...s, envs: s.envs.map((e, i) => (i === s.active ? { ...e, ...patch } : e)) }));
 
@@ -163,6 +175,11 @@ export function EnvironmentBar({
             Edit
           </button>
         )}
+        {env && (
+          <button type="button" title="Save this environment as a Postman environment file" onClick={() => exportEnv(env)}>
+            Export
+          </button>
+        )}
         <button type="button" aria-pressed={open === "collection"} disabled={scope === null} title={scope ? undefined : "Open or add a collection first"} onClick={() => toggle("collection")}>
           Collection variables
         </button>
@@ -170,6 +187,11 @@ export function EnvironmentBar({
           {globals.trim() ? "Globals ●" : "Globals"}
         </button>
       </div>
+      {exported && (
+        <p className="hint" role="status">
+          {exported}
+        </p>
+      )}
       {open === "globals" && (
         <>
           <VarsEditor

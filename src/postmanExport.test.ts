@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { folderText } from "./inherit.ts";
 import { parsePostman } from "./postman.ts";
-import { toPostman } from "./postmanExport.ts";
+import { toPostman, toPostmanEnv } from "./postmanExport.ts";
 import { cleanSettings } from "./settings.ts";
 
 const file = (o: Record<string, unknown>) => JSON.stringify({ method: "GET", url: "", headers: "", bodyType: "none", body: "", auth: { type: "inherit" }, preScript: "", testScript: "", examples: [], ...o });
@@ -94,4 +94,17 @@ test("a collection with nothing shared, and a broken folder file, still export",
   assert.deepEqual(notes, ["Left out because the file isn't valid JSON: f/folder.json."]);
   // a request with a timeout other than the default says it can't go along
   assert.deepEqual(toPostman("T", [{ path: "a", text: file({ settings: { timeoutSecs: 5, followRedirects: true, verifySsl: true } }) }], []).notes, ["Request timeouts were left out: Postman keeps a timeout in its own settings, not in the collection."]);
+});
+
+test("an environment exports as Postman's and reads back the same, switched-off values included", () => {
+  const vars = "baseUrl: https://x.io\n// old: 1\nempty: ";
+  const back = parsePostman(toPostmanEnv("Dev", vars));
+  assert.deepEqual(back, { kind: "environment", env: { name: "Dev", vars } });
+});
+
+test("path variables export with the URL and import beside it", () => {
+  const file = { method: "GET", url: "{{b}}/u/:id", pathVars: { id: "7" } };
+  const back = parsePostman(toPostman("C", [{ path: "R", text: JSON.stringify(file) }], []).text);
+  assert.ok(back.kind === "collection");
+  assert.deepEqual([back.requests[0].file.url, back.requests[0].file.pathVars], [file.url, file.pathVars]);
 });

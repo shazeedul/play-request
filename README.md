@@ -77,6 +77,11 @@ then folder, then request), so the pass and fail results match. Auth stays inher
 is kept in its `folder.json`, and the requests that didn't set their own say "Inherit from parent". Whatever can't be
 imported (GraphQL bodies, some auth types) is listed in the summary.
 
+## Params
+
+The **Params** tab edits the URL's query parameters, and gives a value to each `:name` segment of its path
+(`/users/:id`). The query lives in the URL; path values are saved with the request, and go to and from Postman.
+
 ## Responses
 
 A response has Body (formatted and coloured), Raw, Preview (an HTML page, shown safely), Cookies and Headers. **Find in
@@ -119,6 +124,9 @@ too. It is kept in memory only, until the app closes.
 its format: requests in their folders, the auth and variables the collection and folders share, scripts, saved examples,
 the redirect and certificate settings) or **this app's format** (everything as saved, for importing here again). The
 desktop app asks where to save it; the web app downloads it. Tokens are never exported.
+
+**Export** next to the environment list saves the selected environment as a Postman environment file. It holds every
+value, secrets included.
 
 ## Variables
 

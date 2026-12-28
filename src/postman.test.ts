@@ -39,7 +39,7 @@ test("folders, names, methods, urls, headers and variables", () => {
   });
   assert.deepEqual(r.requests.map((q) => q.path), ["Users/Get user", "Users/Get user (2)", "Users/Deep/a-b", "CON_", "String request"]);
   const [get, dup, del, built, str] = r.requests.map((q) => q.file);
-  assert.deepEqual([get.method, get.url], ["GET", "{{baseUrl}}/users/42?a=1"]);
+  assert.deepEqual([get.method, get.url, get.pathVars], ["GET", "{{baseUrl}}/users/:id?a=1", { id: "42" }]);
   assert.equal(get.headers, "Accept: application/json\n// X-Off: 1");
   assert.equal(dup.url, "{{baseUrl}}/dup");
   assert.equal(del.method, "DELETE");

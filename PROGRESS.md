@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-27, after a whole-app MVP test run.
+**Last updated:** 2026-12-27, after the Params tab and environment export.
 
 ## Now
 
@@ -19,6 +19,7 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
+| Params tab and environment export | Query parameters edited as rows (the URL stays the record of them); values for `:name` path segments, saved as `pathVars`, filled in at send (Send, runner, command line, code snippets) and no longer baked into the URL by Postman imports; an environment exports as a Postman environment file | 283 TypeScript tests; params and path value sent correctly in the desktop app and web build; export checked in the web build only (the desktop save dialog was not driven) |
 | Scope | `SCOPE.md`: Postman feature inventory, phases, Desktop + Web platform plan | Reviewed |
 | App shell | Tauri (Rust) + React + TypeScript + Vite, pnpm | Builds and runs |
 | Request and response | Methods, URL, headers; response body (pretty), headers, status, time, size | Tests and app run |
@@ -73,10 +74,10 @@ Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass,
 
 | Area | State | Built | Still missing |
 |---|---|---|---|
-| A Request builder | Done for the MVP | Methods, URL, headers; bodies: JSON, text, XML, HTML, JavaScript, urlencoded form, multipart form with file fields, binary file; request settings (timeout, redirects, certificate check); Cancel | Sending files from a browser (no paths there), GraphQL bodies (v1), a limit on redirects, proxy and client certificates |
+| A Request builder | Done for the MVP | Methods, URL, a Params tab (query parameters and `:name` path variables), headers; bodies: JSON, text, XML, HTML, JavaScript, urlencoded form, multipart form with file fields, binary file; request settings (timeout, redirects, certificate check); Cancel | Sending files from a browser (no paths there), GraphQL bodies (v1), a limit on redirects, proxy and client certificates |
 | B Auth | Done for the MVP | Bearer, Basic, Digest, API key, OAuth 2.0, inheritance from a folder or the collection (set in the app, kept in `folder.json`, carried by imports) | OAuth 1.0, AWS SigV4, NTLM and the rest (v1); Digest `auth-int` and SHA-512/256; new requests start as "No auth", not "Inherit" |
 | C Response | Done | Coloured pretty body (JSON, XML, HTML), Raw, HTML preview, cookies, headers, status/size, the time with where it went, find in the body, binary bodies (pictures shown, any body saved to a file), script results, save as example | DNS, connect and TLS times apart (the engine doesn’t report them) |
-| E Organization | Done for the MVP | Collections, folders, open-request tabs, finding a request by name (Ctrl+K), a history of sends | Search inside requests and responses, opening history entries from Ctrl+K |
+| E Organization | Done for the MVP | Collections, folders, open-request tabs, finding a request by name (Ctrl+K), a history of sends | Search inside saved requests |
 | F Variables | Done for the MVP | Environments, collection and folder variables, globals, local and data variables in Postman’s order; dynamic variables, highlighting, autocomplete; Hide values in every variables editor | Environments as files, initial vs current values, a secret type per variable (Hide values hides them all) |
 | G Scripting | Done for the MVP | Request-level scripts, core `pm.*` with lodash, crypto-js, uuid and chai, runner flow control; folder and collection scripts from imports (copied into each request) | Folder- and collection-level scripts that you edit in the app (no collection or folder settings exist yet: only imports carry them, as copies); the v1 libraries (cheerio, ajv, xml2js, moment) |
 | M Codegen | Done | cURL import, 7 snippet targets | — |

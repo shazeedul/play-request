@@ -164,7 +164,7 @@ function App() {
   /** A request from the history, in a new tab: not tied to a file, so saving it makes a new request (or asks for a new name). */
   function openFromHistory(e: HistoryEntry) {
     const r = e.request;
-    const draft = { ...EMPTY, method: r.method, url: r.url, headers: r.headers, bodyType: r.bodyType, body: r.body, auth: r.auth as Draft["auth"], settings: cleanSettings(r.settings) };
+    const draft = { ...EMPTY, method: r.method, url: r.url, headers: r.headers, bodyType: r.bodyType, body: r.body, auth: r.auth as Draft["auth"], settings: cleanSettings(r.settings), ...(r.pathVars ? { pathVars: r.pathVars } : {}) };
     const root = e.root !== null && roots.includes(e.root) ? e.root : (roots[0] ?? null);
     setTabs((s) => T.open(s, { root, saved: null, label: e.name ?? NEW_NAME, dirty: false, start: { draft, name: e.name ?? NEW_NAME } }));
     setOpenMsg(e.bodyLeftOut ? "This request's body was too long to keep in the history, so it opens without one." : "");

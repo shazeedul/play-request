@@ -247,7 +247,7 @@ test("a collection folder: folders in order, requests with their fields, names t
   });
 
   const get = by["02 Orders/Get order"];
-  assert.equal(get.url, "{{baseUrl}}/orders/42/items/:missing"); // path variables filled in; one with no value stays
+  assert.deepEqual([get.url, get.pathVars], ["{{baseUrl}}/orders/:id/items/:missing", { id: "42" }]); // kept beside the URL
   assert.deepEqual(get.auth, { type: "inherit" }); // saying `inherit` is the same as saying nothing
   assert.ok(!("settings" in get));
 

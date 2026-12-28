@@ -2,7 +2,7 @@ import { parse as parseYaml } from "yaml";
 import type { Example } from "./examples.ts";
 import type { Auth } from "./Auth";
 import {
-  addScripts, bump, emptyVarsNote, convertAuth, fileSafe, fillPathVars, formLines, inheritedScriptsNote, isObj, joinScripts, list, noScripts, oneLine,
+  addScripts, bump, emptyVarsNote, convertAuth, fileSafe, fillPathVars, formLines, pathVarsOf, inheritedScriptsNote, isObj, joinScripts, list, noScripts, oneLine,
   orderNote, text, varLines,
   type Imported, type RequestFile, type Scripts,
 } from "./postman.ts";
@@ -88,7 +88,7 @@ type Counts = {
 const NO_FILE = "file without a path";
 
 /** The URL with its query string rebuilt from `queryParams` (disabled ones left out) and its path variables filled in. */
-function urlOf(d: J, counts: Counts): string {
+function urlOf(d: J, counts: Counts, fill = true): string {
   let url = text(d.url).trim();
   const params = list(d.queryParams).filter(isObj).filter((p) => text(p.key));
   if (params.length) {
@@ -97,7 +97,7 @@ function urlOf(d: J, counts: Counts): string {
     const path = url.split("#")[0].split("?")[0];
     url = path + (enabled.length ? "?" + enabled.map((p) => `${text(p.key)}=${text(p.value)}`).join("&") : "");
   }
-  return fillPathVars(url, list(d.pathVariables));
+  return fill ? fillPathVars(url, list(d.pathVariables)) : url;
 }
 
 const RAW = new Set(["json", "text", "xml", "html", "javascript"]);
@@ -277,7 +277,8 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
           path: folder ? `${folder}/${leaf}` : leaf,
           file: {
             method: text(doc.method).toUpperCase() || "GET",
-            url: urlOf(doc, counts),
+            url: urlOf(doc, counts, false),
+            ...pathVarsOf(list(doc.pathVariables)),
             headers: headerLines(doc.headers).join("\n"),
             bodyType: body.bodyType,
             body: body.body,

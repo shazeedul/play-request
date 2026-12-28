@@ -26,12 +26,16 @@ import { loggedSend, scriptLines, type ConsoleLine } from "./consoleLog";
 import { asBearer, fillVars, tokenStore } from "./oauth";
 import type { Tab } from "./openTabs";
 import { SettingsTab } from "./SettingsTab";
+import { ParamsTab } from "./ParamsTab";
+import { fillPath, pathVarNames, queryRows } from "./url";
 import { DEFAULT_SETTINGS, type RequestSettings } from "./settings";
 
 /** A request as saved in a `.req.json` file (the file name is its name). */
 export type Draft = {
   method: string;
   url: string;
+  /** Values of the URL's `:name` segments. */
+  pathVars?: Record<string, string>;
   headers: string;
   bodyType: string;
   body: string;
@@ -97,7 +101,7 @@ export function Editor({
   const [fileMsg, setFileMsg] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const [reqTab, setReqTab] = useState<"auth" | "headers" | "body" | "pre" | "tests" | "examples" | "settings">("headers");
+  const [reqTab, setReqTab] = useState<"params" | "auth" | "headers" | "body" | "pre" | "tests" | "examples" | "settings">("headers");
   const [res, setRes] = useState<Res | null>(null);
   // The request as it was when the shown response came back, so "Save as example" records what was really sent.
   const [sentRequest, setSentRequest] = useState<{ method: string; url: string; bodyType: string; body: string } | null>(null);
@@ -149,14 +153,15 @@ export function Editor({
   const sendable = useMemo(() => {
     const token = effectiveAuth.type === "oauth2" ? tokenStore(localStorage).get(fillVars(effectiveAuth, vars)) : null;
     // Only the request itself: scripts and examples can be large and are not part of what is sent.
-    const { method, url, headers, bodyType, body } = draft;
+    const { method, headers, bodyType, body } = draft;
+    const url = fillPath(draft.url, draft.pathVars);
     return fillAll({ method, url, headers, bodyType, body, auth: asBearer(effectiveAuth, token), vars }); // {{$guid}} etc. show as sample values
-  }, [draft.method, draft.url, draft.headers, draft.bodyType, draft.body, effectiveAuth, vars, tokenVersion]);
+  }, [draft.method, draft.url, draft.pathVars, draft.headers, draft.bodyType, draft.body, effectiveAuth, vars, tokenVersion]);
   // Which {{variables}} exist (for the colours), and which used ones don't (for the warning under the URL).
   const defs = useMemo(() => definedVars(vars, [draft.preScript, draft.testScript]), [vars, draft.preScript, draft.testScript]);
   const missing = useMemo(
-    () => undefinedVars([draft.url, activeLines(draft.headers), ...(draft.bodyType === "none" ? [] : [draft.body]), ...allStrings(effectiveAuth)], defs),
-    [draft.url, draft.headers, draft.bodyType, draft.body, effectiveAuth, defs],
+    () => undefinedVars([draft.url, ...Object.values(draft.pathVars ?? {}), activeLines(draft.headers), ...(draft.bodyType === "none" ? [] : [draft.body]), ...allStrings(effectiveAuth)], defs),
+    [draft.url, draft.pathVars, draft.headers, draft.bodyType, draft.body, effectiveAuth, defs],
   );
   const [codeOpen, setCodeOpen] = useState(false);
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -261,7 +266,7 @@ export function Editor({
       }
       const r = await sendWithScripts({
         name,
-        request: { method: draft.method, url: draft.url, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth, settings: draft.settings },
+        request: { method: draft.method, url: draft.url, pathVars: draft.pathVars, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth, settings: draft.settings },
         preScript: draft.preScript,
         testScript: draft.testScript,
         vars: before,
@@ -282,7 +287,7 @@ export function Editor({
         onSent?.({
           id: crypto.randomUUID(),
           at: new Date().toISOString(),
-          request: { method: draft.method, url: draft.url, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth: draft.auth, settings: draft.settings },
+          request: { method: draft.method, url: draft.url, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth: draft.auth, settings: draft.settings, ...(draft.pathVars ? { pathVars: draft.pathVars } : {}) },
           root: saveRoot,
           name: tab.saved,
           status: r.res?.status ?? 0,
@@ -291,7 +296,7 @@ export function Editor({
         });
       }
       setRes(r.res);
-      setSentRequest({ method: draft.method, url: draft.url, bodyType: draft.bodyType, body: draft.body });
+      setSentRequest({ method: draft.method, url: fillPath(draft.url, draft.pathVars), bodyType: draft.bodyType, body: draft.body });
       setError(r.error);
       setScriptOut(hasOutput(r.out) ? r.out : null);
     } finally {
@@ -398,6 +403,7 @@ export function Editor({
         <section>
           <Tabs
             tabs={[
+              ["params", queryRows(draft.url).length || pathVarNames(draft.url).length ? "Params ●" : "Params"],
               ["auth", effectiveAuth.type === "none" ? "Auth" : "Auth ●"],
               ["headers", "Headers"],
               ["body", "Body"],
@@ -409,7 +415,9 @@ export function Editor({
             value={reqTab}
             onChange={setReqTab}
           />
-          {reqTab === "auth" ? (
+          {reqTab === "params" ? (
+            <ParamsTab url={draft.url} pathVars={draft.pathVars} defs={defs} onChange={set} />
+          ) : reqTab === "auth" ? (
             <AuthEditor auth={draft.auth} onChange={(auth) => set({ auth })} vars={vars} onToken={() => setTokenVersion((v) => v + 1)}>
               {draft.auth.type === "inherit" && (
                 <InheritPanel
@@ -520,7 +528,7 @@ export function Editor({
                 key={`${res.status}-${res.ms}-${res.size}-${res.body.length}`}
                 res={res}
                 onSave={(exampleName) => {
-                  const req = sentRequest ?? { method: draft.method, url: draft.url, bodyType: draft.bodyType, body: draft.body };
+                  const req = sentRequest ?? { method: draft.method, url: fillPath(draft.url, draft.pathVars), bodyType: draft.bodyType, body: draft.body };
                   setDraft((d) => ({ ...d, examples: [...d.examples, makeExample(exampleName, req, res)] }));
                 }}
               />

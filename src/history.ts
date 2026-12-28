@@ -3,7 +3,7 @@
 // in the runner.
 
 /** The request as it was in the editor when it was sent: `{{variables}}` as typed, so no environment value is kept. */
-export type SentRequest = { method: string; url: string; headers: string; bodyType: string; body: string; auth: unknown; settings?: unknown };
+export type SentRequest = { method: string; url: string; headers: string; bodyType: string; body: string; auth: unknown; settings?: unknown; pathVars?: Record<string, string> };
 
 export type HistoryEntry = {
   id: string;

@@ -110,6 +110,16 @@ function exampleOf(e: unknown): J | null {
   };
 }
 
+/** With path variables Postman wants the URL as an object that lists them. */
+const urlWithVars = (url: string, vars: unknown) =>
+  isObj(vars) && Object.keys(vars).length ? { raw: url, variable: Object.entries(vars).map(([key, value]) => ({ key, value: str(value) })) } : url;
+
+/** A Postman environment file. `// key: value` lines are its switched-off values. */
+export function toPostmanEnv(name: string, vars: string): string {
+  const values = pairs(vars).map(({ key, value, disabled }) => ({ key, value, enabled: !disabled }));
+  return JSON.stringify({ name, values, _postman_variable_scope: "environment" }, null, 2) + "\n";
+}
+
 function requestItem(name: string, f: J, notes: Set<string>): Item {
   const auth = authOf(f.auth, notes);
   const body = bodyOf(str(f.bodyType), str(f.body));
@@ -130,7 +140,7 @@ function requestItem(name: string, f: J, notes: Set<string>): Item {
       method: str(f.method).toUpperCase() || "GET",
       header: pairs(str(f.headers)),
       ...(body ? { body } : {}),
-      url: str(f.url),
+      url: urlWithVars(str(f.url), f.pathVars),
       ...(auth ? { auth } : {}),
     },
     response: examples,

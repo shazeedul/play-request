@@ -11,6 +11,8 @@ export type RequestFile = {
   bodyType: string;
   body: string;
   auth: Auth;
+  /** Values of the URL's `:name` segments (absent when there are none). */
+  pathVars?: Record<string, string>;
   /** Only what Postman set differently from the defaults (absent when nothing was). */
   settings?: Partial<RequestSettings>;
   /** Absent for a request that has no script (and for cURL imports). */
@@ -197,7 +199,8 @@ function convertCollection(c: J): Imported {
         path: folder ? `${folder}/${leaf}` : leaf,
         file: {
           method: text(r.method).toUpperCase() || "GET",
-          url: urlOf(typeof item.request === "string" ? item.request : r.url),
+          url: urlOf(typeof item.request === "string" ? item.request : r.url, false),
+          ...pathVarsOf(isObj(r.url) ? list(r.url.variable) : []),
           headers: headers.join("\n"),
           bodyType: body.bodyType,
           body: body.body,
@@ -360,7 +363,7 @@ export function convertAuth(pm: unknown, unsupported: Map<string, number>, notes
   }
 }
 
-function urlOf(u: unknown): string {
+function urlOf(u: unknown, fill = true): string {
   if (typeof u === "string") return u;
   if (!isObj(u)) return "";
   let url = text(u.raw);
@@ -373,10 +376,16 @@ function urlOf(u: unknown): string {
       .join("&");
     url = `${u.protocol ? text(u.protocol) + "://" : ""}${host}${u.port ? ":" + text(u.port) : ""}${path ? "/" + path : ""}${query ? "?" + query : ""}`;
   }
-  return fillPathVars(url, list(u.variable));
+  return fill ? fillPathVars(url, list(u.variable)) : url;
 }
 
-/** Path variables (`/users/:id`) have no field of their own here, so fill in the value Postman had. */
+/** A request keeps its path variables' values beside the URL, as the Params tab does. */
+export function pathVarsOf(vars: unknown[]): { pathVars?: Record<string, string> } {
+  const set = vars.filter(isObj).filter((v) => v.disabled !== true && text(v.key) && text(v.value));
+  return set.length ? { pathVars: Object.fromEntries(set.map((v) => [text(v.key), text(v.value)])) } : {};
+}
+
+/** A saved example records what was sent, so its path variables (`/users/:id`) are filled in. */
 export function fillPathVars(url: string, vars: unknown[]): string {
   for (const v of vars) {
     if (isObj(v) && v.disabled !== true && text(v.key) && text(v.value)) {

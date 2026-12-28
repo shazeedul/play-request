@@ -17,6 +17,7 @@ export type RunRequest = {
   settings: RequestSettings;
   preScript: string;
   testScript: string;
+  pathVars?: Record<string, string>;
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -34,6 +35,7 @@ export function normalizeRequest(file: unknown): RunRequest {
     settings: cleanSettings(f.settings),
     preScript: str(f.preScript),
     testScript: str(f.testScript),
+    ...(f.pathVars && typeof f.pathVars === "object" ? { pathVars: f.pathVars as Record<string, string> } : {}),
   };
 }
 
@@ -131,7 +133,7 @@ export async function runCollection(a: {
         const auth = await a.authFor(inherited.auth, vars);
         const r = await sendWithScripts({
           name,
-          request: { method: req.method, url: req.url, headers: req.headers, bodyType: req.bodyType, body: req.body, auth, settings: req.settings },
+          request: { method: req.method, url: req.url, headers: req.headers, bodyType: req.bodyType, body: req.body, auth, settings: req.settings, pathVars: req.pathVars },
           preScript: req.preScript,
           testScript: req.testScript,
           vars,
