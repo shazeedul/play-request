@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after bringing this map and SCOPE.md up to date.
+**Last updated:** 2026-12-28, after a full test of the desktop and web apps.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -76,6 +76,8 @@ background job); name it and say how to stop it.
 | Postman update review | Postman v12 release notes (Mar–Dec 2026), product posts (Sep 2025–Jan 2026, Aug–Dec 2026) and a release tracker compared with `SCOPE.md`. Gaps added to `SCOPE.md`: inventory, MVP/v1/v2, out of scope, matrix, risks | Sources read; new terms checked in the file |
 
 A real Postman v2.1 export (17 requests in 6 folders, 18 saved examples, a file field; no auth or scripts) imports field for field: every URL, header, body, form field and example matches the file. It showed one gap, now fixed: Postman exports only a variable’s initial value, so its base URL came in empty without a word; the import now names such variables. Not done yet: running it against its API and comparing with Postman, and a collection that uses OAuth 2.0 and test scripts.
+
+Full application test (2026-12-28), one set of UI checks over Phase 1 and 2: desktop app 47 of 47, web app alone 39 of 39, web app with the local agent 39 of 39; the command line lint and run gave the expected results. Known gap seen: WebSocket and SSE are unavailable in the desktop app. Not covered: native file, folder and save dialogs; Collection 3.0 folder import through the picker; OAuth authorization code; offline install; the mock server through the agent; installers; real third-party services.
 
 Latest checks (2026-12-28): 311 TypeScript and 48 Rust tests pass; `pnpm build` and `pnpm build:web` are clean.
 
