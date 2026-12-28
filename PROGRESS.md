@@ -5,6 +5,10 @@ below, fix the "Last updated" line, and don't leave anything marked running that
 
 **Last updated:** 2026-12-28, after Web v1 without the agent, the CLI request and lint commands, and the sidebar polish.
 
+**Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
+(`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
+(`src/host.ts`). The desktop app still sends through Rust, and both builders are held to the same test cases.
+
 ## Now
 
 | Status | Task | Notes |
@@ -48,8 +52,8 @@ background job); name it and say how to stop it.
 | Examples | Save a response as an example, kept in the request file | Tests and app run |
 | Collection runner | Iterations, delay, CSV/JSON data files, `setNextRequest`, stop on failure, results | Tests and app run |
 | Mock server | Local server answering from saved examples, match rules, delay, CORS switch, request log | Rust tests and app run |
-| Request building in TypeScript | `src/request.ts`: variables, auth, body and defaults, with the Rust tests' cases. The CLI and later the web app use it; the desktop app still sends through Rust | Tests |
-| Host interface | `src/host.ts`: the UI reaches the platform (send, collection files, OAuth, mock, folder picker) only through it; `src/hostTauri.ts` is the desktop implementation, and a test holds every call to the Rust command signatures. A web build adds its own implementation | 3 tests; 10 app smoke runs |
+| Request building in TypeScript | `src/request.ts`: variables, auth, body and defaults, with the Rust tests' cases. The CLI and the web app use it; the desktop app still sends through Rust | Tests |
+| Host interface | `src/host.ts`: the UI reaches the platform (send, collection files, OAuth, mock, folder picker) only through it; `src/hostTauri.ts` is the desktop implementation, and a test holds every call to the Rust command signatures. `src/hostWeb.ts` is the web one | 3 tests; 10 app smoke runs |
 | UI design options | Three UI directions for the app, each as a Desktop and a Web image (A Dispatch, B Deck, C Bloom), sent in the chat. B Deck was chosen | Rendered and reviewed; not published anywhere |
 | Deck theme (step 1 of 3) | `src/App.css` rebuilt on colour variables: dark is the native look, light follows the system setting. Amber Send button, tabs with a line under the open one, restyled buttons, fields, sidebar and response status, JetBrains Mono (bundled, no CDN) for URLs, bodies and code. No layout change. `vite.config.ts` no longer inlines small assets, so the desktop app's CSP can't block a font | Both builds clean; web build looked at in light and dark in a browser; the {{variable}} highlight test (22 checks, including that the overlay lines up with the field) passes in the real desktop app built with the production CSP |
 | Web app link in the desktop app | A switch in the desktop sidebar (**Web app link**, off until you turn it on, remembered across restarts) runs the local agent inside the app itself, so the desktop app alone is enough: it shows the port and the pairing code with a Copy button, and turning it off closes the port. It uses the same pairing code file as the standalone agent (pair once, whichever runs; a taken port says so and names the standalone agent). The web app's "can't reach this server" message now points at the Local agent panel. Rust commands `agent_start`, `agent_stop`, `agent_status` | 1 more Rust test (on, a second start refused, serving, off closes the port and any connection a page kept open, a taken port; the real-app check found that connections kept open survived "off", which is fixed); the host test covers the three new calls; in the real desktop app: off at start, on shows a 32-character code, the agent answers and refuses a wrong code, a request through it is sent by the app's engine, off closes the port, "on" remembered brings it back with the same code, a taken port gives a readable message |
@@ -75,19 +79,23 @@ Last checks (2026-12-27): 279 TypeScript and 46 Rust tests pass; `pnpm build`, `
 
 Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass, and `pnpm build`, `pnpm build:web` and `pnpm tauri build --debug --no-bundle` (now two programs) are clean. After the local agent: the desktop app passes all the earlier runs again (import 14, files 14, settings 17, and the ones below), and the web app was tried in a real browser against the real agent. Not covered: the agent's native file and folder dialogs (they open a window on the desktop; the checks type the paths instead), Chrome's one-time "reach a program on this computer" permission prompt (the in-app browser doesn't show one), Firefox and Safari, and the agent over an https-hosted copy of the web app. The runs: the run bar and command bar run (21), the older runner run, the tab run (26) and the highlight run (22), all in the real desktop app built with the production CSP. Earlier: the import run (14), the file run (14) and the settings run (17), and so do the run bar and command bar run (21), the older runner run, the tab run (26) and the highlight run (22), all in the real desktop app built with the production CSP. Not covered: the native file and folder pickers behind Add a file field, Choose file and Import folder (the smoke tests hand the files to the same input, as the picker would, but can't drive the dialog), Collection 3.0 folders that hold saved examples or scripts in `.resources` (their layout is not documented, and none was available to test), a proxy or client certificate (not built), and the certificate switch in the command line (no TLS test there). The older desktop smoke runs that switch between requests (collections, auth, import, example, script) were not re-run since the tabs: they expect the old "unsaved changes" prompt and the first field on the page, which tabs change. Before that, after the body types: a new smoke run of the Body tab in the real desktop app (14 checks) and the web build in a browser (6 checks) pass, and the desktop smoke runs for code, import, runner, examples and collections pass (the import run needed two expectations updated for the new form behaviour). Not covered: the desktop folder-picker dialog (a native window the smoke tests can't drive), and the web build in Firefox or Safari.
 
-## Map against the MVP table in SCOPE.md
+## Phase 1 tickets (defined in SCOPE.md)
 
-| Area | State | Built | Still missing |
+| Ticket | Title | State | Left |
 |---|---|---|---|
-| A Request builder | Done for the MVP | Methods, URL, a Params tab (query parameters and `:name` path variables), headers; bodies: JSON, text, XML, HTML, JavaScript, urlencoded form, multipart form with file fields, binary file; request settings (timeout, redirects, certificate check); Cancel | Sending files from a browser (no paths there), GraphQL bodies (v1), a limit on redirects, proxy and client certificates |
-| B Auth | Done for the MVP | Bearer, Basic, Digest, API key, OAuth 2.0, inheritance from a folder or the collection (set in the app, kept in `folder.json`, carried by imports) | OAuth 1.0, AWS SigV4, NTLM and the rest (v1); Digest `auth-int` and SHA-512/256; new requests start as "No auth", not "Inherit" |
-| C Response | Done | Coloured pretty body (JSON, XML, HTML), Raw, HTML preview, cookies, headers, status/size, the time with where it went, find in the body, binary bodies (pictures shown, any body saved to a file), script results, save as example | DNS, connect and TLS times apart (the engine doesn’t report them) |
-| E Organization | Done for the MVP | Collections, folders, open-request tabs, finding a request by name (Ctrl+K), a history of sends | Search inside saved requests |
-| F Variables | Done for the MVP | Environments, collection and folder variables, globals, local and data variables in Postman’s order; dynamic variables, highlighting, autocomplete; Hide values in every variables editor | Environments as files, initial vs current values, a secret type per variable (Hide values hides them all) |
-| G Scripting | Done for the MVP | Request-level scripts, core `pm.*` with lodash, crypto-js, uuid and chai, runner flow control; folder and collection scripts from imports (copied into each request) | Folder- and collection-level scripts that you edit in the app (no collection or folder settings exist yet: only imports carry them, as copies); the v1 libraries (cheerio, ajv, xml2js, moment) |
-| M Codegen | Done | cURL import, 7 snippet targets | — |
-| N Import/Export | Done for the MVP | Postman v2.1 import and export, this app’s one-file export on desktop and web, Collection 3.0 (YAML folder) import, environments (JSON and YAML), `.env` import, cURL import | Request order is not kept (the import says so); Collection 3.0 scripts and examples kept in `.resources` beside a request (layout undocumented) |
-| R Platform | Mostly | Desktop app, web app, light/dark follow the system, keyboard shortcuts (send, save, command bar, tabs), command bar (Ctrl+K), a console of every send | macOS and Linux installers build on GitHub but have not been run on those systems; signing; an app icon of its own |
+| P1-A | Request builder | Done | — |
+| P1-B | Auth | Done | — |
+| P1-C | Response | Done | — |
+| P1-E | Organization | Done | — |
+| P1-F | Variables | Done | — |
+| P1-G | Scripting | Done | — |
+| P1-M | Code generation | Done | — |
+| P1-N | Import and export | Done | — |
+| P1-R | Platform | Open | Run the macOS and Linux installers; signing; own app icon |
+| P1-H | Host interface | Done | — |
+| P1-W | Web alpha | Open | Built. Run a real collection (not a test one) against a CORS-enabled API, on web and desktop |
+
+MVP done criterion, over all tickets: open. Pass/fail results have not been compared with real Postman.
 
 Built ahead of plan: the collection runner and the command-line runner (v1) and the mock server (v2).
 

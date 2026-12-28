@@ -48,7 +48,7 @@ Guiding principles:
 ### Phase 0 – Architecture decisions
 - **App shell:** one React + TypeScript UI in two shells: a desktop app on Tauri (Rust core; chosen over Electron for binary size and memory) and a static web app built from the same UI (see "Platforms: Desktop + Web"). Neither needs an account or a server.
 - **HTTP engine:** on desktop, Rust `reqwest` in the main process. That avoids CORS limits and gives full timing, cookie jar, proxy and certificate control. On the web, browser `fetch` (CORS-limited) or the desktop agent.
-- **Storage:** one folder per collection, one YAML/JSON file per request, so changes diff cleanly in git (like Bruno). SQLite holds history and caches only. On the web: a real folder through the File System Access API where the browser has it, otherwise browser storage.
+- **Storage:** one folder per collection, one `<name>.req.json` file per request, so changes diff cleanly in git (like Bruno). History is kept in app storage, outside the collection. On the web: a real folder through the File System Access API where the browser has it, otherwise browser storage.
 - **Script sandbox:** a Web Worker that exposes a `pm`-compatible API (built; it runs unchanged on desktop and web). `isolated-vm` or QuickJS only if stronger isolation turns out to be needed.
 - **Monorepo packages:**
   - `core`: models, runner, scripting
@@ -80,7 +80,7 @@ Not planned: a relay hosted by the project, because it would see everybody's tok
 Browser behaviour to verify before building the agent: whether Chrome asks permission for a public page to reach localhost, and whether Safari blocks an https page from calling `http://127.0.0.1`.
 
 **Phasing**
-- **Phase 0 (done):** the host interface (`src/host.ts`), and the final request (variable substitution, auth, body) also built in TypeScript (`src/request.ts`, shared test cases with the Rust version), so the web app can reuse it. What remains for the web is its own host implementation.
+- **Phase 0 (done):** the host interface (`src/host.ts`), and the final request (variable substitution, auth, body) also built in TypeScript (`src/request.ts`, shared test cases with the Rust version), used by the command line and the web app. The desktop app still sends through Rust; both builders are held to the same test cases. The web has its own host implementation (`src/hostWeb.ts`).
 - **Web alpha (built):** static web build, direct fetch, browser-storage collections, import/export, and a clear message when CORS blocks a call. Done when the MVP's real Postman collection imports and runs in the browser against a CORS-enabled API with the same pass/fail results as on desktop.
 - **v1:** the agent with pairing, File System Access folders, the OAuth callback page, PWA install.
 - **v2:** self-hosted relay; mock server through the agent.
@@ -99,6 +99,27 @@ Browser behaviour to verify before building the agent: whether Chrome asks permi
 | R Platform | Desktop app (Windows/macOS/Linux), dark/light themes, shortcuts, command palette, console log. The web app follows right after (see "Platforms: Desktop + Web") |
 
 **MVP is done when** a real Postman collection (v2.1, and the same collection exported as Collection 3.0) that uses env vars, OAuth2 and test scripts imports cleanly and runs with the same pass/fail results as in Postman.
+
+### Phase 1 tickets
+
+One ticket per row of the MVP table, then the host interface and the web alpha. What each covers is its row above;
+status is in [PROGRESS.md](PROGRESS.md).
+
+| Ticket | Title | Done when |
+|---|---|---|
+| P1-A | Request builder | Every method, params and path variables, headers and each body type (with files) send what the editor shows, under the request's settings |
+| P1-B | Auth | Each listed type reaches the server, OAuth 2.0 gets and refreshes tokens, and "inherit from parent" resolves |
+| P1-C | Response | A response can be read pretty, raw or as a preview, with headers, cookies, status, time, size and timing, and saved as an example |
+| P1-E | Organization | Requests are saved in collections and folders, opened in tabs, and found again through history and search |
+| P1-F | Variables | `{{var}}` resolves by scope, is highlighted and completed, secrets are masked and dynamic `$` variables are filled |
+| P1-G | Scripting | Pre-request and test scripts run with the listed `pm.*` calls and libraries, and show pass or fail |
+| P1-M | Code generation | cURL imports and exports, and the 6 snippet targets give code that sends the same request |
+| P1-N | Import and export | Postman v2.1 and Collection 3.0 collections and environments, cURL and `.env` import; export to both formats imports again |
+| P1-R | Platform | Installers for Windows, macOS and Linux install and start; themes, shortcuts, command palette and console work |
+| P1-H | Host interface | The UI reaches the platform only through `src/host.ts`, and a test holds the desktop and web hosts to the same calls |
+| P1-W | Web alpha | A real Postman collection imports and runs in the browser against a CORS-enabled API with the same pass/fail results as on desktop |
+
+The MVP as a whole is done under the sentence below the table: the same pass/fail results as in Postman.
 
 ### Phase 2 – v1.0 (≈ 3 more months)
 - **Scripting depth:** folder- and collection-level scripts, `setNextRequest`, full `pm` API parity (including `pm.execution.runRequest`), more libraries (cheerio, ajv, xml2js, moment), snippets panel
@@ -176,6 +197,6 @@ Browser behaviour to verify before building the agent: whether Chrome asks permi
 8. **Free vs paid is still shifting:** per its release notes, Postman puts Datasets, webhook testing, shared secrets and Kafka in runs on paid plans, and said more plan details were coming. Free local versions of those are candidates to differentiate on. Recheck before announcing any.
 
 ## 5. Next steps
-- Phase 0 is settled: the Tauri shell, one `<name>.req.json` file per request, and request building ported to TypeScript (`src/request.ts`, used by the command line and later the web app), and a host interface between the UI and the platform (`src/host.ts`). The desktop app still sends through Rust, and both builders are held to the same test cases.
-- Break Phase 1 into tickets, one per row of the MVP table, then the host interface and the web alpha.
+- Phase 0 is settled: the Tauri shell, one `<name>.req.json` file per request, and request building ported to TypeScript (`src/request.ts`, used by the command line and the web app), and a host interface between the UI and the platform (`src/host.ts`). The desktop app still sends through Rust, and both builders are held to the same test cases.
+- Phase 1 is broken into tickets (see [Phase 1 tickets](#phase-1-tickets)).
 - Collect 5–10 real exported Postman collections to use as the import and `pm.*` compatibility test suite. Include some exported as Collection 3.0 (YAML), and read its format spec first.
