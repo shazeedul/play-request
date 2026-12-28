@@ -5,6 +5,8 @@ import { isFolderPath } from "./hostAgent";
 import { foldersAbove } from "./inherit";
 import { fileSafe } from "./postman";
 import { toPostman } from "./postmanExport";
+import { CollectionTree } from "./CollectionTree";
+import { folderTree } from "./tree";
 
 const KEY = "collections";
 
@@ -68,6 +70,8 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
 
   // The collection whose export choices are open.
   const [exportFor, setExportFor] = useState<string | null>(null);
+  // Collections folded away by their name.
+  const [folded, setFolded] = useState<string[]>([]);
 
   /**
    * A copy of a collection in one file: as a Postman Collection v2.1 (to open it in Postman or anything that reads
@@ -119,7 +123,15 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
         return (
           <section key={root}>
             <div className="collection">
-              <strong title={root}>{label}</strong>
+              <strong title={root}>
+                <button
+                  type="button"
+                  aria-expanded={!folded.includes(root)}
+                  onClick={() => setFolded(folded.includes(root) ? folded.filter((r) => r !== root) : [...folded, root])}
+                >
+                  {folded.includes(root) ? "▸" : "▾"} {label}
+                </button>
+              </strong>
               <span className="collection-actions">
                 <button type="button" title="Run this collection" aria-label={`Run ${label}`} onClick={() => onRun(root)}>
                   ▶
@@ -164,19 +176,9 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
             {typeof list === "string" ? (
               <p className="error">{list}</p>
             ) : (
-              <ul>
-                {list?.map((name) => (
-                  <li key={name}>
-                    <button
-                      type="button"
-                      aria-current={current.root === root && current.saved === name}
-                      onClick={() => onOpen(root, name)}
-                    >
-                      {name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              !folded.includes(root) && (
+                <CollectionTree folder={folderTree(list ?? [])} current={current.root === root ? current.saved : null} onOpen={(name) => onOpen(root, name)} />
+              )
             )}
           </section>
         );

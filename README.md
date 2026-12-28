@@ -84,6 +84,11 @@ then folder, then request), so the pass and fail results match. Auth stays inher
 is kept in its `folder.json`, and the requests that didn't set their own say "Inherit from parent". Whatever can't be
 imported (GraphQL bodies, some auth types) is listed in the summary.
 
+## Sidebar
+
+Each collection is a tree: its folders (closed until you open them), then its requests. A request's folder is what comes
+before the `/` in its name (`users/Get user`). Click a collection's name to fold it away.
+
 ## Params
 
 The **Params** tab edits the URL's query parameters, and gives a value to each `:name` segment of its path

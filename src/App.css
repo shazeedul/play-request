@@ -1341,3 +1341,23 @@ mark.found.current {
 .param > code {
   min-width: 6rem;
 }
+
+/* Collection folders: a chevron row, its contents indented behind a guide line. */
+.collection strong button {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+aside details ul {
+  margin: 0 0 0 8px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+aside li summary {
+  padding: 4px 8px 4px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+aside li summary:hover {
+  background: var(--raised);
+}

@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after the installer workflow and a Windows installer build.
+**Last updated:** 2026-12-28, after the folder tree in the sidebar.
 
 ## Now
 
@@ -19,6 +19,7 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
+| Folder tree | The sidebar shows each collection as folders and requests, built from the request names; folders open and close, the open request’s folders open by themselves, and a collection folds away by its name | A TypeScript test; checked in the web build, not yet in the desktop app |
 | Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; all four builds and the draft release passed on GitHub (tag `v0.1.0`); the local Windows `-setup.exe` installs and the app starts, the others are not yet run |
 | Params tab and environment export | Query parameters edited as rows (the URL stays the record of them); values for `:name` path segments, saved as `pathVars`, filled in at send (Send, runner, command line, code snippets) and no longer baked into the URL by Postman imports; an environment exports as a Postman environment file | 283 TypeScript tests; params and path value sent correctly in the desktop app and web build; export checked in the web build only (the desktop save dialog was not driven) |
 | Scope | `SCOPE.md`: Postman feature inventory, phases, Desktop + Web platform plan | Reviewed |
@@ -119,6 +120,6 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 | 1 | Compare with real Postman: run one collection that uses OAuth 2.0 and test scripts in both (here it matches the expected results, not yet Postman's own).  Push a tag `agent-v0.1.0` to try the agent release workflow on GitHub | MVP |
 | 2 | Rest of Web v1 that needs no agent: File System Access folders (a real folder where the browser has it), an OAuth callback page, PWA install | Web v1 |
 | 3 | CLI follow-ups: `request` and `lint` commands, a GitHub Action example, publishing to npm | v1 |
-| 4 | Deck polish, if wanted: a manual light/dark switch, open tabs kept across a restart, the runner and mock panels in the Deck look, folders in the sidebar | UI |
+| 4 | Deck polish, if wanted: a manual light/dark switch, open tabs kept across a restart, the runner and mock panels in the Deck look; in the folder tree: method labels, a folder’s own new-request and rename actions, remembering which folders were open | UI |
 
 The order is a suggestion; change it when priorities change.
