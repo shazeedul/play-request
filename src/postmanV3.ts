@@ -53,6 +53,12 @@ function variableLines(v: unknown): string {
 }
 
 /** v3 auth is `{type, credentials: [{key, value}]}`; the importer for v2.1 files reads `{type, [type]: [{key, value}]}`. */
+/** A folder or the collection writes its auth as a list; the first one is it. */
+const oneAuth = (a: unknown) => (Array.isArray(a) ? a.find(isObj) : a);
+
+/** Fields as Postman writes them: a `name: value` map when that says it all, else a list of `{key, value, …}`. */
+const pairs = (v: unknown): unknown[] => (isObj(v) ? Object.entries(v).map(([key, value]) => ({ key, value })) : list(v));
+
 function pmAuth(a: unknown): unknown {
   if (!isObj(a)) return undefined;
   const type = text(a.type);
@@ -89,14 +95,14 @@ const NO_FILE = "file without a path";
 /** The URL with its query string rebuilt from `queryParams` (disabled ones left out) and its path variables filled in. */
 function urlOf(d: J, counts: Counts, fill = true): string {
   let url = text(d.url).trim();
-  const params = list(d.queryParams).filter(isObj).filter((p) => text(p.key));
+  const params = pairs(d.queryParams).filter(isObj).filter((p) => text(p.key));
   if (params.length) {
     const enabled = params.filter((p) => p.disabled !== true);
     counts.disabledQuery += params.length - enabled.length;
     const path = url.split("#")[0].split("?")[0];
     url = path + (enabled.length ? "?" + enabled.map((p) => `${text(p.key)}=${text(p.value)}`).join("&") : "");
   }
-  return fill ? fillPathVars(url, list(d.pathVariables)) : url;
+  return fill ? fillPathVars(url, pairs(d.pathVariables)) : url;
 }
 
 const RAW = new Set(["json", "text", "xml", "html", "javascript"]);
@@ -107,7 +113,7 @@ function bodyOf(b: unknown, counts: Counts): { bodyType: string; body: string } 
   const type = text(b.type);
   if (RAW.has(type)) return text(b.content) ? { bodyType: type, body: text(b.content) } : none;
   if (type === "urlencoded" || type === "formdata") {
-    const lines = formLines(list(b.content), type, counts.formNotes, () => counts.files++);
+    const lines = formLines(pairs(b.content), type, counts.formNotes, () => counts.files++);
     return lines.length ? { bodyType: type, body: lines.join("\n") } : none;
   }
   if (type === "file") {
@@ -242,7 +248,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
       const def = info?.definition;
       const scripts = ownScripts(scriptCode(def?.scripts, "beforeRequest"), scriptCode(def?.scripts, "afterResponse"));
       if (Object.keys(scripts).length) counts.scriptedFolders++;
-      const folderAuth = def?.auth;
+      const folderAuth = oneAuth(def?.auth);
       const folderSets = isObj(folderAuth) && text(folderAuth.type) !== "inherit";
       const set = folderSets ? folderAuth : inherited;
       // What a folder (or the collection, folder "") sets is kept for it; requests that don't set their own say "inherit".
@@ -259,7 +265,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
           bump(counts.otherKinds, kind);
           return;
         }
-        const requestAuth = doc.auth;
+        const requestAuth = oneAuth(doc.auth);
         const explicit = isObj(requestAuth) && text(requestAuth.type) !== "inherit";
         const own = explicit ? requestAuth : set;
         // Converted for every request, so the notes count each one that ends up with an auth this app can't do.
@@ -276,7 +282,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
           file: {
             method: text(doc.method).toUpperCase() || "GET",
             url: urlOf(doc, counts, false),
-            ...pathVarsOf(list(doc.pathVariables)),
+            ...pathVarsOf(pairs(doc.pathVariables)),
             headers: headerLines(doc.headers).join("\n"),
             bodyType: body.bodyType,
             body: body.body,

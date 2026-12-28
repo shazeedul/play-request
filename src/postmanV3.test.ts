@@ -348,3 +348,14 @@ test("isV3File tells the files of the format from other files", () => {
   assert.ok(isV3File("a/b/Get user.request.yaml") && isV3File("a/b/Get user.request.yml") && isV3File("a\\.resources\\definition.yaml") && isV3File(".resources/definition.yml"));
   assert.ok(!isV3File("a/b.json") && !isV3File("a/definition.yaml") && !isV3File("a/x.environment.yaml") && !isV3File("a/Get user.req.json"));
 });
+
+test("the shapes `postman collection migrate` writes: auth as a list, fields as a map", () => {
+  const [c] = collections(
+    parseCollectionFolder([
+      { path: "c/.resources/definition.yaml", text: '$kind: collection\nname: C\nauth:\n  - id: a\n    type: bearer\n    name: bearer auth\n    credentials:\n      token: "{{t}}"\n' },
+      { path: "c/Login.request.yaml", text: "$kind: http-request\nurl: x.io\nmethod: POST\nbody:\n  type: urlencoded\n  content:\n    user: ann\n    n: 2\n" },
+    ]),
+  );
+  assert.deepEqual(c.folders, [{ path: "", auth: { type: "bearer", token: "{{t}}" } }]);
+  assert.deepEqual([c.requests[0].file.bodyType, c.requests[0].file.body], ["urlencoded", "user: ann\nn: 2"]);
+});

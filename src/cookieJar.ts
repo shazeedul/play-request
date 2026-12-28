@@ -6,12 +6,14 @@ import { resolveVars } from "./vars.ts";
 export type Stored = { name: string; value: string; domain: string; /** only that host, not its subdomains */ hostOnly: boolean; path: string; secure: boolean; /** ms since 1970; 0 lasts as long as the jar */ expires: number };
 
 const KEY = "cookieJar";
+// Only a page keeps the jar: merely touching `localStorage` in Node (the command line) prints a warning.
+const pageStorage = () => (typeof document === "undefined" ? undefined : globalThis.localStorage);
 let memory: Stored[] | null = null;
 
 export function cookies(now = Date.now()): Stored[] {
   if (!memory) {
     try {
-      const saved: unknown = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? "[]");
+      const saved: unknown = JSON.parse(pageStorage()?.getItem(KEY) ?? "[]");
       memory = Array.isArray(saved) ? (saved as Stored[]) : [];
     } catch {
       memory = [];
@@ -23,7 +25,7 @@ export function cookies(now = Date.now()): Stored[] {
 export function setCookies(list: Stored[]) {
   memory = list;
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(list));
+    pageStorage()?.setItem(KEY, JSON.stringify(list));
   } catch {
     // storage is full or blocked: the jar still works until the app is closed
   }

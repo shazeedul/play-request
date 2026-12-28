@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after checking the Phase 2 features in the desktop app.
+**Last updated:** 2026-12-28, after comparing a Collection 3.0 form of the test collection.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -96,7 +96,7 @@ Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass,
 | P1-H | Host interface | Done | — |
 | P1-W | Web alpha | Open | Built. Run a real collection (not a test one) against a CORS-enabled API, on web and desktop |
 
-MVP done criterion, over all tickets: met for Postman v2.1. On 2026-12-28 a 7-request, 13-test collection (env vars, OAuth 2.0, test scripts) gave 12 passes and the one planned failure, with the same failure message, in Postman’s desktop runner and here. Postman rewrites hard-coded bearer values in test scripts on import, so two checks were written another way, and its OAuth token had to be fetched by hand before the run. Not compared: a Collection 3.0 export made by Postman, and a real (not made-up) collection.
+MVP done criterion, over all tickets: met for Postman v2.1. On 2026-12-28 a 7-request, 13-test collection (env vars, OAuth 2.0, test scripts) gave 12 passes and the one planned failure, with the same failure message, in Postman’s desktop runner and here. Postman rewrites hard-coded bearer values in test scripts on import, so two checks were written another way, and its OAuth token had to be fetched by hand before the run. The same collection converted to Collection 3.0 by Postman’s CLI (`postman collection migrate` 1.104.0) imports identically to the v2.1 file and runs with the same 13 tests and one planned failure on the command line; this found three importer bugs (collection and folder auth lost, urlencoded body lost), now fixed. Not compared: a 3.0 folder written by the Postman desktop app itself, and a real (not made-up) collection.
 
 Built ahead of plan: the collection runner and the command-line runner (v1) and the mock server (v2).
 
@@ -111,7 +111,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-5 | Network | In part | Cookie jar works (cookies set during a redirect are missed; `pm.sendRequest` doesn't use it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app and agent (engine tests; a proxy send checked in the desktop window; certificates not tried with a real mTLS server). The web app without the agent uses the browser's own. Left: the same in the CLI |
 | P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0 and JWT work. Left: NTLM (it is tied to one connection, so it has to be built into both engines); check SigV4 and OAuth 1.0 against real services |
 | P2-7 | More imports | Done, to check | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. Left: check real files of each |
-| P2-8 | Postman formats | In part | Compare a Collection 3.0 export made by Postman |
+| P2-8 | Postman formats | Done, to check | Collection 3.0 made by Postman’s CLI imports the same as v2.1. Left: check a folder written by the desktop app |
 | P2-9 | Docs | Done, to check | Export → HTML docs. Left: check it in the desktop app and on a real collection |
 | P2-10 | Git workflow | Done, to check | Status and commit panel, checked in the desktop app. Left: try it through the agent |
 | P2-11 | Secret protection | In part | The git panel warns before committing a secret typed into a file. Save warns too. Left: OS keychain for environment secrets |
@@ -147,7 +147,7 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 
 | Order | Task | From |
 |---|---|---|
-| 1 | Export the test collection from Postman as Collection 3.0, import it here and compare | MVP |
+| 1 | Import a Collection 3.0 folder written by the Postman desktop app (Native Git) and compare | MVP |
 | 2 | Push a tag `agent-v0.1.0` to try the agent release workflow (it publishes a release at once, so it waits for a yes) | MVP |
 | 3 | Try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
 | 4 | Publish the CLI to npm (needs an npm account; the package is marked private) | v1 |
