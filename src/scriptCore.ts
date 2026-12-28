@@ -468,8 +468,9 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
   // ---- run ----
   let error = "";
   try {
+    // The block lets a script declare `const _ = require("lodash")` over the names it is already given.
     // No "use strict": Postman scripts are sloppy-mode and often assign to undeclared variables.
-    const fn = new AsyncFunction("pm", "postman", "console", "require", "_", "CryptoJS", ...HIDDEN_GLOBALS, source);
+    const fn = new AsyncFunction("pm", "postman", "console", "require", "_", "CryptoJS", ...HIDDEN_GLOBALS, `{\n${source}\n}`);
     await fn(pm, postman, consoleApi, requireModule, _, CryptoJS, ...HIDDEN_GLOBALS.map(() => undefined));
   } catch (e) {
     error = msg(e);

@@ -15,3 +15,10 @@ test("scripts can require the extra libraries", async () => {
   assert.equal(r.error, "");
   assert.deepEqual(r.env.set, { ajv: "true", html: "hi", day: "Monday", xml: "1" });
 });
+
+test("a script may declare the names it is already given", async () => {
+  const ctx: ScriptContext = { kind: "prerequest", requestName: "r", request: { method: "GET", url: "http://x", headers: "", bodyType: "none", body: "" }, vars: "", local: {}, data: {} };
+  const r = await execute('const _ = require("lodash"); let CryptoJS = require("crypto-js"); const postman = 1; pm.environment.set("n", _.sum([1, 2])); // done', ctx, { sendRequest: async () => assert.fail() });
+  assert.equal(r.error, "");
+  assert.deepEqual(r.env.set, { n: "3" });
+});

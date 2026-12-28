@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after the proxy and certificate settings (Phase 2).
+**Last updated:** 2026-12-28, after checking the Phase 2 features in the desktop app.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -23,7 +23,7 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
-| Folder and collection scripts (P2-1) | A script on the collection or a folder runs before the request’s own, on Send, in the runner and in the command line; kept in `folder.json`, checked by `lint`, carried by both export formats | Tests; saved and sent in the web build. Not checked in the desktop app |
+| Folder and collection scripts (P2-1) | A script on the collection or a folder runs before the request’s own, on Send, in the runner and in the command line; kept in `folder.json`, checked by `lint`, carried by both export formats | Tests; saved and sent in the web build; sent in the desktop app |
 | Web v1 without the agent | Real folders (File System Access), OAuth authorization code through a callback page, install and offline cache | Tests; folder read and save and the callback page checked in the in-app browser with its private file system. Not checked: the folder chooser and offline cache (that browser has neither), a sign-in with a real provider |
 | CLI `request` and `lint` | One request from the command line; checks a collection without sending; a GitHub Action example | TypeScript tests; the Action example has not run on GitHub |
 | UI polish | Theme switch, open requests restored, method labels, new request and rename on a folder | Tests, the web build and the desktop app (tree, rename on disk, theme, tabs restored) |
@@ -107,13 +107,13 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-1 | Scripting depth | In part | Folder and collection scripts and `setNextRequest` work. A snippets menu is under each script editor. ajv, cheerio, moment and xml2js can be required, and `runRequest` runs a saved request by name. Postman imports keep folder scripts on their folders |
 | P2-2 | Collection runner | Done, to check | Iterations, delay, data files, results, JUnit, JSON and HTML reports work, with errors listed apart. Left: check the report button in the desktop app |
 | P2-3 | Command line | In part | `run`, `request`, `lint` work. Left: npm, shipping it in the desktop app |
-| P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work. Left: check against a real GraphQL server |
-| P2-5 | Network | In part | Cookie jar works (cookies set during a redirect are missed; `pm.sendRequest` doesn't use it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app and agent (engine tests; not tried in the desktop window or with a real mTLS server). The web app without the agent uses the browser's own. Left: the same in the CLI |
+| P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work, checked in the desktop app too. Left: check against a real GraphQL server |
+| P2-5 | Network | In part | Cookie jar works (cookies set during a redirect are missed; `pm.sendRequest` doesn't use it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app and agent (engine tests; a proxy send checked in the desktop window; certificates not tried with a real mTLS server). The web app without the agent uses the browser's own. Left: the same in the CLI |
 | P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0 and JWT work. Left: NTLM (it is tied to one connection, so it has to be built into both engines); check SigV4 and OAuth 1.0 against real services |
 | P2-7 | More imports | Done, to check | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. Left: check real files of each |
 | P2-8 | Postman formats | In part | Compare a Collection 3.0 export made by Postman |
 | P2-9 | Docs | Done, to check | Export → HTML docs. Left: check it in the desktop app and on a real collection |
-| P2-10 | Git workflow | Done, to check | Status and commit panel. Left: try it in the desktop app and through the agent |
+| P2-10 | Git workflow | Done, to check | Status and commit panel, checked in the desktop app. Left: try it through the agent |
 | P2-11 | Secret protection | In part | The git panel warns before committing a secret typed into a file. Save warns too. Left: OS keychain for environment secrets |
 
 ## Desktop and web: where they still differ
