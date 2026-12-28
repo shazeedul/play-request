@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after the HTML report and the runner's error list (P2-2).
+**Last updated:** 2026-12-28, after the OpenAPI 3 import (P2-7).
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -110,7 +110,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-4 | Protocols | Not started | |
 | P2-5 | Network | Not started | Cookie jar needs the `cookie_store` crate |
 | P2-6 | More auth types | Not started | |
-| P2-7 | More imports | Not started | |
+| P2-7 | More imports | In part | OpenAPI 3 imports in the app. Left: HAR and Insomnia; check a real OpenAPI file |
 | P2-8 | Postman formats | In part | Compare a Collection 3.0 export made by Postman |
 | P2-9 | Docs | Not started | |
 | P2-10 | Git workflow | Not started | |

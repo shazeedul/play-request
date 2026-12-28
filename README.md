@@ -90,6 +90,10 @@ pnpm cli --help
 same. It holds no response bodies or headers. Errors (a request or script that didn't work) are listed apart from failed
 tests.
 
+**Import** also takes an OpenAPI 3 description (JSON or YAML): one request per operation, in a folder per first tag, with
+the server URL and any secrets as collection variables. Swagger 2.0 has to be converted first. The command line does not
+read OpenAPI files; run the imported collection folder.
+
 [docs/github-action-example.yml](docs/github-action-example.yml) runs a collection in GitHub Actions.
 
 ## Importing
