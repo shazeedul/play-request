@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after the HTML docs export (P2-9).
+**Last updated:** 2026-12-28, after GraphQL and the extra script libraries (Phase 2).
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -104,17 +104,17 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 
 | Ticket | Title | State | Left |
 |---|---|---|---|
-| P2-1 | Scripting depth | In part | Folder and collection scripts and `setNextRequest` work. A snippets menu is under each script editor. Left: `runRequest`, cheerio, ajv, xml2js and moment; Postman imports still copy folder scripts into each request |
+| P2-1 | Scripting depth | In part | Folder and collection scripts and `setNextRequest` work. A snippets menu is under each script editor. ajv, cheerio, moment and xml2js can be required. Left: `runRequest`; Postman imports still copy folder scripts into each request |
 | P2-2 | Collection runner | Done, to check | Iterations, delay, data files, results, JUnit, JSON and HTML reports work, with errors listed apart. Left: check the report button in the desktop app |
 | P2-3 | Command line | In part | `run`, `request`, `lint` work. Left: npm, shipping it in the desktop app |
-| P2-4 | Protocols | Not started | |
-| P2-5 | Network | Not started | Cookie jar needs the `cookie_store` crate |
-| P2-6 | More auth types | Not started | |
+| P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work. Left: check against a real GraphQL server |
+| P2-5 | Network | In part | Cookie jar works (cookies set during a redirect are missed; `pm.sendRequest` doesn't use it). Left: proxy, custom CA, client certificates |
+| P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0 and JWT work. Left: NTLM (it is tied to one connection, so it has to be built into both engines); check SigV4 and OAuth 1.0 against real services |
 | P2-7 | More imports | Done, to check | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. Left: check real files of each |
 | P2-8 | Postman formats | In part | Compare a Collection 3.0 export made by Postman |
 | P2-9 | Docs | Done, to check | Export → HTML docs. Left: check it in the desktop app and on a real collection |
-| P2-10 | Git workflow | Not started | |
-| P2-11 | Secret protection | Not started | |
+| P2-10 | Git workflow | Done, to check | Status and commit panel. Left: try it in the desktop app and through the agent |
+| P2-11 | Secret protection | In part | The git panel warns before committing a secret typed into a file. Left: the same warning on Save; OS keychain for environment secrets |
 
 ## Desktop and web: where they still differ
 

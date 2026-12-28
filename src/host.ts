@@ -73,6 +73,10 @@ export type Host = {
   agentStart(port: number): Promise<AgentLink>;
   agentStop(): Promise<void>;
 
+  /** `git status --porcelain --branch` of a collection folder, and a commit of its changes. Needs the engine. */
+  gitStatus(root: string): Promise<string>;
+  gitCommit(root: string, message: string): Promise<string>;
+
   /** The local mock server. `mockStart` resolves to the port it listens on. */
   mockStart(a: { routes: MockRoute[]; port: number; cors: boolean; delayMs: number }): Promise<number>;
   mockStop(): Promise<void>;

@@ -10,6 +10,10 @@ export type Auth =
   // Sent without credentials first; the server's 401 challenge is then answered with them (see digest.ts).
   | { type: "digest"; username: string; password: string }
   | { type: "apiKey"; key: string; value: string; in: "header" | "query" }
+  // Signed just before sending (see sign.ts).
+  | { type: "awsv4"; accessKey: string; secretKey: string; region: string; service: string; sessionToken: string }
+  | { type: "oauth1"; consumerKey: string; consumerSecret: string; token: string; tokenSecret: string; algorithm: "HMAC-SHA1" | "HMAC-SHA256" | "PLAINTEXT" }
+  | { type: "jwt"; algorithm: "HS256" | "HS384" | "HS512"; secret: string; payload: string; prefix: string }
   // The settings are saved; the token never is (see oauth.ts).
   | ({ type: "oauth2" } & OAuthConfig)
   // Whatever the request's folder, or else the collection, says (see inherit.ts). Only a folder or collection can be asked to inherit too.
@@ -25,6 +29,9 @@ const BLANK: Record<Auth["type"], Auth> = {
   basic: { type: "basic", username: "", password: "" },
   digest: { type: "digest", username: "", password: "" },
   apiKey: { type: "apiKey", key: "", value: "", in: "header" },
+  awsv4: { type: "awsv4", accessKey: "", secretKey: "", region: "us-east-1", service: "execute-api", sessionToken: "" },
+  oauth1: { type: "oauth1", consumerKey: "", consumerSecret: "", token: "", tokenSecret: "", algorithm: "HMAC-SHA1" },
+  jwt: { type: "jwt", algorithm: "HS256", secret: "", payload: "{}", prefix: "Bearer" },
   oauth2: {
     type: "oauth2", grant: "client_credentials", tokenUrl: "", authUrl: "", clientId: "", clientSecret: "", scope: "",
     clientAuth: "basic", pkce: true, redirectUri: DEFAULT_REDIRECT,
@@ -61,6 +68,9 @@ export function AuthEditor({ auth, onChange, vars, onToken, inheritable = true, 
           <option value="digest">Digest auth</option>
           <option value="apiKey">API key</option>
           <option value="oauth2">OAuth 2.0</option>
+          <option value="awsv4">AWS Signature v4</option>
+          <option value="jwt">JWT bearer</option>
+          <option value="oauth1">OAuth 1.0</option>
         </select>
 
         {auth.type === "bearer" && (
@@ -124,6 +134,69 @@ export function AuthEditor({ auth, onChange, vars, onToken, inheritable = true, 
           </>
         )}
 
+        {auth.type === "awsv4" &&
+          (
+            [
+              ["accessKey", "Access key", "text"],
+              ["secretKey", "Secret key", secret],
+              ["region", "Region", "text"],
+              ["service", "Service", "text"],
+              ["sessionToken", "Session token (optional)", secret],
+            ] as const
+          ).map(([field, label, type]) => (
+            <input
+              key={field}
+              type={type}
+              aria-label={label}
+              placeholder={label}
+              autoComplete="off"
+              spellCheck={false}
+              value={auth[field]}
+              onChange={(e) => onChange({ ...auth, [field]: e.target.value })}
+            />
+          ))}
+
+        {auth.type === "oauth1" && (
+          <>
+            {(
+              [
+                ["consumerKey", "Consumer key", "text"],
+                ["consumerSecret", "Consumer secret", secret],
+                ["token", "Access token", secret],
+                ["tokenSecret", "Token secret", secret],
+              ] as const
+            ).map(([field, label, type]) => (
+              <input
+                key={field}
+                type={type}
+                aria-label={label}
+                placeholder={label}
+                autoComplete="off"
+                spellCheck={false}
+                value={auth[field]}
+                onChange={(e) => onChange({ ...auth, [field]: e.target.value })}
+              />
+            ))}
+            <select aria-label="Signature method" value={auth.algorithm} onChange={(e) => onChange({ ...auth, algorithm: e.target.value as "HMAC-SHA1" })}>
+              <option>HMAC-SHA1</option>
+              <option>HMAC-SHA256</option>
+              <option>PLAINTEXT</option>
+            </select>
+          </>
+        )}
+
+        {auth.type === "jwt" && (
+          <>
+            <select aria-label="JWT algorithm" value={auth.algorithm} onChange={(e) => onChange({ ...auth, algorithm: e.target.value as "HS256" })}>
+              <option>HS256</option>
+              <option>HS384</option>
+              <option>HS512</option>
+            </select>
+            <input type={secret} aria-label="JWT secret" placeholder="Secret or {{secret}}" autoComplete="off" value={auth.secret} onChange={(e) => onChange({ ...auth, secret: e.target.value })} />
+            <input aria-label="Header prefix" placeholder="Header prefix" spellCheck={false} value={auth.prefix} onChange={(e) => onChange({ ...auth, prefix: e.target.value })} />
+          </>
+        )}
+
         {auth.type !== "none" && auth.type !== "inherit" && (
           <label>
             <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show
@@ -138,6 +211,17 @@ export function AuthEditor({ auth, onChange, vars, onToken, inheritable = true, 
           vars={vars}
           onToken={onToken}
           show={show}
+        />
+      )}
+
+      {auth.type === "jwt" && (
+        <textarea
+          className="script"
+          aria-label="JWT payload"
+          placeholder='{"sub": "{{userId}}"}'
+          spellCheck={false}
+          value={auth.payload}
+          onChange={(e) => onChange({ ...auth, payload: e.target.value })}
         />
       )}
 

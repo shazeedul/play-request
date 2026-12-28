@@ -57,6 +57,8 @@ test("every host call names a registered Rust command with exactly its parameter
   await host.oauthListen(1);
   await host.oauthWait("/cb", "s", 5);
   await host.oauthCancel();
+  await host.gitStatus("r");
+  await host.gitCommit("r", "m");
   await host.mockStart({ routes: [], port: 0, cors: false, delayMs: 0 });
   await host.mockStop();
   await host.mockLog(0);

@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BODY_TYPES, isFormType } from "./bodyTypes";
+import { GraphqlEditor } from "./GraphqlEditor";
+import { INTROSPECTION } from "./graphql";
+import { sign } from "./sign";
+import { withCookies } from "./cookieJar";
 import { host } from "./host";
 import { AuthEditor, NO_AUTH, type Auth } from "./Auth";
 import { Tabs } from "./Tabs";
@@ -239,6 +243,16 @@ export function Editor({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  /** Asks the request's address for its GraphQL schema, with its headers, auth and variables but none of its scripts. */
+  async function introspect(): Promise<string> {
+    const folders = await folderVariables(name.trim(), readFolder(saveRoot));
+    const vars = scopedVars({ env: envVars, folders, globals });
+    let auth = (await resolveAuth(draft.auth, name.trim(), readFolder(saveRoot))).auth as Auth;
+    if (auth.type === "oauth2") auth = (await authForSend(auth, vars)) as Auth;
+    const payload = fillAll({ method: "POST", url: fillPath(draft.url, draft.pathVars), headers: draft.headers, bodyType: "json", body: INTROSPECTION, auth, settings: draft.settings, vars });
+    return (await host.send(sign(withCookies(payload)))).body;
+  }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -510,7 +524,8 @@ export function Editor({
                   </div>
                 </>
               )}
-              {draft.bodyType !== "none" && draft.bodyType !== "binary" && (
+              {draft.bodyType === "graphql" && <GraphqlEditor body={draft.body} onChange={(body) => set({ body })} introspect={introspect} />}
+              {draft.bodyType !== "none" && draft.bodyType !== "binary" && draft.bodyType !== "graphql" && (
                 <VarTextarea
                   label="Body"
                   defs={defs}

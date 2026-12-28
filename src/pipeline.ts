@@ -1,5 +1,7 @@
 import type { ScriptContext, ScriptResponseData, ScriptResult, TestResult, LogLine } from "./scriptCore.ts";
 import { sendDigest } from "./digest.ts";
+import { sign } from "./sign.ts";
+import { store, withCookies } from "./cookieJar.ts";
 import { fillAll } from "./dynamic.ts";
 import { fillPath } from "./url.ts";
 import { describeFolder, type FolderScript } from "./inherit.ts";
@@ -73,7 +75,8 @@ export async function sendWithScripts(a: {
     // {{$guid}} and the like are filled in last, so scripts see them as typed; the environment text is filled too, so a
     // variable whose value is {{$randomUUID}} works.
     const payload = fillAll({ ...fields, url: fillPath(fields.url, pathVars), auth, ...(settings ? { settings } : {}), vars: withLocals(vars, { ...data, ...local }) });
-    res = await sendDigest(a.send, payload, a.digestHidden); // Digest auth is a second send when the server asks; anything else is one
+    res = await sendDigest(a.send, sign(withCookies(payload)), a.digestHidden); // Digest auth is a second send when the server asks; anything else is one
+    store(payload.url, payload.vars, res.headers);
   } catch (err) {
     return { res: null, error: err instanceof Error ? err.message : String(err), out, vars, next }; // the engine rejects with text; Digest throws Errors
   }

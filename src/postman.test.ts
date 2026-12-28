@@ -84,9 +84,9 @@ test("a collection with no auth says so, so requests that inherit don't pick up 
   assert.deepEqual(r.requests[0].file.auth, { type: "inherit" });
   assert.deepEqual(r.folders, [{ path: "", auth: { type: "none" } }]);
   // auth this app can't do at the collection or a folder: the requests that inherit it are counted, and it comes out as none
-  const odd = collection({ auth: { type: "awsv4", awsv4: [] }, item: [{ name: "a", request: { url: "x" } }, { name: "b", request: { url: "x" } }] });
+  const odd = collection({ auth: { type: "hawk", hawk: [] }, item: [{ name: "a", request: { url: "x" } }, { name: "b", request: { url: "x" } }] });
   assert.deepEqual(odd.folders, [{ path: "", auth: { type: "none" } }]);
-  assert.deepEqual(notesOf(odd), ['2 request(s) use "awsv4" auth, which is not supported yet, so they have no auth.']);
+  assert.deepEqual(notesOf(odd), ['2 request(s) use "hawk" auth, which is not supported yet, so they have no auth.']);
 });
 
 test("Digest auth is imported with its user name and password; what the server's challenge says is not", () => {
@@ -195,11 +195,10 @@ test("bodies: raw languages, forms as editable lines (what can't fit is counted)
   // A form is `name: value` lines: variables untouched, a disabled field commented out, a line break turned into a space.
   assert.deepEqual([f["form"].bodyType, f["form"].body, f["form"].headers], ["urlencoded", "a b: {{v}}&x\n// off: 1\nmulti: x y", ""]);
   assert.deepEqual([f["fields"].bodyType, f["fields"].body], ["formdata", "name: Ann\ndoc: @a.pdf\n// off: 1\nj: {}"]);
-  assert.deepEqual([f["multipart"].bodyType, f["gql"].body], ["none", ""]); // no fields, no body
+  assert.deepEqual([f["multipart"].bodyType, f["gql"].bodyType, f["gql"].body], ["none", "graphql", '{"query":"{a}","variables":""}']); // no fields, no body
   assert.deepEqual([f["gql2"].testScript, f["multipart"].preScript], ["x", ""]); // blank lines are no script
   assert.deepEqual(notesOf(r), [
     "1 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
-    '2 request(s) have a "graphql" body, which is not supported yet, so the body was left empty.',
     "1 file(s) in request bodies are referenced by the path they had in Postman. Check that each is at that path on this computer (the desktop app and the command line read them; a browser can't).",
     "2 form field(s) were left out: a field name can't contain a colon, start with //, or span lines.",
     "1 form field(s) had a line break in the value turned into a space.",

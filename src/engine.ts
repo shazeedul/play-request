@@ -11,7 +11,7 @@ export const CANCELLED = "Request cancelled.";
 export type EngineCalls = Pick<
   Host,
   | "send" | "prepareRequest" | "listRequests" | "loadRequest" | "saveRequest" | "deleteRequest" | "loadFolder" | "saveFolder"
-  | "oauthListen" | "oauthWait" | "oauthCancel" | "mockStart" | "mockStop" | "mockLog"
+  | "oauthListen" | "oauthWait" | "oauthCancel" | "gitStatus" | "gitCommit" | "mockStart" | "mockStop" | "mockLog"
 >;
 
 /**
@@ -40,6 +40,8 @@ export function engineCalls(invoke: Invoke): EngineCalls {
     oauthListen: (port) => invoke("oauth_listen", { port }),
     oauthWait: (path, state, timeoutSecs) => invoke("oauth_wait", { path, state, timeoutSecs }),
     oauthCancel: () => invoke("oauth_cancel"),
+    gitStatus: (root) => invoke("git_status", { root }),
+    gitCommit: (root, message) => invoke("git_commit", { root, message }),
     mockStart: ({ routes, port, cors, delayMs }) => invoke("mock_start", { routes, port, cors, delayMs }),
     mockStop: () => invoke("mock_stop"),
     mockLog: (since) => invoke("mock_log", { since }),

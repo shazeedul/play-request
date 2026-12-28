@@ -323,7 +323,7 @@ test("libraries: lodash, CryptoJS (checked against Node's crypto), uuid, chai vi
   assert.equal(e.aes, "secret text");
   assert.match(e.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(e.chai, "function");
-  assert.equal((await run(`require("fs")`)).error, "Cannot find module 'fs'. Available here: lodash, crypto-js, uuid, chai");
+  assert.equal((await run(`require("fs")`)).error, "Cannot find module 'fs'. Available here: lodash, crypto-js, uuid, chai, ajv, cheerio, moment, xml2js");
   assert.match((await run(`require("constructor")`)).error, /Cannot find module/);
 });
 

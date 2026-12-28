@@ -4,6 +4,7 @@ import { mimeFor } from "./mime.ts";
 import type { HostRequest } from "./scriptCore.ts";
 import type { RequestSettings } from "./settings.ts";
 import { oneLine, parseVars, resolveVars } from "./vars.ts";
+import { isSigned, sign } from "./sign.ts";
 
 // The request the editor describes, built the way `build` in src-tauri/src/http.rs builds it. The desktop app still sends
 // through Rust; this copy is for the command line (and, later, the web app), so the two share their test cases.
@@ -108,6 +109,7 @@ function newBoundary(parts: Part[]): string {
  * code snippets use.
  */
 export function prepareRequest(p: Payload, readFile?: ReadFile): Prepared {
+  if (isSigned(p.auth) || p.bodyType === "graphql") return prepareRequest(sign(p), readFile);
   const fill = (s: string) => resolveVars(s, p.vars);
   const auth: AuthFields = typeof p.auth === "object" && p.auth !== null ? (p.auth as AuthFields) : {};
   // Digest has nothing to send until the server's challenge is known (digest.ts sends it again with the answer), and

@@ -1,4 +1,8 @@
+import { Ajv } from "ajv";
 import * as chai from "chai";
+import * as cheerio from "cheerio";
+import moment from "moment";
+import * as xml2js from "xml2js";
 import _ from "lodash";
 import * as uuid from "uuid";
 // Relative imports carry the .ts extension so Node can run this file in the tests (Vite and tsc accept it too).
@@ -416,7 +420,7 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
     setNextRequest, // only has an effect in a collection run
   };
 
-  const modules: Record<string, unknown> = { lodash: _, "crypto-js": CryptoJS, uuid, chai };
+  const modules: Record<string, unknown> = { lodash: _, "crypto-js": CryptoJS, uuid, chai, ajv: Ajv, cheerio, moment, xml2js };
   const requireModule = (name: string) => {
     if (Object.prototype.hasOwnProperty.call(modules, name)) return modules[name];
     throw new Error(`Cannot find module '${name}'. Available here: ${Object.keys(modules).join(", ")}`);

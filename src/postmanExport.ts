@@ -1,3 +1,4 @@
+import { readBody } from "./graphql.ts";
 import { queryRows } from "./url.ts";
 import { parseFolder } from "./inherit.ts";
 
@@ -42,6 +43,12 @@ function authOf(auth: unknown, notes: Set<string>): J | undefined {
       return { type: "basic", basic: [kv("username", auth.username), kv("password", auth.password)] };
     case "digest":
       return { type: "digest", digest: [kv("username", auth.username), kv("password", auth.password), kv("algorithm", "MD5")] };
+    case "awsv4":
+      return { type: "awsv4", awsv4: ["accessKey", "secretKey", "region", "service", "sessionToken"].map((k) => kv(k, auth[k])) };
+    case "oauth1":
+      return { type: "oauth1", oauth1: [...["consumerKey", "consumerSecret", "token", "tokenSecret"].map((k) => kv(k, auth[k])), kv("signatureMethod", auth.algorithm), kv("addParamsToHeader", "true")] };
+    case "jwt":
+      return { type: "jwt", jwt: [kv("algorithm", auth.algorithm), kv("secret", auth.secret), kv("payload", auth.payload), kv("headerPrefix", auth.prefix), kv("addTokenTo", "header")] };
     case "apiKey":
       return { type: "apikey", apikey: [kv("key", auth.key), kv("value", auth.value), kv("in", auth.in === "query" ? "query" : "header")] };
     case "oauth2": {
@@ -70,6 +77,7 @@ const LANGUAGES: Record<string, string> = { json: "json", text: "text", xml: "xm
 
 /** A body as Postman's. A multipart value `@path` is a file field (`\@` is text that starts with @), as in the editor. */
 function bodyOf(bodyType: string, body: string): J | undefined {
+  if (bodyType === "graphql") return { mode: "graphql", graphql: readBody(body) };
   if (bodyType in LANGUAGES) return { mode: "raw", raw: body, options: { raw: { language: LANGUAGES[bodyType] } } };
   if (bodyType === "urlencoded") return { mode: "urlencoded", urlencoded: pairs(body) };
   if (bodyType === "formdata") {

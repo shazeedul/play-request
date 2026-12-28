@@ -11,6 +11,8 @@ import { ImportButton } from "./Import";
 import { RunnerPanel } from "./RunnerPanel";
 import { RunBar } from "./RunBar";
 import { MockPanel } from "./MockPanel";
+import { GitPanel } from "./GitPanel";
+import { RealtimePanel } from "./RealtimePanel";
 import { CommandBar } from "./CommandBar";
 import type { Command } from "./commands";
 import { cleanExamples } from "./examples";
@@ -88,6 +90,10 @@ function App() {
   // The collection whose runner or mock server panel is open (one at a time); the editors are hidden while either is.
   const [runnerRoot, setRunnerRoot] = useState<string | null>(null);
   const [mockRoot, setMockRoot] = useState<string | null>(null);
+  // The git panel of a collection, and the WebSocket/SSE panel: shown in place of the editors, like the two above.
+  const [gitRoot, setGitRoot] = useState<string | null>(null);
+  const [realtime, setRealtime] = useState(false);
+  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setRealtime(false));
 
   const saveRoot = shown.root ?? roots[0] ?? null;
 
@@ -103,7 +109,8 @@ function App() {
     }
   }
 
-  const showRunner = (root: string) => (setMockRoot(null), setRunnerRoot(root));
+  const showRunner = (root: string) => (closeViews(), setRunnerRoot(root));
+  const showMock = (root: string) => (closeViews(), setMockRoot(root));
 
   // The command bar (Ctrl K): requests of every collection, and what else can be done from the keyboard.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -146,7 +153,8 @@ function App() {
         ...roots.flatMap((root) => [
           { id: `run:${root}`, label: `Run ${folderName(root)}`, hint: "all requests", run: () => runAll(root) },
           { id: `runner:${root}`, label: `Runner options for ${folderName(root)}`, run: () => showRunner(root) },
-          ...(host.platform.engine && isFolderPath(root) ? [{ id: `mock:${root}`, label: `Mock server for ${folderName(root)}`, run: () => (setRunnerRoot(null), setMockRoot(root)) }] : []),
+          ...(host.platform.engine && isFolderPath(root) ? [{ id: `mock:${root}`, label: `Mock server for ${folderName(root)}`, run: () => showMock(root) }] : []),
+          ...(host.platform.engine && isFolderPath(root) ? [{ id: `git:${root}`, label: `Git for ${folderName(root)}`, run: () => (closeViews(), setGitRoot(root)) }] : []),
         ]),
         ...envState.envs.map((env, i) => ({
           id: `env:${i}`,
@@ -287,7 +295,8 @@ function App() {
         onNew={(root, folder) => setTabs((s) => T.open(s, blankTab(root, folder)))}
         onRename={renameInTree}
         onRun={showRunner}
-        onMock={(root) => (setRunnerRoot(null), setMockRoot(root))}
+        onMock={showMock}
+        onGit={(root) => (closeViews(), setGitRoot(root))}
         footer={<HistoryPanel entries={history} onOpen={openFromHistory} onClear={() => setHistory([])} />}
         extra={
           <>
@@ -302,6 +311,9 @@ function App() {
             />
             <button type="button" title="Ctrl+K" onClick={() => setPaletteOpen(true)}>
               Search or run a command
+            </button>
+            <button type="button" onClick={() => (closeViews(), setRealtime(true))}>
+              WebSocket / SSE
             </button>
             {agent && <AgentPanel agent={agent} />}
             {!host.platform.web && <DesktopAgentPanel />}
@@ -329,8 +341,18 @@ function App() {
           <MockPanel key={mockRoot} root={mockRoot} label={folderName(mockRoot)} onClose={() => setMockRoot(null)} />
         </main>
       )}
-      {/* The editors stay mounted (just hidden) while the runner or the mock panel is open, so nothing in them is lost. */}
-      <main hidden={runnerRoot !== null || mockRoot !== null}>
+      {gitRoot !== null && (
+        <main>
+          <GitPanel key={gitRoot} root={gitRoot} label={folderName(gitRoot)} onClose={() => setGitRoot(null)} />
+        </main>
+      )}
+      {realtime && (
+        <main>
+          <RealtimePanel vars={vars} onClose={() => setRealtime(false)} />
+        </main>
+      )}
+      {/* The editors stay mounted (just hidden) while another panel is open, so nothing in them is lost. */}
+      <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || realtime}>
         <EnvironmentBar
           state={envState}
           setState={setEnvState}

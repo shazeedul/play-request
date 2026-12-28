@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode, useEffect, useRef } from "react";
 import { colour, fileNameFor, findRanges, format, fromBase64, kindOf, previewDoc, type Span } from "./body";
 import { cookiesOf } from "./cookies";
+import { CookieList } from "./CookieList";
 import { host } from "./host";
 import { ScriptResults, scriptLabel } from "./Script";
 import type { ScriptOutput } from "./pipeline";
@@ -195,7 +196,9 @@ export function ResponseView({
             </tbody>
           </table>
         ) : view === "cookies" ? (
-          cookies.length === 0 ? (
+          <>
+          <CookieList key={res.headers.join()} />
+          {cookies.length === 0 ? (
             <p className="hint">
               {host.platform.web && !host.platform.engine
                 ? "A browser doesn't let a web page see the cookies a response sets. Connect the local agent (Local agent, in the sidebar) or use the desktop app to see them."
@@ -223,7 +226,8 @@ export function ResponseView({
                 ))}
               </tbody>
             </table>
-          )
+          )}
+          </>
         ) : view === "preview" ? (
           // No scripts, no forms and no network from inside it, and it can't reach this app (see previewDoc).
           <iframe className="preview" title="Preview of the response" sandbox="" srcDoc={preview} />

@@ -98,6 +98,23 @@ It also takes a HAR file (saved from a browser's network tab) and an Insomnia ex
 holds real cookies and tokens, so check the requests before sharing them. Insomnia scripts and sub-environments are not
 imported.
 
+**Auth** also offers **AWS Signature v4**, **OAuth 1.0** and **JWT bearer** (HS256, HS384, HS512). All are worked out just before the
+request is sent. AWS signing can't cover a file or multipart body except for S3.
+
+**Cookies** a response sets are stored and sent back to the same site (desktop app, local agent and command line; a
+browser on its own keeps cookies itself). The response's Cookies tab lists and removes them.
+
+**WebSocket / SSE** in the sidebar connects to `ws://`/`wss://` addresses or reads an event stream. It works in the web
+app; the desktop app's security policy still blocks these connections.
+
+**Git** next to a collection folder shows what changed in it and commits just those files, after pointing out anything
+that looks like a secret typed into them. It needs `git` installed (desktop app or local agent).
+
+**GraphQL** is a body type with a query and variables. **Load schema** asks the address for its schema, then suggests
+fields under the query and lists what the schema says is wrong.
+
+Scripts can `require` lodash, crypto-js, uuid, chai, ajv, cheerio, moment and xml2js.
+
 **Export → HTML docs** on a collection writes one page listing its requests, headers, bodies and saved examples. Auth
 and variable values are left out and secret-looking headers and query parameters are hidden, but bodies and example
 responses are shown as they are, so read the page before sharing it.

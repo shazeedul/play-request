@@ -1,7 +1,7 @@
 // The ways a request body can be sent. `body` holds the text the editor shows; what goes on the wire depends on the type.
 // That is decided twice, in `prepareRequest` (src/request.ts) and in `build` (src-tauri/src/http.rs), which must agree.
 
-export type BodyType = "none" | "json" | "text" | "xml" | "html" | "javascript" | "urlencoded" | "formdata" | "binary";
+export type BodyType = "none" | "json" | "text" | "xml" | "html" | "javascript" | "urlencoded" | "formdata" | "binary" | "graphql";
 
 export const BODY_TYPES: { value: BodyType; label: string }[] = [
   { value: "none", label: "none" },
@@ -10,6 +10,7 @@ export const BODY_TYPES: { value: BodyType; label: string }[] = [
   { value: "xml", label: "XML" },
   { value: "html", label: "HTML" },
   { value: "javascript", label: "JavaScript" },
+  { value: "graphql", label: "GraphQL" },
   { value: "urlencoded", label: "Form (urlencoded)" },
   { value: "formdata", label: "Form (multipart)" },
   { value: "binary", label: "Binary file" },

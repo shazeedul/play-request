@@ -42,13 +42,14 @@ type Props = {
   onRun: (root: string) => void;
   /** Open the mock server for this collection. */
   onMock: (root: string) => void;
+  onGit: (root: string) => void;
   /** Extra controls shown under the "Open collection folder" button. */
   extra?: ReactNode;
   /** Shown under the collections (the history). */
   footer?: ReactNode;
 };
 
-export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRename, onRun, onMock, extra, footer }: Props) {
+export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRename, onRun, onMock, onGit, extra, footer }: Props) {
   const [theme, chooseTheme] = useState(savedTheme);
   // Request names per folder, or the error text if the folder can't be read.
   const [lists, setLists] = useState<Record<string, string[] | string>>({});
@@ -166,6 +167,11 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
                 {engine && onDisk && (
                   <button type="button" title="Mock server from this collection's saved examples" aria-label={`Mock ${label}`} onClick={() => onMock(root)}>
                     Mock
+                  </button>
+                )}
+                {engine && onDisk && (
+                  <button type="button" title="Git status and commit" aria-label={`Git for ${label}`} onClick={() => onGit(root)}>
+                    Git
                   </button>
                 )}
                 <button

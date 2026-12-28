@@ -38,6 +38,8 @@ export function withAgent(base: Host, agent: Agent): Host {
     oauthListen: pick(engine.oauthListen, base.oauthListen),
     oauthWait: pick(engine.oauthWait, base.oauthWait),
     oauthCancel: pick(engine.oauthCancel, base.oauthCancel),
+    gitStatus: pick(engine.gitStatus, base.gitStatus),
+    gitCommit: pick(engine.gitCommit, base.gitCommit),
     mockStart: pick(engine.mockStart, base.mockStart),
     mockStop: pick(engine.mockStop, base.mockStop),
     mockLog: pick(engine.mockLog, base.mockLog),

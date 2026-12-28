@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod collections;
+pub mod git;
 pub mod http;
 pub mod mock;
 pub mod oauth;
@@ -28,6 +29,8 @@ pub fn run() {
             collections::delete_request,
             collections::load_folder,
             collections::save_folder,
+            git::git_status,
+            git::git_commit,
             collections::write_text_file,
             collections::write_bytes_file,
         ])

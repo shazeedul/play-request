@@ -142,6 +142,12 @@ export function createWebHost(deps: Deps): Host {
     }),
     agentStop: async () => {},
 
+    gitStatus: text(async () => {
+      throw needsDesktop("Git");
+    }),
+    gitCommit: text(async () => {
+      throw needsDesktop("Git");
+    }),
     mockStart: text(async () => {
       throw needsDesktop("The mock server");
     }),

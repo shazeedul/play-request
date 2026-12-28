@@ -354,6 +354,26 @@ export function convertAuth(pm: unknown, unsupported: Map<string, number>, notes
       return { type: "digest", username: a.username ?? "", password: a.password ?? "" };
     case "apikey":
       return { type: "apiKey", key: a.key ?? "", value: a.value ?? "", in: a.in === "query" ? "query" : "header" };
+    case "awsv4":
+      return { type: "awsv4", accessKey: a.accessKey ?? "", secretKey: a.secretKey ?? "", region: a.region ?? "", service: a.service ?? "", sessionToken: a.sessionToken ?? "" };
+    case "oauth1": {
+      const algorithm = a.signatureMethod || "HMAC-SHA1";
+      if (!["HMAC-SHA1", "HMAC-SHA256", "PLAINTEXT"].includes(algorithm)) {
+        bump(unsupported, `oauth1 (${algorithm})`);
+        return { type: "none" };
+      }
+      if (String(a.addParamsToHeader) === "false") notes.add("OAuth 1.0 requests that add the parameters to the query or body send them as an Authorization header instead.");
+      return { type: "oauth1", consumerKey: a.consumerKey ?? "", consumerSecret: a.consumerSecret ?? "", token: a.token ?? "", tokenSecret: a.tokenSecret ?? "", algorithm: algorithm as "HMAC-SHA1" };
+    }
+    case "jwt": {
+      const algorithm = a.algorithm || "HS256";
+      if (!/^HS(256|384|512)$/.test(algorithm) || String(a.isSecretBase64Encoded) === "true") {
+        bump(unsupported, `jwt (${/^HS/.test(algorithm) ? "base64 secret" : algorithm})`);
+        return { type: "none" };
+      }
+      if (a.addTokenTo === "queryParam") notes.add("JWT requests that add the token to the query string send it as an Authorization header instead.");
+      return { type: "jwt", algorithm: algorithm as "HS256", secret: a.secret ?? "", payload: a.payload ?? "{}", prefix: a.headerPrefix ?? "Bearer" };
+    }
     case "noauth":
     case "":
       return { type: "none" };
@@ -451,6 +471,11 @@ export function formLines(fields: unknown[], mode: "urlencoded" | "formdata", no
 function convertBody(b: unknown, unsupported: Map<string, number>, formNotes: Map<string, number>, onFile?: () => void): { bodyType: string; body: string } {
   const none = { bodyType: "none", body: "" };
   if (!isObj(b) || b.disabled === true || typeof b.mode !== "string") return none;
+  if (b.mode === "graphql") {
+    const g = isObj(b.graphql) ? b.graphql : {};
+    const query = text(g.query);
+    return query ? { bodyType: "graphql", body: JSON.stringify({ query, variables: text(g.variables) }) } : none;
+  }
   if (b.mode === "raw") {
     const raw = text(b.raw);
     const lang = isObj(b.options) && isObj(b.options.raw) ? text(b.options.raw.language) : "";
