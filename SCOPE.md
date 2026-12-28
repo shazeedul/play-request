@@ -100,6 +100,8 @@ Browser behaviour to verify before building the agent: whether Chrome asks permi
 
 **MVP is done when** a real Postman collection (v2.1, and the same collection exported as Collection 3.0) that uses env vars, OAuth2 and test scripts imports cleanly and runs with the same pass/fail results as in Postman.
 
+**Checked 2026-12-28:** met for v2.1 with a made-up 7-request collection: the same 12 passes and 1 planned failure in Postman’s desktop runner and here. A Collection 3.0 export made by Postman is still to be compared.
+
 ### Phase 1 tickets
 
 One ticket per row of the MVP table, then the host interface and the web alpha. What each covers is its row above;
@@ -133,6 +135,24 @@ The MVP as a whole is done under the sentence below the table: the same pass/fai
 - **Docs:** static HTML docs generated from a collection
 - **Git workflow:** collections are plain files, so version control works out of the box. Add a built-in git status/commit panel.
 - **Secret protection:** a secret variable keeps its value outside the collection files (OS keychain or a git-ignored file) and the files hold only a reference. Warn before a detected secret (token, key, password) is committed. This matters most because collections are plain files in git.
+
+### Phase 2 tickets
+
+What each covers is its bullet above; status is in [PROGRESS.md](PROGRESS.md).
+
+| Ticket | Title | Done when |
+|---|---|---|
+| P2-1 | Scripting depth | Folder and collection scripts, `setNextRequest`, `pm.execution.runRequest`, the extra libraries and a snippets panel work in the app and the command line |
+| P2-2 | Collection runner | Iterations, delay, data files and a results view; JUnit, HTML and JSON reports; errors listed apart from failed tests |
+| P2-3 | Command line | `run`, `request` and `lint`, installable from npm and shipped in the desktop app |
+| P2-4 | Protocols | GraphQL with schema completion, WebSocket and SSE |
+| P2-5 | Network | Proxy, custom CA, client certificates and a cookie manager |
+| P2-6 | More auth types | AWS SigV4, OAuth 1.0, NTLM and JWT |
+| P2-7 | More imports | OpenAPI 3.x, HAR and Insomnia |
+| P2-8 | Postman formats | Collection 3.0 import and export keep working with Postman's own files |
+| P2-9 | Docs | Static HTML docs from a collection |
+| P2-10 | Git workflow | A git status and commit panel |
+| P2-11 | Secret protection | Secret values are kept outside the collection files, and committing a detected secret warns first |
 
 ### Phase 3 – v2 (later, or community-driven)
 - **Mock server:** local mocks from saved examples, with match rules and delays, also runnable from the CLI. Then: mocks with script-defined logic and state, mocks generated from an OpenAPI spec, several mocks grouped into one "simulation" with injected delays and errors, and pass-through of unmatched requests to the real server

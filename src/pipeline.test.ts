@@ -192,3 +192,25 @@ test("a send sees every scope, and each script change goes back to its own", asy
   assert.deepEqual(after.folders, [{ folder: "Shop", text: "base: https://shop.io" }, { folder: "", text: "token: col\nversion: 2" }]);
   assert.equal(after.globals, "agent: g\nseen: yes");
 });
+
+test("collection and folder scripts run before the request's own, in that order", async () => {
+  const ran: string[] = [];
+  const out = await sendWithScripts({
+    name: "a/R",
+    request: { method: "GET", url: "http://x", headers: "", bodyType: "none", body: "", auth: { type: "none" } },
+    preScript: "req-pre",
+    testScript: "req-test",
+    around: [
+      { folder: "", preScript: "col-pre", testScript: "col-test" },
+      { folder: "a", testScript: "dir-test" },
+    ],
+    vars: "",
+    send: async () => ({ status: 200, statusText: "OK", headers: [], body: "", size: 0, ms: 0 }),
+    run: async (source, ctx) => {
+      ran.push(source);
+      return { error: source === "col-test" ? "boom" : "", tests: [], logs: [], request: ctx.request, env: { set: {}, unset: [] }, local: ctx.local };
+    },
+  });
+  assert.deepEqual(ran, ["col-pre", "req-pre", "col-test", "dir-test", "req-test"]);
+  assert.equal(out.out.error, "Test script of the collection: boom");
+});

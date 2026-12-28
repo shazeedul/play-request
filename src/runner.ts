@@ -1,6 +1,6 @@
 import { isBodyType } from "./bodyTypes.ts";
 import type { DataRow } from "./data.ts";
-import { cachedLoader, foldersAbove, parseFolder, resolveAuth, type FolderLoader } from "./inherit.ts";
+import { cachedLoader, foldersAbove, parseFolder, folderScripts, resolveAuth, type FolderLoader } from "./inherit.ts";
 import { scopeChanges, scopedVars, splitScopes, type ScopeChanges } from "./scopes.ts";
 import { sendWithScripts, type RunScript, type ScriptOutput } from "./pipeline.ts";
 import type { ScriptResponseData } from "./scriptCore.ts";
@@ -136,6 +136,7 @@ export async function runCollection(a: {
           request: { method: req.method, url: req.url, headers: req.headers, bodyType: req.bodyType, body: req.body, auth, settings: req.settings, pathVars: req.pathVars },
           preScript: req.preScript,
           testScript: req.testScript,
+          around: await folderScripts(name, folders),
           vars,
           data,
           iteration: it,

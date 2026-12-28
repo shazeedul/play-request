@@ -1408,3 +1408,7 @@ aside li.folder > form input {
 aside select.theme {
   margin-top: 12px;
 }
+
+select.snippets {
+  align-self: flex-start;
+}

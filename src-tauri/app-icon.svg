@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Play Request: the request goes (amber), the response comes back (teal). -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#1f1a29"/>
+  <path d="M340 236 L760 456 L340 676 Z" fill="#ffb547" stroke="#ffb547" stroke-width="72" stroke-linejoin="round"/>
+  <path d="M304 824 H720" stroke="#5ee6c8" stroke-width="80" stroke-linecap="round"/>
+</svg>

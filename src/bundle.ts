@@ -51,16 +51,19 @@ export function parseBundle(source: string): Extract<Imported, { kind: "collecti
     else requests.push({ path: item.path.split("/").map(fileSafe).join("/"), file: item.file as never });
   }
   // A folder's auth (an object with a type) and variables (lines) are read from its settings; anything else is ignored.
-  const folders: { path: string; auth?: Auth; variables?: string }[] = [];
+  const folders: { path: string; auth?: Auth; variables?: string; preScript?: string; testScript?: string }[] = [];
   if (Array.isArray(b.folders)) {
-    for (const f of b.folders as { path?: unknown; settings?: { auth?: { type?: unknown }; variables?: unknown } }[]) {
+    for (const f of b.folders as { path?: unknown; settings?: { auth?: { type?: unknown }; variables?: unknown; preScript?: unknown; testScript?: unknown } }[]) {
       if (typeof f?.path !== "string") continue;
       const auth = f.settings?.auth;
       const lines = f.settings?.variables;
       const variables = Array.isArray(lines) ? lines.map(String).join("\n") : typeof lines === "string" ? lines : "";
       const hasAuth = typeof auth === "object" && auth !== null && typeof auth.type === "string";
-      if (!hasAuth && !variables.trim()) continue;
-      folders.push({ path: f.path ? f.path.split("/").map(fileSafe).join("/") : "", ...(hasAuth ? { auth: auth as Auth } : {}), ...(variables.trim() ? { variables } : {}) });
+      const script = (v: unknown) => (Array.isArray(v) ? v.map(String).join("\n") : typeof v === "string" ? v : "");
+      const preScript = script(f.settings?.preScript);
+      const testScript = script(f.settings?.testScript);
+      if (!hasAuth && !variables.trim() && !preScript.trim() && !testScript.trim()) continue;
+      folders.push({ path: f.path ? f.path.split("/").map(fileSafe).join("/") : "", ...(hasAuth ? { auth: auth as Auth } : {}), ...(variables.trim() ? { variables } : {}), ...(preScript.trim() ? { preScript } : {}), ...(testScript.trim() ? { testScript } : {}) });
     }
   }
   return {

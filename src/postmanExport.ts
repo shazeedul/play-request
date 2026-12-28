@@ -212,6 +212,8 @@ export function toPostman(name: string, requests: { path: string; text: string }
     const group = groupFor(path);
     const auth = authOf(settings.auth, notes);
     if (auth) group.auth = auth;
+    const events = eventsOf(settings.preScript, settings.testScript);
+    if (events.length) group.event = events;
     const variable = variablesOf(settings.variables);
     if (variable.length) {
       if (path) notes.add("Folder variables were kept on their folders; Postman only reads the collection's, so move them there if a request needs them.");
@@ -219,12 +221,13 @@ export function toPostman(name: string, requests: { path: string; text: string }
     }
   }
 
-  const { item, auth, variable } = root;
+  const { item, auth, variable, event } = root;
   const collection = {
     info: { name, schema: SCHEMA },
     item,
     ...(auth ? { auth } : {}),
     ...(variable ? { variable } : {}),
+    ...(event ? { event } : {}),
   };
   if (skipped.length) notes.add(`Left out because the file isn't valid JSON: ${skipped.join(", ")}.`);
   return { text: JSON.stringify(collection, null, 2) + "\n", notes: [...notes] };

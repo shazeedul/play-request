@@ -1,4 +1,5 @@
 // `play-request lint`: what would go wrong in a collection, found without sending anything.
+import { parseFolder } from "../src/inherit.ts";
 import { normalizeRequest } from "../src/runner.ts";
 import type { Source } from "./inputs.ts";
 
@@ -57,7 +58,12 @@ export async function lint(source: Source): Promise<string[]> {
   for (const folder of folders) {
     try {
       const text = await source.loadFolder(folder);
-      if (text.trim()) JSON.parse(text);
+      if (!text.trim()) continue;
+      const settings = parseFolder(text, folder);
+      for (const [label, script] of [["pre-request", settings.preScript], ["test", settings.testScript]] as const) {
+        const error = syntaxError(script ?? "");
+        if (error) out.push(`${folder ? folder + "/" : ""}folder.json: the ${label} script doesn't compile: ${error}`);
+      }
     } catch (e) {
       out.push(`${folder ? folder + "/" : ""}folder.json: ${e instanceof Error ? e.message : String(e)}`);
     }

@@ -60,9 +60,9 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
       }
       // What the collection's folders share with their requests (auth, variables); the collection itself becomes the `top` folder.
       let folderError = "";
-      for (const { path, auth, variables } of imp.folders ?? []) {
+      for (const { path, auth, variables, preScript, testScript } of imp.folders ?? []) {
         try {
-          await host.saveFolder({ root, folder: path ? `${top}/${path}` : top, content: folderText({ ...(auth ? { auth: auth as never } : {}), ...(variables ? { variables } : {}) }) });
+          await host.saveFolder({ root, folder: path ? `${top}/${path}` : top, content: folderText({ ...(auth ? { auth: auth as never } : {}), ...(variables ? { variables } : {}), ...(preScript ? { preScript } : {}), ...(testScript ? { testScript } : {}) }) });
         } catch (err) {
           folderError ||= String(err);
         }

@@ -1,4 +1,5 @@
 import type { ScriptOutput } from "./pipeline";
+import { addSnippet, SNIPPETS } from "./scriptSnippets";
 
 const PLACEHOLDER = {
   prerequest: [
@@ -30,6 +31,21 @@ export function ScriptEditor({ kind, value, onChange }: { kind: "prerequest" | "
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
+      <select
+        className="snippets"
+        aria-label={`Add a snippet to the ${kind === "test" ? "test" : "pre-request"} script`}
+        value=""
+        onChange={(e) => onChange(addSnippet(value, SNIPPETS[kind][Number(e.target.value)].code))}
+      >
+        <option value="" disabled>
+          Add a snippet…
+        </option>
+        {SNIPPETS[kind].map((s, i) => (
+          <option key={s.label} value={i}>
+            {s.label}
+          </option>
+        ))}
+      </select>
       <p className="hint">{HINT[kind]}</p>
     </>
   );

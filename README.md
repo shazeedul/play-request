@@ -105,6 +105,14 @@ before the `/` in its name (`users/Get user`). Click a collection's name to fold
 **new request** and **rename** buttons. The requests you had open come back after a restart (unsaved edits don't), and
 **Theme** at the bottom of the sidebar picks light, dark or the system's.
 
+## Folder scripts
+
+Under **Pre-request** and **Tests**, a request can also edit the script of its collection or of a folder above it. Those
+run for every request below, the collection's first, each on its own, then the request's. They are kept in `folder.json`
+(`preScript`, `testScript`). Importing a Postman collection still copies its folder scripts into each request.
+
+**Add a snippet…** under a script editor appends a ready-made line or two (status check, set a variable, and so on).
+
 ## Params
 
 The **Params** tab edits the URL's query parameters, and gives a value to each `:name` segment of its path

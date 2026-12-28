@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after Web v1 without the agent, the CLI request and lint commands, and the sidebar polish.
+**Last updated:** 2026-12-28, after starting Phase 2 with folder and collection scripts (P2-1).
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -23,9 +23,10 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
+| Folder and collection scripts (P2-1) | A script on the collection or a folder runs before the request’s own, on Send, in the runner and in the command line; kept in `folder.json`, checked by `lint`, carried by both export formats | Tests; saved and sent in the web build. Not checked in the desktop app |
 | Web v1 without the agent | Real folders (File System Access), OAuth authorization code through a callback page, install and offline cache | Tests; folder read and save and the callback page checked in the in-app browser with its private file system. Not checked: the folder chooser and offline cache (that browser has neither), a sign-in with a real provider |
 | CLI `request` and `lint` | One request from the command line; checks a collection without sending; a GitHub Action example | TypeScript tests; the Action example has not run on GitHub |
-| UI polish | Theme switch, open requests restored, method labels, new request and rename on a folder | Tests and the web build; not yet the desktop app |
+| UI polish | Theme switch, open requests restored, method labels, new request and rename on a folder | Tests, the web build and the desktop app (tree, rename on disk, theme, tabs restored) |
 | Folder tree | The sidebar shows each collection as folders and requests, built from the request names; folders open and close, the open request’s folders open by themselves, and a collection folds away by its name | A TypeScript test; checked in the web build, not yet in the desktop app |
 | Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; all four builds and the draft release passed on GitHub (tag `v0.1.0`); the local Windows `-setup.exe` installs and the app starts, the others are not yet run |
 | Params tab and environment export | Query parameters edited as rows (the URL stays the record of them); values for `:name` path segments, saved as `pathVars`, filled in at send (Send, runner, command line, code snippets) and no longer baked into the URL by Postman imports; an environment exports as a Postman environment file | 283 TypeScript tests; params and path value sent correctly in the desktop app and web build; export checked in the web build only (the desktop save dialog was not driven) |
@@ -91,13 +92,29 @@ Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass,
 | P1-G | Scripting | Done | — |
 | P1-M | Code generation | Done | — |
 | P1-N | Import and export | Done | — |
-| P1-R | Platform | Open | Run the macOS and Linux installers; signing; own app icon |
+| P1-R | Platform | Open | Run the macOS and Linux installers; signing |
 | P1-H | Host interface | Done | — |
 | P1-W | Web alpha | Open | Built. Run a real collection (not a test one) against a CORS-enabled API, on web and desktop |
 
-MVP done criterion, over all tickets: open. Pass/fail results have not been compared with real Postman.
+MVP done criterion, over all tickets: met for Postman v2.1. On 2026-12-28 a 7-request, 13-test collection (env vars, OAuth 2.0, test scripts) gave 12 passes and the one planned failure, with the same failure message, in Postman’s desktop runner and here. Postman rewrites hard-coded bearer values in test scripts on import, so two checks were written another way, and its OAuth token had to be fetched by hand before the run. Not compared: a Collection 3.0 export made by Postman, and a real (not made-up) collection.
 
 Built ahead of plan: the collection runner and the command-line runner (v1) and the mock server (v2).
+
+## Phase 2 tickets (defined in SCOPE.md)
+
+| Ticket | Title | State | Left |
+|---|---|---|---|
+| P2-1 | Scripting depth | In part | Folder and collection scripts and `setNextRequest` work. A snippets menu is under each script editor. Left: `runRequest`, cheerio, ajv, xml2js and moment; Postman imports still copy folder scripts into each request |
+| P2-2 | Collection runner | In part | Iterations, delay, data files, results, JUnit and JSON work. Left: HTML report, errors listed apart |
+| P2-3 | Command line | In part | `run`, `request`, `lint` work. Left: npm, shipping it in the desktop app |
+| P2-4 | Protocols | Not started | |
+| P2-5 | Network | Not started | Cookie jar needs the `cookie_store` crate |
+| P2-6 | More auth types | Not started | |
+| P2-7 | More imports | Not started | |
+| P2-8 | Postman formats | In part | Compare a Collection 3.0 export made by Postman |
+| P2-9 | Docs | Not started | |
+| P2-10 | Git workflow | Not started | |
+| P2-11 | Secret protection | Not started | |
 
 ## Desktop and web: where they still differ
 
@@ -127,9 +144,9 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 
 | Order | Task | From |
 |---|---|---|
-| 1 | Compare with real Postman: run one collection that uses OAuth 2.0 and test scripts in both | MVP |
+| 1 | Export the test collection from Postman as Collection 3.0, import it here and compare | MVP |
 | 2 | Push a tag `agent-v0.1.0` to try the agent release workflow (it publishes a release at once, so it waits for a yes) | MVP |
-| 3 | Check this round in the desktop app; try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
+| 3 | Try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
 | 4 | Publish the CLI to npm (needs an npm account; the package is marked private) | v1 |
 | 5 | Cookie jar: send back the cookies a response sets, as Postman does (needs the `cookie_store` crate) | v1 |
 

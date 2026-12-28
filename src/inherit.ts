@@ -8,7 +8,13 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
  * What a folder shares with its requests: their auth, and variables (`key: value` lines, like an environment's) that every
  * request below it sees. In the file the variables are a list of lines, so they read well and change line by line in Git.
  */
-export type FolderSettings = { auth?: Obj & { type: string }; variables?: string };
+export type FolderSettings = { auth?: Obj & { type: string }; variables?: string; preScript?: string; testScript?: string };
+
+/** A script or variables as the file holds them (a list of lines, or one text); `""` for none. */
+const linesOf = (v: unknown) => {
+  const text = Array.isArray(v) ? v.map(String).join("\n") : typeof v === "string" ? v : "";
+  return text.trim() ? text : "";
+};
 
 /** Reads a folder's settings file; `folder` is only for the message. A blank file has no settings; a broken one is an error. */
 export function parseFolder(text: string, folder: string): FolderSettings {
@@ -20,23 +26,27 @@ export function parseFolder(text: string, folder: string): FolderSettings {
     throw new Error(`The settings of ${describeFolder(folder)} (folder.json) aren't valid JSON: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (!isObj(value)) throw new Error(`The settings of ${describeFolder(folder)} (folder.json) should be a JSON object.`);
-  const vars = Array.isArray(value.variables) ? value.variables.map(String).join("\n") : typeof value.variables === "string" ? value.variables : "";
+  const vars = linesOf(value.variables);
+  const preScript = linesOf(value.preScript);
+  const testScript = linesOf(value.testScript);
   return {
+    ...(preScript ? { preScript } : {}),
+    ...(testScript ? { testScript } : {}),
     ...(isObj(value.auth) && typeof value.auth.type === "string" ? { auth: value.auth as FolderSettings["auth"] } : {}),
-    ...(vars.trim() ? { variables: vars } : {}),
+    ...(vars ? { variables: vars } : {}),
   };
 }
 
 export const folderText = (settings: FolderSettings) => {
-  const { variables, ...rest } = settings;
-  const lines = (variables ?? "").replace(/\n+$/, "");
-  return JSON.stringify({ ...rest, ...(lines.trim() ? { variables: lines.split(/\r?\n/) } : {}) }, null, 2) + "\n";
+  const { variables, preScript, testScript, ...rest } = settings;
+  const lines = (key: string, text = "") => (text.trim() ? { [key]: text.replace(/\n+$/, "").split(/\r?\n/) } : {});
+  return JSON.stringify({ ...rest, ...lines("variables", variables), ...lines("preScript", preScript), ...lines("testScript", testScript) }, null, 2) + "\n";
 };
 
 /** The text of a folder's settings with `patch` applied, keeping whatever else is in it. Blank when nothing is left. */
 export function updateFolder(text: string, folder: string, patch: FolderSettings): string {
   const next = { ...parseFolder(text, folder), ...patch };
-  if (!next.variables?.trim()) delete next.variables;
+  for (const key of ["variables", "preScript", "testScript"] as const) if (!next[key]?.trim()) delete next[key];
   if (!next.auth) delete next.auth;
   return Object.keys(next).length ? folderText(next) : "";
 }
@@ -80,6 +90,14 @@ export async function resolveAuth(auth: unknown, name: string, load: FolderLoade
 /** The variables of each folder above the request `name`, nearest first, ending with the collection's own (`""`). */
 export async function folderVariables(name: string, load: FolderLoader): Promise<{ folder: string; text: string }[]> {
   return Promise.all(foldersAbove(name).map(async (folder) => ({ folder, text: parseFolder(await load(folder), folder).variables ?? "" })));
+}
+
+export type FolderScript = { folder: string; preScript?: string; testScript?: string };
+
+/** The scripts around the request `name`, in the order they run: the collection's, then each folder's going down. */
+export async function folderScripts(name: string, load: FolderLoader): Promise<FolderScript[]> {
+  const all = await Promise.all(foldersAbove(name).reverse().map(async (folder) => ({ folder, ...parseFolder(await load(folder), folder) })));
+  return all.filter((f) => f.preScript || f.testScript).map(({ folder, preScript, testScript }) => ({ folder, preScript, testScript }));
 }
 
 /** A loader that reads each folder once (a collection run asks for the same folders over and over). */

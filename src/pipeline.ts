@@ -2,6 +2,7 @@ import type { ScriptContext, ScriptResponseData, ScriptResult, TestResult, LogLi
 import { sendDigest } from "./digest.ts";
 import { fillAll } from "./dynamic.ts";
 import { fillPath } from "./url.ts";
+import { describeFolder, type FolderScript } from "./inherit.ts";
 import type { RequestSettings } from "./settings.ts";
 import { applyScopeChanges } from "./scopes.ts";
 import { withLocals } from "./vars.ts";
@@ -22,6 +23,8 @@ export async function sendWithScripts(a: {
   request: Fields & Settings & { auth: unknown; pathVars?: Record<string, string> };
   preScript: string;
   testScript: string;
+  /** The collection's and folders' scripts, outermost first: each runs before the request's own of the same kind. */
+  around?: FolderScript[];
   /** The active environment's text. */
   vars: string;
   /** In a collection run: this iteration's data row and position. */
@@ -52,8 +55,15 @@ export async function sendWithScripts(a: {
     return r;
   };
 
-  if (a.preScript.trim()) {
-    const r = await runScript("prerequest", a.preScript, "Pre-request script");
+  // Each script runs by itself, as in Postman, so two can declare the same name.
+  const scripts = (key: "preScript" | "testScript", label: string) =>
+    [
+      ...(a.around ?? []).map((f) => ({ source: f[key] ?? "", label: `${label} of ${describeFolder(f.folder)}` })),
+      { source: a[key], label },
+    ].filter((s) => s.source.trim());
+
+  for (const s of scripts("preScript", "Pre-request script")) {
+    const r = await runScript("prerequest", s.source, s.label);
     if (r.error) return { res: null, error: "", out, vars, next }; // a broken pre-request script means nothing is sent
     fields = r.request;
   }
@@ -68,6 +78,6 @@ export async function sendWithScripts(a: {
     return { res: null, error: err instanceof Error ? err.message : String(err), out, vars, next }; // the engine rejects with text; Digest throws Errors
   }
 
-  if (a.testScript.trim()) await runScript("test", a.testScript, "Test script", res);
+  for (const s of scripts("testScript", "Test script")) await runScript("test", s.source, s.label, res);
   return { res, error: "", out, vars, next };
 }

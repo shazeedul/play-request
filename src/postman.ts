@@ -32,7 +32,7 @@ export type Imported =
        * "inherit" use, and variables (`key: value` lines). `path` is a folder path like the ones above. Absent for an
        * import that has none (a cURL command, an older file).
        */
-      folders?: { path: string; auth?: Auth; variables?: string }[];
+      folders?: { path: string; auth?: Auth; variables?: string; preScript?: string; testScript?: string }[];
       /** Variables to add as an environment (only from older files: a collection's own variables go to `folders` now). */
       env: ImportedEnv | null;
       /** Things in the file this app can't import yet, one sentence each. */

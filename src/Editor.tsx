@@ -17,7 +17,8 @@ import { fillAll } from "./dynamic";
 import { VarInput, VarTextarea } from "./VarField";
 import { activeLines, allStrings, definedVars, undefinedVars } from "./highlight";
 import { authForSend } from "./oauthFlow";
-import { folderVariables, resolveAuth, type Resolved } from "./inherit";
+import { folderScripts, folderVariables, resolveAuth, type FolderScript, type Resolved } from "./inherit";
+import { FolderScripts } from "./FolderScripts";
 import { scopeChanges, scopedVars, type FolderVars, type ScopeChanges } from "./scopes";
 import { InheritPanel } from "./InheritPanel";
 import { shortcutFor } from "./keys";
@@ -248,7 +249,9 @@ export function Editor({
     try {
       let auth: Auth = draft.auth;
       let before: string; // every variable the send starts with
+      let around: FolderScript[];
       try {
+        around = await folderScripts(name.trim(), readFolder(saveRoot));
         // The folders' variables and "Inherit from parent" are read fresh now, so what was just saved there is what is sent.
         const folders = await folderVariables(name.trim(), readFolder(saveRoot));
         before = scopedVars({ env: envVars, folders, globals });
@@ -269,6 +272,7 @@ export function Editor({
         request: { method: draft.method, url: draft.url, pathVars: draft.pathVars, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth, settings: draft.settings },
         preScript: draft.preScript,
         testScript: draft.testScript,
+        around,
         vars: before,
         send: loggedSend((payload) => host.send(payload, control.signal), name.trim() || NEW_NAME, (line) => onLog?.([line])),
         run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
@@ -432,9 +436,15 @@ export function Editor({
               )}
             </AuthEditor>
           ) : reqTab === "pre" ? (
-            <ScriptEditor kind="prerequest" value={draft.preScript} onChange={(preScript) => set({ preScript })} />
+            <>
+              <ScriptEditor kind="prerequest" value={draft.preScript} onChange={(preScript) => set({ preScript })} />
+              <FolderScripts root={saveRoot} name={name.trim()} kind="prerequest" onSaved={() => setFolderVersion((v) => v + 1)} />
+            </>
           ) : reqTab === "tests" ? (
-            <ScriptEditor kind="test" value={draft.testScript} onChange={(testScript) => set({ testScript })} />
+            <>
+              <ScriptEditor kind="test" value={draft.testScript} onChange={(testScript) => set({ testScript })} />
+              <FolderScripts root={saveRoot} name={name.trim()} kind="test" onSaved={() => setFolderVersion((v) => v + 1)} />
+            </>
           ) : reqTab === "examples" ? (
             <ExamplesTab examples={draft.examples} onChange={(examples) => set({ examples })} />
           ) : reqTab === "settings" ? (
