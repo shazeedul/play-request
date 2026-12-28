@@ -98,6 +98,10 @@ It also takes a HAR file (saved from a browser's network tab) and an Insomnia ex
 holds real cookies and tokens, so check the requests before sharing them. Insomnia scripts and sub-environments are not
 imported.
 
+**Export → HTML docs** on a collection writes one page listing its requests, headers, bodies and saved examples. Auth
+and variable values are left out and secret-looking headers and query parameters are hidden, but bodies and example
+responses are shown as they are, so read the page before sharing it.
+
 [docs/github-action-example.yml](docs/github-action-example.yml) runs a collection in GitHub Actions.
 
 ## Importing

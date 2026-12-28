@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after the HAR and Insomnia imports (P2-7).
+**Last updated:** 2026-12-28, after the HTML docs export (P2-9).
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -112,7 +112,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-6 | More auth types | Not started | |
 | P2-7 | More imports | Done, to check | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. Left: check real files of each |
 | P2-8 | Postman formats | In part | Compare a Collection 3.0 export made by Postman |
-| P2-9 | Docs | Not started | |
+| P2-9 | Docs | Done, to check | Export → HTML docs. Left: check it in the desktop app and on a real collection |
 | P2-10 | Git workflow | Not started | |
 | P2-11 | Secret protection | Not started | |
 

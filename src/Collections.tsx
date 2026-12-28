@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { makeBundle } from "./bundle";
+import { docsHtml } from "./docsHtml";
 import { host } from "./host";
 import { isFolderPath } from "./hostAgent";
 import { foldersAbove } from "./inherit";
@@ -98,7 +99,7 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
    * Postman's format), or in this app's own format (how a collection kept in the browser gets out). The desktop app asks
    * where to save it; a browser downloads it.
    */
-  async function exportCollection(root: string, label: string, as: "postman" | "app") {
+  async function exportCollection(root: string, label: string, as: "postman" | "app" | "docs") {
     setExportFor(null);
     try {
       const names = await host.listRequests(root);
@@ -108,14 +109,15 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
       const folders = (await Promise.all(above.map(async (path) => ({ path, text: await host.loadFolder(root, path) })))).filter((f) => f.text.trim());
       let out: { text: string; notes: string[] };
       if (as === "postman") out = toPostman(label, files, folders);
+      else if (as === "docs") out = docsHtml(label, files, folders);
       else {
         const { text, skipped } = makeBundle(label, files, folders);
         out = { text, notes: skipped.length ? [`Left out because the file isn't valid JSON: ${skipped.join(", ")}.`] : [] };
       }
-      const name = `${fileSafe(label)}${as === "postman" ? ".postman_collection.json" : ".play-request.json"}`;
+      const name = `${fileSafe(label)}${{ postman: ".postman_collection.json", app: ".play-request.json", docs: "-docs.html" }[as]}`;
       const where = await host.saveFile(name, out.text);
       if (where === null) return setNote("");
-      const what = as === "postman" ? "as a Postman Collection v2.1" : "as one file for this app";
+      const what = { postman: "as a Postman Collection v2.1", app: "as one file for this app", docs: "as a documentation page" }[as];
       setNote([`Exported ${label} (${names.length} request(s)) ${what} to ${where}.`, ...out.notes].join(" "));
     } catch (err) {
       setNote(String(err));
@@ -195,6 +197,9 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
                 </button>
                 <button type="button" onClick={() => exportCollection(root, label, "app")}>
                   This app's format
+                </button>
+                <button type="button" onClick={() => exportCollection(root, label, "docs")}>
+                  HTML docs
                 </button>
               </div>
             )}
