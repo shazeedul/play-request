@@ -19,7 +19,7 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
-| Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; the workflow has not run on GitHub, so macOS and Linux are unproven |
+| Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; on GitHub Windows and both macOS builds passed, Linux failed (`rfd` had two backends, now GTK 3 only) and awaits the rerun |
 | Params tab and environment export | Query parameters edited as rows (the URL stays the record of them); values for `:name` path segments, saved as `pathVars`, filled in at send (Send, runner, command line, code snippets) and no longer baked into the URL by Postman imports; an environment exports as a Postman environment file | 283 TypeScript tests; params and path value sent correctly in the desktop app and web build; export checked in the web build only (the desktop save dialog was not driven) |
 | Scope | `SCOPE.md`: Postman feature inventory, phases, Desktop + Web platform plan | Reviewed |
 | App shell | Tauri (Rust) + React + TypeScript + Vite, pnpm | Builds and runs |
@@ -83,7 +83,7 @@ Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass,
 | G Scripting | Done for the MVP | Request-level scripts, core `pm.*` with lodash, crypto-js, uuid and chai, runner flow control; folder and collection scripts from imports (copied into each request) | Folder- and collection-level scripts that you edit in the app (no collection or folder settings exist yet: only imports carry them, as copies); the v1 libraries (cheerio, ajv, xml2js, moment) |
 | M Codegen | Done | cURL import, 7 snippet targets | — |
 | N Import/Export | Done for the MVP | Postman v2.1 import and export, this app’s one-file export on desktop and web, Collection 3.0 (YAML folder) import, environments (JSON and YAML), `.env` import, cURL import | Request order is not kept (the import says so); Collection 3.0 scripts and examples kept in `.resources` beside a request (layout undocumented) |
-| R Platform | Mostly | Desktop app, web app, light/dark follow the system, keyboard shortcuts (send, save, command bar, tabs), command bar (Ctrl+K), a console of every send | macOS and Linux builds not yet proven (the installer workflow has not run); signing; an app icon of its own |
+| R Platform | Mostly | Desktop app, web app, light/dark follow the system, keyboard shortcuts (send, save, command bar, tabs), command bar (Ctrl+K), a console of every send | macOS installers build on GitHub but have not been run; Linux installers not yet proven (first run failed on an `rfd` backend clash, fixed); signing; an app icon of its own |
 
 Built ahead of plan: the collection runner and the command-line runner (v1) and the mock server (v2).
 
