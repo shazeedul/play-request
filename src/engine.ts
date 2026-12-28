@@ -1,4 +1,5 @@
 import type { Host } from "./host";
+import { withNetwork } from "./network.ts";
 import type { Res } from "./Response";
 
 /** Calls one command of the Rust engine by name, with the arguments the Rust function takes. Rejects with text. */
@@ -21,7 +22,8 @@ export type EngineCalls = Pick<
  */
 export function engineCalls(invoke: Invoke): EngineCalls {
   return {
-    send: (req, signal) => {
+    send: (payload, signal) => {
+      const req = withNetwork(payload);
       if (!signal) return invoke("send", { req });
       if (signal.aborted) return Promise.reject(CANCELLED);
       // Rust names the send by this id so it can be stopped; aborting the signal tells it to.

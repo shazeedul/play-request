@@ -54,7 +54,7 @@ export function useRun(commitVars: (root: string, changes: ScopeChanges) => void
         globals,
         options,
         send: loggedSend((payload) => host.send(payload), `Run: ${folderName(root)}`, (line) => onLog?.([line])),
-        run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
+        run: (source, ctx, saved) => runInWorker(source, ctx, (req) => (req.saved && saved ? saved(req) : scriptSend(req, withLocals(ctx.vars, ctx.local)))),
         authFor: authForSend,
         loadFolder: (folder) => host.loadFolder(root, folder),
         digestHidden: host.platform.web && !host.platform.engine,

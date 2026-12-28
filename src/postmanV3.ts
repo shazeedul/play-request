@@ -1,10 +1,9 @@
 import { parse as parseYaml } from "yaml";
 import type { Example } from "./examples.ts";
-import type { Auth } from "./Auth";
 import {
-  addScripts, bump, emptyVarsNote, convertAuth, fileSafe, fillPathVars, formLines, pathVarsOf, inheritedScriptsNote, isObj, joinScripts, list, noScripts, oneLine,
+  bump, emptyVarsNote, convertAuth, fileSafe, fillPathVars, formLines, pathVarsOf, isObj, list, oneLine, ownScripts, scriptsNote, uniqueName,
   orderNote, text, varLines,
-  type Imported, type RequestFile, type Scripts,
+  type Imported, type RequestFile,
 } from "./postman.ts";
 import type { RequestSettings } from "./settings.ts";
 
@@ -81,7 +80,7 @@ type Counts = {
   otherKinds: Map<string, number>;
   files: number;
   scripts: number;
-  inheritedScripts: number; // requests that got a folder's or the collection's script added to their own
+  scriptedFolders: number;
   examples: number;
   disabledQuery: number;
 };
@@ -223,10 +222,11 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
     const name = text(rootDef?.name) || base(root) || "Imported collection";
     const counts: Counts = {
       unsupportedAuth: new Map(), authNotes: new Set(), unsupportedBody: new Map(), formNotes: new Map(), otherKinds: new Map(),
-      files: 0, scripts: 0, inheritedScripts: 0, examples: 0, disabledQuery: 0,
+      files: 0, scripts: 0, scriptedFolders: 0, examples: 0, disabledQuery: 0,
     };
     const requests: { path: string; file: RequestFile }[] = [];
-    const folders: { path: string; auth?: Auth; variables?: string }[] = [];
+    const folders: NonNullable<Extract<Imported, { kind: "collection" }>["folders"]> = [];
+    const usedFolders = new Set<string>();
     const used = new Set<string>(); // lowercase "folder/name", since Windows ignores case
 
     const claim = (folder: string, wanted: string) => {
@@ -237,18 +237,19 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
       return leaf;
     };
 
-    const walk = (dir: string, folder: string, inherited: unknown, scripts: Scripts) => {
+    const walk = (dir: string, folder: string, inherited: unknown) => {
       const info = dirs.get(dir);
       const def = info?.definition;
-      const from = dir === root ? `collection "${oneLine(name)}"` : `folder "${oneLine(text(def?.name) || base(dir))}"`;
-      const here = addScripts(scripts, from, scriptCode(def?.scripts, "beforeRequest"), scriptCode(def?.scripts, "afterResponse"));
+      const scripts = ownScripts(scriptCode(def?.scripts, "beforeRequest"), scriptCode(def?.scripts, "afterResponse"));
+      if (Object.keys(scripts).length) counts.scriptedFolders++;
       const folderAuth = def?.auth;
       const folderSets = isObj(folderAuth) && text(folderAuth.type) !== "inherit";
       const set = folderSets ? folderAuth : inherited;
       // What a folder (or the collection, folder "") sets is kept for it; requests that don't set their own say "inherit".
       // The collection always gets an entry: with no auth in the file it is "none", not whatever the folder it lands in has.
-      if (folderSets) folders.push({ path: folder, auth: convertAuth(pmAuth(folderAuth), new Map(), new Set()) });
-      else if (dir === root) folders.push({ path: "", auth: { type: "none" } });
+      if (folderSets) folders.push({ path: folder, auth: convertAuth(pmAuth(folderAuth), new Map(), new Set()), ...scripts });
+      else if (dir === root) folders.push({ path: "", auth: { type: "none" }, ...scripts });
+      else if (Object.keys(scripts).length) folders.push({ path: folder, ...scripts });
 
       // Requests and sub-folders in one order: Postman numbers them together, so a request can sit between two folders.
       const items: { order: number; name: string; run: () => void }[] = [];
@@ -263,10 +264,7 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
         const own = explicit ? requestAuth : set;
         // Converted for every request, so the notes count each one that ends up with an auth this app can't do.
         const converted = convertAuth(pmAuth(own), counts.unsupportedAuth, counts.authNotes);
-        const mine = addScripts(here, "this request", scriptCode(doc.scripts, "beforeRequest"), scriptCode(doc.scripts, "afterResponse"));
-        const preScript = joinScripts(mine.pre);
-        const testScript = joinScripts(mine.test);
-        if (here.pre.length || here.test.length) counts.inheritedScripts++;
+        const { preScript = "", testScript = "" } = ownScripts(scriptCode(doc.scripts, "beforeRequest"), scriptCode(doc.scripts, "afterResponse"));
         if (preScript || testScript) counts.scripts++;
         const body = bodyOf(doc.body, counts);
         const saved = [...list(doc.examples), ...(examples.get(f.path.replace(REQUEST, "")) ?? [])].map((e) => exampleOf(e, counts)).filter((e): e is Example => e !== null);
@@ -298,17 +296,17 @@ export function parseCollectionFolder(input: SourceFile[]): Imported[] {
       }
       for (const d of allDirs) {
         if (d === dir || parent(d) !== dir || base(d).startsWith(".") || /\.resources$/i.test(base(d)) || !inside(d, root)) continue;
-        const sub = fileSafe(text(dirs.get(d)?.definition?.name) || base(d));
-        items.push({ order: orderOf(dirs.get(d)?.definition), name: sub, run: () => walk(d, folder ? `${folder}/${sub}` : sub, set, here) });
+        const sub = uniqueName(usedFolders, folder, fileSafe(text(dirs.get(d)?.definition?.name) || base(d)));
+        items.push({ order: orderOf(dirs.get(d)?.definition), name: sub, run: () => walk(d, folder ? `${folder}/${sub}` : sub, set) });
       }
       items.sort(byOrder).forEach((item) => item.run());
     };
-    walk(root, "", undefined, noScripts);
+    walk(root, "", undefined);
 
     // Files that couldn't be read are reported once, with the last collection (all of them have been walked by then).
     const notes: string[] = index === roots.length - 1 ? [...problems] : [];
-    if (counts.scripts) notes.push(`${counts.scripts} request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.`);
-    if (counts.inheritedScripts) notes.push(inheritedScriptsNote(counts.inheritedScripts));
+    const scripted = scriptsNote(counts.scripts, counts.scriptedFolders);
+    if (scripted) notes.push(scripted);
     for (const [type, n] of counts.unsupportedAuth) notes.push(`${n} request(s) use "${type}" auth, which is not supported yet, so they have no auth.`);
     notes.push(...counts.authNotes);
     if (counts.examples) notes.push(`${counts.examples} saved example(s) were imported with their requests (Examples tab).`);

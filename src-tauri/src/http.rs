@@ -37,6 +37,27 @@ pub struct Settings {
     timeout_secs: u64,
     follow_redirects: bool,
     verify_ssl: bool,
+    /// The app-wide proxy and certificates (src/network.ts). Never part of a saved request.
+    network: Network,
+}
+
+/// Mirrors `Network` in src/network.ts. A blank field means "not set".
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Network {
+    proxy: String,
+    no_proxy: String,
+    ca_file: String,
+    cert_file: String,
+    key_file: String,
+}
+
+impl Network {
+    fn is_empty(&self) -> bool {
+        [&self.proxy, &self.ca_file, &self.cert_file, &self.key_file]
+            .iter()
+            .all(|s| s.trim().is_empty())
+    }
 }
 
 impl Default for Settings {
@@ -45,6 +66,7 @@ impl Default for Settings {
             timeout_secs: 30,
             follow_redirects: true,
             verify_ssl: true,
+            network: Network::default(),
         }
     }
 }
@@ -120,12 +142,56 @@ fn ms_between(a: Instant, b: Instant) -> f64 {
 
 /// One client per combination of the two settings that belong to the connection (redirects, certificate check), so
 /// connections are still reused. The timeout is set on each request.
-fn make_client(follow_redirects: bool, verify_ssl: bool) -> reqwest::Client {
+fn client_builder(follow_redirects: bool, verify_ssl: bool) -> reqwest::ClientBuilder {
     let mut builder = reqwest::Client::builder().danger_accept_invalid_certs(!verify_ssl);
     if !follow_redirects {
         builder = builder.redirect(reqwest::redirect::Policy::none());
     }
-    builder.build().expect("HTTP client")
+    builder
+}
+
+fn make_client(follow_redirects: bool, verify_ssl: bool) -> reqwest::Client {
+    client_builder(follow_redirects, verify_ssl).build().expect("HTTP client")
+}
+
+/// A client with the proxy and certificates of `s.network`, made for one send so an edited file is read again.
+fn network_client(s: &Settings) -> Result<reqwest::Client, String> {
+    let n = &s.network;
+    let read = |what: &str, path: &str| {
+        std::fs::read(path.trim()).map_err(|e| format!("Can't read the {what} \"{}\": {e}", path.trim()))
+    };
+    let mut builder = client_builder(s.follow_redirects, s.verify_ssl);
+    if !n.proxy.trim().is_empty() {
+        let proxy = reqwest::Proxy::all(n.proxy.trim())
+            .map_err(|e| format!("The proxy address isn't valid: {}", error_chain(&e)))?
+            .no_proxy(reqwest::NoProxy::from_string(&n.no_proxy));
+        builder = builder.proxy(proxy);
+    }
+    if !n.ca_file.trim().is_empty() {
+        let pem = read("CA certificate file", &n.ca_file)?;
+        let certs = reqwest::Certificate::from_pem_bundle(&pem)
+            .map_err(|e| format!("The CA certificate file isn't PEM: {}", error_chain(&e)))?;
+        if certs.is_empty() {
+            return Err("The CA certificate file holds no PEM certificate.".into());
+        }
+        for cert in certs {
+            builder = builder.add_root_certificate(cert);
+        }
+    }
+    if !n.cert_file.trim().is_empty() || !n.key_file.trim().is_empty() {
+        let mut pem = Vec::new();
+        for (what, path) in [("client certificate file", &n.cert_file), ("client key file", &n.key_file)] {
+            if !path.trim().is_empty() {
+                pem.extend(read(what, path)?);
+                pem.push(b'\n');
+            }
+        }
+        let identity = reqwest::Identity::from_pem(&pem).map_err(|e| {
+            format!("The client certificate and key aren't a PEM pair (the key must not have a passphrase): {}", error_chain(&e))
+        })?;
+        builder = builder.identity(identity);
+    }
+    builder.build().map_err(|e| error_chain(&e))
 }
 
 static CLIENTS: [LazyLock<reqwest::Client>; 4] = [
@@ -464,7 +530,11 @@ fn new_boundary(parts: &[Part]) -> String {
 pub async fn send(req: Req) -> Result<Res, String> {
     let begin = Instant::now();
     let request = build(&req, &read_from_disk)?;
-    let client = client_for(&req.settings);
+    let client = if req.settings.network.is_empty() {
+        client_for(&req.settings).clone()
+    } else {
+        network_client(&req.settings)?
+    };
     let secs = req.settings.timeout_secs;
     // A timeout says so, with what to change; anything else shows the whole chain of causes.
     let failed = |e: reqwest::Error| {
@@ -610,6 +680,36 @@ mod tests {
         Req {
             auth: serde_json::from_str(auth).unwrap(),
             ..req("GET", &format!("{addr}{path}"), headers, "none", "", vars)
+        }
+    }
+
+    fn through(network: &str) -> Settings {
+        serde_json::from_str(&format!(r#"{{"network":{network}}}"#)).unwrap()
+    }
+
+    #[test]
+    fn a_proxy_gets_the_request_and_a_bad_certificate_file_says_so() {
+        let (proxy, server) =
+            serve_once("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let settings = through(&format!(r#"{{"proxy":"{proxy}"}}"#));
+        tauri::async_runtime::block_on(send(Req {
+            settings,
+            ..req("GET", "http://example.invalid/a", "", "none", "", "")
+        }))
+        .unwrap();
+        assert!(server.join().unwrap().starts_with("GET http://example.invalid/a HTTP/1.1"));
+
+        for (network, expected) in [
+            (r#"{"caFile":"no-such.pem"}"#, "Can't read the CA certificate file"),
+            (r#"{"caFile":"Cargo.toml"}"#, "no PEM certificate"),
+            (r#"{"certFile":"Cargo.toml"}"#, "aren't a PEM pair"),
+        ] {
+            let err = tauri::async_runtime::block_on(send(Req {
+                settings: through(network),
+                ..req("GET", "http://example.invalid", "", "none", "", "")
+            }))
+            .unwrap_err();
+            assert!(err.contains(expected), "{network}: {err}");
         }
     }
 

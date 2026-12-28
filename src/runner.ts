@@ -1,5 +1,6 @@
 import { isBodyType } from "./bodyTypes.ts";
 import type { DataRow } from "./data.ts";
+import { runSaved } from "./runSaved.ts";
 import { cachedLoader, foldersAbove, parseFolder, folderScripts, resolveAuth, type FolderLoader } from "./inherit.ts";
 import { scopeChanges, scopedVars, splitScopes, type ScopeChanges } from "./scopes.ts";
 import { sendWithScripts, type RunScript, type ScriptOutput } from "./pipeline.ts";
@@ -144,6 +145,7 @@ export async function runCollection(a: {
           send: a.send,
           run: a.run,
           digestHidden: a.digestHidden,
+          runSaved: runSaved({ names: async () => names, load: a.load, loadFolder: folders, authFor: a.authFor, send: a.send, run: a.run, digestHidden: a.digestHidden }),
         });
         if (r.vars !== vars) {
           const after = splitScopes(r.vars);

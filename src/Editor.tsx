@@ -3,6 +3,8 @@ import { BODY_TYPES, isFormType } from "./bodyTypes";
 import { GraphqlEditor } from "./GraphqlEditor";
 import { INTROSPECTION } from "./graphql";
 import { sign } from "./sign";
+import { runSaved } from "./runSaved";
+import { secretsIn } from "./secrets";
 import { withCookies } from "./cookieJar";
 import { host } from "./host";
 import { AuthEditor, NO_AUTH, type Auth } from "./Auth";
@@ -13,7 +15,7 @@ import { makeExample, type Example } from "./examples";
 import { folderName } from "./Collections";
 import { CodePanel } from "./Code";
 import { parseCurl } from "./curl";
-import { sendWithScripts, type ScriptOutput } from "./pipeline";
+import { sendWithScripts, type RunScript, type ScriptOutput } from "./pipeline";
 import { runInWorker, scriptSend } from "./scripting";
 import { ScriptEditor, ScriptResults, hasOutput } from "./Script";
 import { withLocals } from "./vars";
@@ -187,7 +189,8 @@ export function Editor({
       setName(target);
       onMeta({ root: saveRoot, saved: target });
       onSaved();
-      setFileMsg("");
+      const secrets = secretsIn(fileText(draft));
+      setFileMsg(secrets.length ? `Saved. This file now holds what looks like a secret (${secrets.join(", ")}). Keep it in an environment variable and write {{name}} here if the file is shared.` : "");
     } catch (err) {
       setFileMsg(String(err));
     }
@@ -281,6 +284,8 @@ export function Editor({
         setError(err instanceof Error ? err.message : String(err));
         return;
       }
+      const runScripts: RunScript = (source, ctx, saved) =>
+        runInWorker(source, ctx, (req) => (req.saved && saved ? saved(req) : scriptSend(req, withLocals(ctx.vars, ctx.local))));
       const r = await sendWithScripts({
         name,
         request: { method: draft.method, url: draft.url, pathVars: draft.pathVars, headers: draft.headers, bodyType: draft.bodyType, body: draft.body, auth, settings: draft.settings },
@@ -289,7 +294,19 @@ export function Editor({
         around,
         vars: before,
         send: loggedSend((payload) => host.send(payload, control.signal), name.trim() || NEW_NAME, (line) => onLog?.([line])),
-        run: (source, ctx) => runInWorker(source, ctx, (req) => scriptSend(req, withLocals(ctx.vars, ctx.local))),
+        run: runScripts,
+        runSaved:
+          saveRoot === null
+            ? undefined
+            : runSaved({
+                names: () => host.listRequests(saveRoot),
+                load: async (n) => JSON.parse(await host.loadRequest(saveRoot, n)),
+                loadFolder: readFolder(saveRoot),
+                authFor: async (a, v) => ((a as Auth).type === "oauth2" ? authForSend(a as Auth, v) : a),
+                send: (payload) => host.send(payload, control.signal),
+                run: runScripts,
+                digestHidden: host.platform.web && !host.platform.engine,
+              }),
         digestHidden: host.platform.web && !host.platform.engine,
       });
       if (r.out.logs.length) onLog?.(scriptLines(r.out.logs, name.trim() || NEW_NAME));

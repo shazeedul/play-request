@@ -139,7 +139,6 @@ function convertCollection(c: J): Imported {
   const authNotes = new Set<string>();
   const unsupportedBody = new Map<string, number>();
   const formFieldNotes = new Map<string, number>(); // what happened to form fields that didn't fit, with a count each
-  let inheritedScripts = 0; // requests that got a folder's or the collection's script added to their own
   let importedScripts = 0;
   let importedExamples = 0;
   let importedFiles = 0; // file fields and binary bodies: each is a path on the computer the collection came from
@@ -155,13 +154,15 @@ function convertCollection(c: J): Imported {
     return leaf;
   };
 
-  // Postman auth and scripts are inherited collection -> folder -> request. Auth stays inherited here too: a folder or the
-  // collection that sets one gets it in its `folder.json`, and a request that doesn't set its own is "inherit". Scripts
-  // have no such place yet, so the ones above a request are copied into it.
+  // Postman auth and scripts are inherited collection -> folder -> request, and stay so here: a folder or the collection
+  // that sets them gets them in its `folder.json`, and a request that doesn't set its own auth is "inherit".
   // The collection itself: no auth unless it says so, and its own variables (collection variables, a scope of their own).
   const vars = varLines(list(c.variable));
-  const folders: { path: string; auth?: Auth; variables?: string }[] = [{ path: "", auth: convertAuth(c.auth, new Map(), new Set()), ...(vars ? { variables: vars } : {}) }];
-  const walk = (items: unknown[], folder: string, inherited: unknown, behavior: Partial<RequestSettings>, scripts: Scripts) => {
+  const scriptsOf = (event: unknown) => ownScripts(scriptOf(event, "prerequest"), scriptOf(event, "test"));
+  const folders: NonNullable<Extract<Imported, { kind: "collection" }>["folders"]> = [{ path: "", auth: convertAuth(c.auth, new Map(), new Set()), ...(vars ? { variables: vars } : {}), ...scriptsOf(c.event) }];
+  let scriptedFolders = Object.keys(scriptsOf(c.event)).length ? 1 : 0;
+  const usedFolders = new Set<string>();
+  const walk = (items: unknown[], folder: string, inherited: unknown, behavior: Partial<RequestSettings>) => {
     for (const item of items) {
       if (!isObj(item)) continue;
       // v2.0 allows `request` to be just a URL string.
@@ -172,21 +173,19 @@ function convertCollection(c: J): Imported {
       const own = explicit ? set : inherited;
       const settings = behaviorOf(item.protocolProfileBehavior, behavior);
       if (Array.isArray(item.item)) {
-        const sub = fileSafe(text(item.name) || "Untitled folder");
-        const here = addScripts(scripts, `folder "${oneLine(text(item.name) || sub)}"`, scriptOf(item.event, "prerequest"), scriptOf(item.event, "test"));
+        const sub = uniqueName(usedFolders, folder, fileSafe(text(item.name) || "Untitled folder"));
+        const scripts = scriptsOf(item.event);
+        if (Object.keys(scripts).length) scriptedFolders++;
         const path = folder ? `${folder}/${sub}` : sub;
         const folderVars = varLines(list(item.variable)); // Postman's schema allows them on a folder too
-        if (explicit || folderVars) {
+        if (explicit || folderVars || Object.keys(scripts).length) {
           // auth is counted and noted per request below
-          folders.push({ path, ...(explicit ? { auth: convertAuth(set, new Map(), new Set()) } : {}), ...(folderVars ? { variables: folderVars } : {}) });
+          folders.push({ path, ...(explicit ? { auth: convertAuth(set, new Map(), new Set()) } : {}), ...(folderVars ? { variables: folderVars } : {}), ...scripts });
         }
-        walk(item.item, path, own, settings, here);
+        walk(item.item, path, own, settings);
         continue;
       }
-      const mine = addScripts(scripts, "this request", scriptOf(item.event, "prerequest"), scriptOf(item.event, "test"));
-      const preScript = joinScripts(mine.pre);
-      const testScript = joinScripts(mine.test);
-      if (scripts.pre.length || scripts.test.length) inheritedScripts++;
+      const { preScript = "", testScript = "" } = scriptsOf(item.event);
       if (preScript || testScript) importedScripts++;
       const examples = list(item.response).filter(isObj).map(convertExample);
       importedExamples += examples.length;
@@ -213,12 +212,11 @@ function convertCollection(c: J): Imported {
       });
     }
   };
-  const collectionScripts = addScripts(noScripts, `collection "${oneLine(name)}"`, scriptOf(c.event, "prerequest"), scriptOf(c.event, "test"));
-  walk(c.item as unknown[], "", c.auth, behaviorOf(c.protocolProfileBehavior, {}), collectionScripts);
+  walk(c.item as unknown[], "", c.auth, behaviorOf(c.protocolProfileBehavior, {}));
 
   const notes: string[] = [];
-  if (importedScripts) notes.push(`${importedScripts} request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.`);
-  if (inheritedScripts) notes.push(inheritedScriptsNote(inheritedScripts));
+  const scripted = scriptsNote(importedScripts, scriptedFolders);
+  if (scripted) notes.push(scripted);
   for (const [type, n] of unsupportedAuth) notes.push(`${n} request(s) use "${type}" auth, which is not supported yet, so they have no auth.`);
   notes.push(...authNotes);
   if (importedExamples) notes.push(`${importedExamples} saved example(s) were imported with their requests (Examples tab).`);
@@ -266,31 +264,21 @@ function convertExample(r: J): Example {
   };
 }
 
-/** One script, and whose it is: "collection \"Shop\"", "folder \"Auth\"" or "this request". */
-export type ScriptPart = { from: string; code: string };
-/** The scripts above a request that apply to it, in the order they run. */
-export type Scripts = { pre: ScriptPart[]; test: ScriptPart[] };
-export const noScripts: Scripts = { pre: [], test: [] };
+/** A folder's or the collection's two scripts, as `folder.json` keeps them: only the ones that aren't blank. */
+export const ownScripts = (pre: string, test: string) => ({ ...(pre.trim() ? { preScript: pre } : {}), ...(test.trim() ? { testScript: test } : {}) });
 
-/** `scripts` with this level's added at the end (a level with no script adds nothing). */
-export const addScripts = (scripts: Scripts, from: string, pre: string, test: string): Scripts => ({
-  pre: pre.trim() ? [...scripts.pre, { from, code: pre }] : scripts.pre,
-  test: test.trim() ? [...scripts.test, { from, code: test }] : scripts.test,
-});
+export const scriptsNote = (requests: number, folders: number) => {
+  const who = [requests ? `${requests} request(s)` : "", folders ? `${folders} folder(s) or collection(s)` : ""].filter(Boolean).join(" and ");
+  return who ? `${who} have scripts, which run when you press Send. Read scripts from files you don't trust first.` : "";
+};
 
-/**
- * Postman runs the collection's script, then the folder's, then the request's, each as a script of its own, both before
- * the request is sent and after the response (its documentation says that order holds for both). A request here has one
- * script of each kind, so several are joined in that order, each in a block of its own so a `const` in one can't clash
- * with the same name in another. A single script is returned as it was written.
- */
-export function joinScripts(parts: ScriptPart[]): string {
-  if (parts.length <= 1) return parts[0]?.code ?? "";
-  return parts.map((p) => `// ${p.from}\n{\n${p.code}\n}`).join("\n\n");
+/** `name`, or `name (2)`…, so two folders next to each other don't become one (and share one's auth and scripts). */
+export function uniqueName(used: Set<string>, parent: string, name: string): string {
+  let leaf = name;
+  for (let n = 2; used.has(`${parent}/${leaf}`.toLowerCase()); n++) leaf = `${name} (${n})`;
+  used.add(`${parent}/${leaf}`.toLowerCase());
+  return leaf;
 }
-
-export const inheritedScriptsNote = (n: number) =>
-  `${n} request(s) got the script of their folder or collection added to their own, in the order Postman runs them (collection, then folder, then request). Each copy stands alone: editing one changes only that request.`;
 
 /** The script of one kind ("prerequest" or "test") from an item's events; exec is a list of lines or one string. */
 function scriptOf(events: unknown, listen: string): string {

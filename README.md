@@ -113,6 +113,9 @@ that looks like a secret typed into them. It needs `git` installed (desktop app 
 **GraphQL** is a body type with a query and variables. **Load schema** asks the address for its schema, then suggests
 fields under the query and lists what the schema says is wrong.
 
+`await pm.execution.runRequest("folder/Name")` runs another saved request of the collection with its own scripts, and
+the variables it sets are seen right after. It takes the request's name (Postman takes an id), up to three deep.
+
 Scripts can `require` lodash, crypto-js, uuid, chai, ajv, cheerio, moment and xml2js.
 
 **Export → HTML docs** on a collection writes one page listing its requests, headers, bodies and saved examples. Auth
@@ -126,10 +129,17 @@ responses are shown as they are, so read the page before sharing it.
 **Import file** takes Postman collections and environments (`.json`), a single `.environment.yaml`, a `.env` file, or a
 collection exported from this app. **Import folder** takes a Postman Collection v3 folder: pick the collection's folder
 (or the `postman/` folder with several collections and environments). It works the same on the desktop and in the browser.
-A collection's and a folder's scripts are copied into each request they apply to, in the order Postman runs them (collection,
-then folder, then request), so the pass and fail results match. Auth stays inherited: what the collection or a folder sets
-is kept in its `folder.json`, and the requests that didn't set their own say "Inherit from parent". Whatever can't be
+Scripts and auth stay where they were: what the collection or a folder sets is kept in its `folder.json` and runs or
+applies for the requests below it (scripts in Postman's order: collection, folder, request), and the requests that didn't
+set their own auth say "Inherit from parent". Whatever can't be
 imported (GraphQL bodies, some auth types) is listed in the summary.
+
+## Proxy and certificates
+
+**Proxy & certificates** in the sidebar sets a proxy (HTTP or SOCKS5), extra certificate authorities and a client
+certificate (PEM files, the key without a passphrase) for every request from the desktop app or the local agent. They stay
+on this computer and are never written into a collection. The web app without the agent uses the browser's and system's,
+and the command line has no option for them yet.
 
 ## Sidebar
 
@@ -142,7 +152,8 @@ before the `/` in its name (`users/Get user`). Click a collection's name to fold
 
 Under **Pre-request** and **Tests**, a request can also edit the script of its collection or of a folder above it. Those
 run for every request below, the collection's first, each on its own, then the request's. They are kept in `folder.json`
-(`preScript`, `testScript`). Importing a Postman collection still copies its folder scripts into each request.
+(`preScript`, `testScript`). A Postman import puts
+folder scripts here too.
 
 **Add a snippet…** under a script editor appends a ready-made line or two (status check, set a variable, and so on).
 

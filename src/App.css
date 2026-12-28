@@ -1412,3 +1412,9 @@ aside select.theme {
 select.snippets {
   align-self: flex-start;
 }
+
+.network label {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+}

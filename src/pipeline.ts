@@ -1,5 +1,7 @@
 import type { ScriptContext, ScriptResponseData, ScriptResult, TestResult, LogLine } from "./scriptCore.ts";
 import { sendDigest } from "./digest.ts";
+import type { RunSaved } from "./runSaved.ts";
+import type { HostRequest } from "./scriptCore.ts";
 import { sign } from "./sign.ts";
 import { store, withCookies } from "./cookieJar.ts";
 import { fillAll } from "./dynamic.ts";
@@ -10,7 +12,7 @@ import { applyScopeChanges } from "./scopes.ts";
 import { withLocals } from "./vars.ts";
 
 export type ScriptOutput = { tests: TestResult[]; logs: LogLine[]; error: string };
-export type RunScript = (source: string, ctx: ScriptContext) => Promise<ScriptResult>;
+export type RunScript = (source: string, ctx: ScriptContext, saved?: (req: HostRequest) => Promise<ScriptResponseData>) => Promise<ScriptResult>;
 type Fields = { method: string; url: string; headers: string; bodyType: string; body: string };
 /** How the request is sent. Scripts don't see it (they work on `Fields`); it goes to `send` as it was. */
 type Settings = { settings?: Partial<RequestSettings> };
@@ -37,6 +39,10 @@ export async function sendWithScripts(a: {
   run: RunScript;
   /** This platform can't show the server's Digest challenge (a browser that isn't connected to the local agent). */
   digestHidden?: boolean;
+  /** Runs a saved request for `pm.execution.runRequest` (runSaved.ts); absent where there is no collection to take it from. */
+  runSaved?: RunSaved;
+  /** How many requests deep `runRequest` already is. */
+  depth?: number;
 }): Promise<{ res: ScriptResponseData | null; error: string; out: ScriptOutput; vars: string; next?: string | null }> {
   const out: ScriptOutput = { tests: [], logs: [], error: "" };
   const { auth, settings, pathVars, ...first } = a.request;
@@ -47,7 +53,13 @@ export async function sendWithScripts(a: {
   const data = a.data ?? {};
 
   const runScript = async (kind: ScriptContext["kind"], source: string, label: string, response?: ScriptResponseData) => {
-    const r = await a.run(source, { kind, requestName: a.name, request: fields, vars, local, response, data, iteration: a.iteration, iterationCount: a.iterationCount });
+    const saved = async (req: HostRequest) => {
+      if (!a.runSaved) throw new Error("pm.execution.runRequest needs the request to be saved in a collection.");
+      const res = await a.runSaved(req, vars, out, (a.depth ?? 0) + 1);
+      vars = res.vars; // kept even if this script fails afterwards
+      return res;
+    };
+    const r = await a.run(source, { kind, requestName: a.name, request: fields, vars, local, response, data, iteration: a.iteration, iterationCount: a.iterationCount }, saved);
     out.tests.push(...r.tests);
     out.logs.push(...r.logs);
     vars = applyScopeChanges(vars, r); // each scope's changes to its own; kept even if the script failed afterwards

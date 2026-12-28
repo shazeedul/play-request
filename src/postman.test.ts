@@ -243,7 +243,7 @@ test("files: a file field is `name: @path` (one line per file), a binary body is
   ]);
 });
 
-test("request-level scripts are imported as written, and a request with only one script above it just has that script", () => {
+test("scripts stay where they were: on the request, its folders and the collection", () => {
   const script = (listen: string, exec: string[] | string) => ({ listen, script: { type: "text/javascript", exec } });
   const r = collection({
     event: [script("test", ["// collection level"])],
@@ -251,51 +251,18 @@ test("request-level scripts are imported as written, and a request with only one
       { name: "F", event: [script("prerequest", ["// folder level"])], item: [
         { name: "both", event: [script("prerequest", ["const a = 1;", "pm.environment.set('a', a);"]), script("test", "pm.test('x', () => {});")], request: { url: "x" } },
       ] },
+      { name: "F", event: [script("test", "// the other F")], item: [{ name: "r", request: { url: "x" } }] },
       { name: "plain", request: { url: "x" } },
     ],
   });
   const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
-  // plain: the collection's test script is the only one that applies to it, so it is copied as it is.
-  assert.deepEqual([f["plain"].preScript, f["plain"].testScript], ["", "// collection level"]);
-  assert.deepEqual(
-    [f["F/both"].preScript, f["F/both"].testScript],
-    [
-      '// folder "F"\n{\n// folder level\n}\n\n// this request\n{\nconst a = 1;\npm.environment.set(\'a\', a);\n}',
-      '// collection "API"\n{\n// collection level\n}\n\n// this request\n{\npm.test(\'x\', () => {});\n}',
-    ],
-  );
-  assert.deepEqual(notesOf(r), [
-    "2 request(s) have scripts, which run when you press Send. Read scripts from files you don't trust first.",
-    "2 request(s) got the script of their folder or collection added to their own, in the order Postman runs them (collection, then folder, then request). Each copy stands alone: editing one changes only that request.",
-  ]);
-  assert.equal(notesOf(collection({ item: [{ name: "alone", event: [script("test", "x")], request: { url: "x" } }] })).some((n) => n.includes("got the script")), false);
-});
-
-test("inherited scripts run collection, then folder, then sub-folder, then request, each on its own, before and after", () => {
-  const script = (listen: string, code: string) => ({ listen, script: { exec: [code] } });
-  const both = (who: string) => [script("prerequest", `const who = "${who}"; log("before " + who);`), script("test", `const who = "${who}"; log("after " + who);`)];
-  const r = collection({
-    event: both("collection"),
-    item: [
-      { name: "Outer", event: both("outer"), item: [
-        { name: "Inner", event: both("inner"), item: [{ name: "deep", event: both("request"), request: { url: "x" } }] },
-        { name: "shallow", request: { url: "x" } },
-      ] },
-      { name: "top", request: { url: "x" } },
-    ],
-  });
-  const f = Object.fromEntries(r.requests.map((q) => [q.path, q.file]));
-  // Run the copies for real: every script declares the same `const`, which only works because each is in its own block.
-  const ran = (code: string) => {
-    const log: string[] = [];
-    new Function("log", code)((s: string) => log.push(s));
-    return log;
-  };
-  assert.deepEqual(ran(f["Outer/Inner/deep"].preScript), ["before collection", "before outer", "before inner", "before request"]);
-  assert.deepEqual(ran(f["Outer/Inner/deep"].testScript), ["after collection", "after outer", "after inner", "after request"]);
-  assert.deepEqual(ran(f["Outer/shallow"].preScript), ["before collection", "before outer"]);
-  assert.deepEqual(ran(f["top"].testScript), ["after collection"]); // only the collection's applies
-  // A folder with no script of its own adds nothing, and a script that is only blank lines is no script.
+  assert.deepEqual([f["plain"].preScript, f["plain"].testScript], ["", ""]);
+  assert.deepEqual([f["F/both"].preScript, f["F/both"].testScript], ["const a = 1;\npm.environment.set('a', a);", "pm.test('x', () => {});"]);
+  const folders = Object.fromEntries((r.folders ?? []).map((x) => [x.path, [x.preScript, x.testScript]]));
+  assert.deepEqual(folders, { "": [undefined, "// collection level"], F: ["// folder level", undefined], "F (2)": [undefined, "// the other F"] });
+  assert.ok(f["F (2)/r"], "two folders with one name stay two");
+  assert.deepEqual(notesOf(r), ["1 request(s) and 3 folder(s) or collection(s) have scripts, which run when you press Send. Read scripts from files you don't trust first."]);
+  // A script that is only blank lines is no script.
   const blank = collection({ event: [script("test", "  \n ")], item: [{ name: "F", item: [{ name: "r", request: { url: "x" } }] }] });
   assert.deepEqual([blank.requests[0].file.preScript, blank.requests[0].file.testScript], ["", ""]);
   assert.deepEqual(notesOf(blank), []);

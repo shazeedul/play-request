@@ -47,6 +47,6 @@ function runInThread(source: string, ctx: ScriptContext, send: (req: HostRequest
 
 /** The `run` the collection runner takes: pm.sendRequest goes through the same send as a request, with this script's variables. */
 export function makeRun(send: (p: Payload) => Promise<ScriptResponseData>) {
-  return (source: string, ctx: ScriptContext): Promise<ScriptResult> =>
-    runInThread(source, ctx, (req) => send(scriptPayload(req, withLocals(ctx.vars, ctx.local))));
+  return (source: string, ctx: ScriptContext, saved?: (req: HostRequest) => Promise<ScriptResponseData>): Promise<ScriptResult> =>
+    runInThread(source, ctx, (req) => (req.saved && saved ? saved(req) : send(scriptPayload(req, withLocals(ctx.vars, ctx.local)))));
 }

@@ -44,5 +44,11 @@ export function cleanHostRequest(r: unknown): HostRequest | null {
   if (r.body !== null && typeof r.body !== "string") return null;
   const headers = list(r.headers);
   if (!headers.every((h) => Array.isArray(h) && h.length === 2 && typeof h[0] === "string" && typeof h[1] === "string")) return null;
-  return { method: r.method, url: r.url, headers: headers as [string, string][], body: r.body };
+  const base = { method: r.method, url: r.url, headers: headers as [string, string][], body: r.body };
+  if (r.saved === undefined) return base;
+  const s = r.saved;
+  if (!isObj(s) || typeof s.name !== "string" || !isObj(s.changes)) return null;
+  const c = s.changes;
+  const change = (v: unknown) => (isObj(v) ? { set: strings(v.set), unset: list(v.unset).filter((k): k is string => typeof k === "string") } : { set: {}, unset: [] });
+  return { ...base, saved: { name: s.name, changes: { env: change(c.env), collection: change(c.collection), globals: change(c.globals) } } };
 }

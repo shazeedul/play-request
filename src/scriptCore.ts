@@ -48,7 +48,14 @@ export type ScriptResult = {
   /** What setNextRequest was last called with: a request name, null to end the iteration, or undefined if never called. */
   next?: string | null;
 };
-export type HostRequest = { method: string; url: string; headers: [string, string][]; body: string | null };
+export type HostRequest = {
+  method: string;
+  url: string;
+  headers: [string, string][];
+  body: string | null;
+  /** `pm.execution.runRequest`: a saved request to run instead (the fields above are unused), with what this script has set so far. */
+  saved?: { name: string; changes: { env: VarChanges; collection: VarChanges; globals: VarChanges } };
+};
 export type Host = { sendRequest(req: HostRequest): Promise<ScriptResponseData> };
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -331,6 +338,12 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
     next = typeof name === "string" && name ? name : null;
   };
 
+  function changes(before: Map<string, string>, now: Map<string, unknown>): VarChanges {
+    const set: Record<string, string> = {};
+    for (const [k, v] of now) if (before.get(k) !== asText(v)) set[k] = asText(v);
+    return { set, unset: [...before.keys()].filter((k) => !now.has(k)) };
+  }
+
   // ---- request ----
   let url = parseUrl(ctx.request.url);
   const request = {
@@ -388,6 +401,32 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
     return guarded;
   };
 
+  /** Another saved request of this collection, run with its own scripts; what it sets is seen here afterwards. */
+  const runRequest = (name: unknown) => {
+    const p = (async () => {
+      const changed = () => ({ env: changes(initial, env), collection: changes(initialCollection, collection), globals: changes(initialGlobals, globals) });
+      const res = await host.sendRequest({ method: "GET", url: "", headers: [], body: null, saved: { name: String(name), changes: changed() } });
+      const { vars } = res as ScriptResponseData & { vars?: string };
+      if (vars !== undefined) {
+        const now = splitScopes(vars);
+        const scopes = [
+          [env, initial, now.env],
+          [collection, initialCollection, now.folders.map((f) => f.text).join("\n")],
+          [globals, initialGlobals, now.globals],
+        ] as const;
+        // `vars` holds this script's changes and the other request's, so it becomes where this script stands.
+        for (const [map, before, text] of scopes) {
+          map.clear();
+          before.clear();
+          for (const [k, v] of firsts(text)) (map.set(k, v), before.set(k, v));
+        }
+      }
+      return makeResponse(res);
+    })();
+    pending.push(p.then(() => undefined, () => undefined));
+    return p;
+  };
+
   const pmApi: Record<string, unknown> = {
     environment: envApi,
     globals: globalsApi,
@@ -397,7 +436,7 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
     response: ctx.kind === "test" && ctx.response ? makeResponse(ctx.response) : undefined,
     info: { eventName: ctx.kind, requestName: ctx.requestName, iteration: ctx.iteration ?? 0, iterationCount: ctx.iterationCount ?? 1 },
     iterationData,
-    execution: { setNextRequest },
+    execution: { setNextRequest, runRequest },
     test,
     expect: chai.expect,
     sendRequest,
@@ -439,11 +478,6 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
   while (pending.length) await Promise.all(pending.splice(0));
   if (!error && errors.length) error = errors[0];
 
-  const changes = (before: Map<string, string>, now: Map<string, unknown>): VarChanges => {
-    const set: Record<string, string> = {};
-    for (const [k, v] of now) if (before.get(k) !== asText(v)) set[k] = asText(v);
-    return { set, unset: [...before.keys()].filter((k) => !now.has(k)) };
-  };
   const body = String(request.body?.raw ?? "");
   return {
     error,

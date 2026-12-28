@@ -13,6 +13,7 @@ import { RunBar } from "./RunBar";
 import { MockPanel } from "./MockPanel";
 import { GitPanel } from "./GitPanel";
 import { RealtimePanel } from "./RealtimePanel";
+import { NetworkPanel } from "./NetworkPanel";
 import { CommandBar } from "./CommandBar";
 import type { Command } from "./commands";
 import { cleanExamples } from "./examples";
@@ -93,7 +94,8 @@ function App() {
   // The git panel of a collection, and the WebSocket/SSE panel: shown in place of the editors, like the two above.
   const [gitRoot, setGitRoot] = useState<string | null>(null);
   const [realtime, setRealtime] = useState(false);
-  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setRealtime(false));
+  const [network, setNetwork] = useState(false);
+  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setRealtime(false), setNetwork(false));
 
   const saveRoot = shown.root ?? roots[0] ?? null;
 
@@ -315,6 +317,9 @@ function App() {
             <button type="button" onClick={() => (closeViews(), setRealtime(true))}>
               WebSocket / SSE
             </button>
+            <button type="button" onClick={() => (closeViews(), setNetwork(true))}>
+              Proxy &amp; certificates
+            </button>
             {agent && <AgentPanel agent={agent} />}
             {!host.platform.web && <DesktopAgentPanel />}
           </>
@@ -346,13 +351,18 @@ function App() {
           <GitPanel key={gitRoot} root={gitRoot} label={folderName(gitRoot)} onClose={() => setGitRoot(null)} />
         </main>
       )}
+      {network && (
+        <main>
+          <NetworkPanel onClose={() => setNetwork(false)} />
+        </main>
+      )}
       {realtime && (
         <main>
           <RealtimePanel vars={vars} onClose={() => setRealtime(false)} />
         </main>
       )}
       {/* The editors stay mounted (just hidden) while another panel is open, so nothing in them is lost. */}
-      <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || realtime}>
+      <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || realtime || network}>
         <EnvironmentBar
           state={envState}
           setState={setEnvState}
