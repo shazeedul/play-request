@@ -19,7 +19,7 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
-| Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; all four builds and the draft release passed on GitHub (tag `v0.1.0`); none installed or run |
+| Desktop installers | `.github/workflows/desktop-release.yml` builds Windows (`.exe`, `.msi`), macOS (`.dmg`, arm64 and x64) and Linux (`.AppImage`, `.deb`, `.rpm`) installers on a tag `v*` (draft release) or by hand. Unsigned, with Tauri’s default icon | Windows `.msi` and `-setup.exe` built here, not installed; all four builds and the draft release passed on GitHub (tag `v0.1.0`); the local Windows `-setup.exe` installs and the app starts, the others are not yet run |
 | Params tab and environment export | Query parameters edited as rows (the URL stays the record of them); values for `:name` path segments, saved as `pathVars`, filled in at send (Send, runner, command line, code snippets) and no longer baked into the URL by Postman imports; an environment exports as a Postman environment file | 283 TypeScript tests; params and path value sent correctly in the desktop app and web build; export checked in the web build only (the desktop save dialog was not driven) |
 | Scope | `SCOPE.md`: Postman feature inventory, phases, Desktop + Web platform plan | Reviewed |
 | App shell | Tauri (Rust) + React + TypeScript + Vite, pnpm | Builds and runs |
