@@ -3,6 +3,13 @@
 Open-source, local-first API client (Tauri + Rust + React). See [SCOPE.md](SCOPE.md) for the feature plan, and
 [DEVELOPING.md](DEVELOPING.md) for how to set up, run, build and test it.
 
+## Installers
+
+Push a tag like `v0.1.0` (or start **Desktop release** in the Actions tab): GitHub builds installers for Windows
+(`.exe`, `.msi`), macOS (`.dmg`, Apple silicon and Intel) and Linux (`.AppImage`, `.deb`, `.rpm`). A tag makes a draft
+release for you to publish. The builds aren't signed. `pnpm tauri build` makes the installers for the system you are on,
+in `src-tauri/target/release/bundle/`.
+
 ## Run
 
 Needs Node 22.18+ (for running the TypeScript tests), pnpm, and Rust with the Tauri prerequisites: https://tauri.app/start/prerequisites/

@@ -1,8 +1,8 @@
 [package]
 name = "play-request"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "An open-source API client"
+authors = ["play-request contributors"]
 edition = "2024"
 # `cargo run` and `tauri dev` start the app; the agent is `--bin play-request-agent`.
 default-run = "play-request"
