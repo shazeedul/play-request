@@ -97,7 +97,7 @@ Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass,
 | P1-G | Scripting | Done | — |
 | P1-M | Code generation | Done | — |
 | P1-N | Import and export | Done | — |
-| P1-R | Platform | Open | Run the macOS and Linux installers; signing |
+| P1-R | Platform | Open | macOS builds are set to ad-hoc signing (no certificate; not yet built on macOS). Left: run the macOS and Linux installers; Developer ID signing and notarization on macOS, a Windows certificate |
 | P1-H | Host interface | Done | — |
 | P1-W | Web alpha | Open | Built. Run a real collection (not a test one) against a CORS-enabled API, on web and desktop |
 
