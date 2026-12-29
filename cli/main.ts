@@ -203,6 +203,7 @@ async function main(argv: string[]): Promise<number> {
   const started = Date.now();
   const result = await runCollection({
     names,
+    all: async () => source.names,
     load: source.load,
     vars,
     globals,

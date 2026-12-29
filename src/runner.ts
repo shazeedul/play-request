@@ -78,6 +78,8 @@ export function findRequest(names: string[], wanted: string): number {
 export async function runCollection(a: {
   /** Requests in run order. */
   names: string[];
+  /** Every request of the collection, for `pm.execution.runRequest`, when `names` is only a part of it. */
+  all?: () => Promise<string[]>;
   load: (name: string) => Promise<unknown>;
   /** The environment text the run starts with. */
   vars: string;
@@ -145,7 +147,7 @@ export async function runCollection(a: {
           send: a.send,
           run: a.run,
           digestHidden: a.digestHidden,
-          runSaved: runSaved({ names: async () => names, load: a.load, loadFolder: folders, authFor: a.authFor, send: a.send, run: a.run, digestHidden: a.digestHidden }),
+          runSaved: runSaved({ names: a.all ?? (async () => names), load: a.load, loadFolder: folders, authFor: a.authFor, send: a.send, run: a.run, digestHidden: a.digestHidden }),
         });
         if (r.vars !== vars) {
           const after = splitScopes(r.vars);

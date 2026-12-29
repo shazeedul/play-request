@@ -49,6 +49,7 @@ export function useRun(commitVars: (root: string, changes: ScopeChanges) => void
     try {
       const result = await runCollection({
         names,
+        all: () => host.listRequests(root),
         load: async (name) => JSON.parse(await host.loadRequest(root, name)),
         vars,
         globals,

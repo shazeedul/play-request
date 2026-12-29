@@ -516,3 +516,20 @@ test("request sends one request and fails on an error status", async () => {
     server.close();
   }
 });
+
+test("a script's runRequest reaches any request of the collection, also with --folder", async () => {
+  hits.length = 0;
+  const dir = collection({
+    "auth/Login": { url: "{{base}}/login", testScript: `pm.environment.set("token", pm.response.json().token);` },
+    "api/Me": {
+      url: "{{base}}/me",
+      headers: "Authorization: Bearer {{token}}",
+      preScript: `const res = await pm.execution.runRequest("Login"); pm.test("login answered", () => pm.expect(res.code).to.equal(200));`,
+      testScript: `pm.test("signed in", () => pm.response.to.have.status(200));`,
+    },
+  });
+  const r = await cli(["run", dir, "--env-var", `base=${base}`, "--folder", "api", "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(urls(), ["/login", "/me"]);
+  assert.match(r.out, /✓ login answered/);
+});
