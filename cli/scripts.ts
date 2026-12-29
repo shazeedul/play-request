@@ -1,3 +1,4 @@
+import { sendFollowing } from "../src/redirects.ts";
 import { Worker } from "node:worker_threads";
 import type { Payload } from "../src/request.ts";
 import { scriptPayload } from "../src/request.ts";
@@ -48,5 +49,5 @@ function runInThread(source: string, ctx: ScriptContext, send: (req: HostRequest
 /** The `run` the collection runner takes: pm.sendRequest goes through the same send as a request, with this script's variables. */
 export function makeRun(send: (p: Payload) => Promise<ScriptResponseData>) {
   return (source: string, ctx: ScriptContext, saved?: (req: HostRequest) => Promise<ScriptResponseData>): Promise<ScriptResult> =>
-    runInThread(source, ctx, (req) => (req.saved && saved ? saved(req) : send(scriptPayload(req, withLocals(ctx.vars, ctx.local)))));
+    runInThread(source, ctx, (req) => (req.saved && saved ? saved(req) : sendFollowing(send, scriptPayload(req, withLocals(ctx.vars, ctx.local)), true)));
 }

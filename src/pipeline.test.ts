@@ -28,7 +28,7 @@ function setup(over: { preScript?: string; testScript?: string; vars?: string; r
 test("without scripts the request is sent as it is", async () => {
   const { sent, call } = setup();
   const r = await call();
-  assert.deepEqual(sent, [{ method: "GET", url: "https://x.io/a", headers: "Accept: a/b", bodyType: "none", body: "", auth: { type: "none" }, vars: "host: a.io\ntoken: old" }]);
+  assert.deepEqual(sent, [{ method: "GET", url: "https://x.io/a", headers: "Accept: a/b", bodyType: "none", body: "", auth: { type: "none" }, vars: "host: a.io\ntoken: old", settings: { followRedirects: false } }]); // redirects are followed here, not by the engine
   assert.deepEqual([r.res, r.error, r.vars, r.out], [reply, "", "host: a.io\ntoken: old", { tests: [], logs: [], error: "" }]);
 });
 

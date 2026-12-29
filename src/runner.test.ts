@@ -173,7 +173,7 @@ test("a request's settings go to send as saved, and scripts can't change them", 
     plain: req("{{host}}/plain"),
   });
   await h.go();
-  assert.deepEqual(h.sent.map((p) => p.settings), [{ timeoutSecs: 120, followRedirects: false, verifySsl: false }, { timeoutSecs: 30, followRedirects: true, verifySsl: true }]);
+  assert.deepEqual(h.sent.map((p) => p.settings), [{ timeoutSecs: 120, followRedirects: false, verifySsl: false }, { timeoutSecs: 30, followRedirects: false, verifySsl: true }]); // the engine never follows: redirects.ts does, as the request says
   assert.match(h.sent[0].headers, /X-Added: 1/); // the script did run
 });
 
