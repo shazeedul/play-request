@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-29, after `runRequest` was tested from the command line and fixed for part runs.
+**Last updated:** 2026-12-29, after the HTML report button was checked in the desktop app.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -110,7 +110,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | Ticket | Title | State | Left |
 |---|---|---|---|
 | P2-1 | Scripting depth | Done, to check | Folder and collection scripts and `setNextRequest` work. A snippets menu is under each script editor. ajv, cheerio, moment and xml2js can be required, and `runRequest` runs a saved request by name. Postman imports keep folder scripts on their folders. `runRequest` is tested from the command line, and can run any request of the collection when only a part of it is run. `pm` calls outside the ticket are still reported as not supported |
-| P2-2 | Collection runner | Done, to check | Iterations, delay, data files, results, JUnit, JSON and HTML reports work, with errors listed apart. Left: check the report button in the desktop app |
+| P2-2 | Collection runner | Done | Iterations, delay, data files, results, JUnit, JSON and HTML reports work, with errors listed apart. Save HTML report checked in the desktop app: cancel writes nothing, save writes the file |
 | P2-3 | Command line | In part | `run`, `request`, `lint` work. Left: npm, shipping it in the desktop app |
 | P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work, checked in the desktop app too. Left: check against a real GraphQL server |
 | P2-5 | Network | In part | Cookie jar works, also across redirects and with `pm.sendRequest` (redirects are followed in `src/redirects.ts`, except in the web app without the agent, where the browser does it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app and agent (engine tests; a proxy send checked in the desktop window) and in the command line (`--proxy`, `--ssl-*` options; tested against local proxy and mTLS servers). Not tried against a real proxy or mTLS server. The web app without the agent uses the browser's own. Left: check against a real proxy and mTLS server |
