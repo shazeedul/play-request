@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-29, after the HTML docs export was checked in the desktop app.
+**Last updated:** 2026-12-29, after the git panel was checked through the local agent.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -118,7 +118,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-7 | More imports | Done, to check | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. Left: check real files of each |
 | P2-8 | Postman formats | Done, to check | Collection 3.0 made by Postman’s CLI imports the same as v2.1. Left: check a folder written by the desktop app |
 | P2-9 | Docs | Done | Export → HTML docs. Checked in the desktop app on a real collection (243 requests): every request is listed, no links are broken and the collection’s one literal auth or variable value is not in the page. Request bodies are shown as they are |
-| P2-10 | Git workflow | Done, to check | Status and commit panel, checked in the desktop app. Left: try it through the agent |
+| P2-10 | Git workflow | Done | Status and commit panel, checked in the desktop app and in the web app through the agent: status lists only the collection folder, commit works, and a secret typed into a file blocks Commit until it is accepted |
 | P2-11 | Secret protection | In part | The git panel warns before committing a secret typed into a file. Save warns too. Left: OS keychain for environment secrets |
 
 ## Desktop and web: where they still differ
