@@ -10,7 +10,9 @@ import { lint } from "./lint.ts";
 import { openCollection, readData, readEnvironment } from "./inputs.ts";
 import { formatStep, formatSummary, jsonReport, junitReport } from "./report.ts";
 import { makeRun } from "./scripts.ts";
+import { readVia } from "./network.ts";
 import { send } from "./send.ts";
+import type { Payload } from "../src/request.ts";
 
 const HELP = `play-request: run a collection from the command line
 
@@ -19,6 +21,7 @@ Usage:
   play-request request <url> [-X <method>] [-H "Name: value"] [--body <text>] [-i] [-e <file>] [--env-var <key=value>] [-g <file>]
   play-request lint <collection>
 
+The proxy and certificate options work with \`run\` and \`request\`.
 \`request\` sends one request and prints the response body (-i adds the status and headers); it fails on a 4xx or 5xx.
 \`lint\` checks a collection's files, JSON bodies and script syntax without sending anything.
 
@@ -41,6 +44,11 @@ Options:
       --export-environment <file> write the environment, as scripts left it, after the run
       --export-globals <file>     write the globals, as scripts left them, after the run
       --no-color                  no colors in the terminal output
+      --proxy <url>               send through this proxy: http://, socks5:// or socks5h://, with user:password@ if needed
+      --no-proxy <hosts>          hosts reached directly, comma separated (default localhost,127.0.0.1,::1)
+      --ssl-extra-ca-certs <f>    PEM file of extra certificate authorities to trust
+      --ssl-client-cert <f>       PEM client certificate to show the server
+      --ssl-client-key <f>        its PEM key (without a passphrase)
   -h, --help                      show this help
   -v, --version                   show the version
 
@@ -74,10 +82,11 @@ const isJson = (text: string) => {
   }
 };
 
+type Send = (p: Payload) => ReturnType<typeof send>;
 type One = { method?: string; header?: string[]; body?: string; include?: boolean; environment?: string; globals?: string; "env-var"?: string[] };
 
 /** The `request` command. */
-async function sendOne(url: string, values: One): Promise<number> {
+async function sendOne(url: string, values: One, send: Send): Promise<number> {
   const vars = [...envVars(values["env-var"]), values.environment ? readEnvironment(values.environment) : "", values.globals ? readEnvironment(values.globals) : ""];
   let res;
   try {
@@ -124,6 +133,11 @@ async function main(argv: string[]): Promise<number> {
         "export-environment": { type: "string" },
         "export-globals": { type: "string" },
         "no-color": { type: "boolean" },
+        proxy: { type: "string" },
+        "no-proxy": { type: "string" },
+        "ssl-extra-ca-certs": { type: "string" },
+        "ssl-client-cert": { type: "string" },
+        "ssl-client-key": { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -135,9 +149,11 @@ async function main(argv: string[]): Promise<number> {
   if (values.help) return process.stdout.write(HELP), 0;
   if (values.version) return process.stdout.write(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version + "\n"), 0;
   const [command, target, ...extra] = positionals;
+  const via = readVia(values);
+  const sendVia: Send = (p) => send(p, via);
   if (command === "request") {
     if (!target || extra.length) throw new UsageError("Give one URL: play-request request <url>");
-    return sendOne(target, values);
+    return sendOne(target, values, sendVia);
   }
   if (command === "lint") {
     if (!target || extra.length) throw new UsageError("Give the collection to check: play-request lint <collection>");
@@ -191,9 +207,9 @@ async function main(argv: string[]): Promise<number> {
     vars,
     globals,
     options: { iterations, delayMs, stopOnFailure: !!values.bail, data: rows },
-    send,
-    run: makeRun(send),
-    authFor: makeAuthFor(send),
+    send: sendVia,
+    run: makeRun(sendVia),
+    authFor: makeAuthFor(sendVia),
     loadFolder: source.loadFolder,
     onStep: (step) => {
       steps.push(step);

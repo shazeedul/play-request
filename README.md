@@ -83,8 +83,13 @@ pnpm cli run export.postman_collection.json -e prod.postman_environment.json
 pnpm cli run "postman/collections/Shop API" -e postman/environments/local.environment.yaml
 pnpm cli request "{{base}}/users" -e dev.env -i    # one request: status, headers, body
 pnpm cli lint ./my-collection                      # files, JSON bodies and script syntax, without sending
+pnpm cli run ./my-collection --proxy http://127.0.0.1:8080 --ssl-extra-ca-certs ca.pem
 pnpm cli --help
 ```
+
+The command line has its own proxy and certificate options (it doesn't read the app's settings or `HTTP_PROXY`):
+`--proxy` (`http://`, `socks5://`, `socks5h://`), `--no-proxy`, `--ssl-extra-ca-certs`, `--ssl-client-cert` and
+`--ssl-client-key`.
 
 `-r html` writes a results page (`--reporter-html-export` names it); the runner panel's **Save HTML report** writes the
 same. It holds no response bodies or headers. Errors (a request or script that didn't work) are listed apart from failed
