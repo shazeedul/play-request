@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-28, after the `v0.2.0` desktop and agent releases.
+**Last updated:** 2026-12-29, after the BSTI-API run on web and desktop.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -99,7 +99,7 @@ Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass,
 | P1-N | Import and export | Done | — |
 | P1-R | Platform | Open | macOS builds are set to ad-hoc signing (no certificate; not yet built on macOS). Left: run the macOS and Linux installers; Developer ID signing and notarization on macOS, a Windows certificate |
 | P1-H | Host interface | Done | — |
-| P1-W | Web alpha | Open | Built. Run a real collection (not a test one) against a CORS-enabled API, on web and desktop |
+| P1-W | Web alpha | Done | Built. A real collection (BSTI-API, 7 read-only requests, base `https://bsti-api.test`) ran on web and desktop, 7 of 7 `200 OK` each (2026-12-29). Its 236 requests that write or need a token were not run |
 
 MVP done criterion, over all tickets: met for Postman v2.1. On 2026-12-28 a 7-request, 13-test collection (env vars, OAuth 2.0, test scripts) gave 12 passes and the one planned failure, with the same failure message, in Postman’s desktop runner and here. Postman rewrites hard-coded bearer values in test scripts on import, so two checks were written another way, and its OAuth token had to be fetched by hand before the run. The same collection converted to Collection 3.0 by Postman’s CLI (`postman collection migrate` 1.104.0) imports identically to the v2.1 file and runs with the same 13 tests and one planned failure on the command line; this found three importer bugs (collection and folder auth lost, urlencoded body lost), now fixed. Not compared: a 3.0 folder written by the Postman desktop app itself, and a real (not made-up) collection.
 
@@ -157,7 +157,7 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 | 3 | NTLM, in both engines | P2-6 |
 | 4 | Secret environment values in the OS keychain | P2-11 |
 | 5 | Proxy and certificate options in the command line | P2-5 |
-| 6 | Check against real things: a collection of your own, OpenAPI/HAR/Insomnia files, a GraphQL server, SigV4, OAuth 1.0 and mTLS | P1-W, Phase 2 |
+| 6 | Check against real things: a collection of your own with sign-in and scripts, OpenAPI/HAR/Insomnia files, a GraphQL server, SigV4, OAuth 1.0 and mTLS | P1-W, Phase 2 |
 | 7 | Run the macOS and Linux installers; signing | P1-R |
 | 8 | Try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
 | 9 | Ship the CLI in the desktop app and publish it to npm (needs an npm account; the package is marked private) | v1 |
