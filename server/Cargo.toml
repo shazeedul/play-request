@@ -1,0 +1,15 @@
+[package]
+name = "play-request-server"
+version = "0.2.2"
+description = "The play-request company server: accounts and teams"
+edition = "2024"
+publish = false
+
+[dependencies]
+axum = "0.8.9"
+serde_json = "1"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "mysql", "macros", "migrate"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

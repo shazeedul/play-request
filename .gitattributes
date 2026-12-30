@@ -1,2 +1,4 @@
 cli/launchers/play-request text eol=lf
 cli/launchers/play-request.cmd text eol=crlf
+# sqlx checksums the migrations, so their bytes must not change between checkouts
+server/migrations/*.sql text eol=lf
