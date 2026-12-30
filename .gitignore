@@ -28,3 +28,7 @@ dist-ssr
 # Claude Code local state
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+
+# The sync server: its build and its database address (never committed)
+server/target/
+server/.env

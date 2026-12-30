@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-30, after the desktop app started on Linux and macOS in GitHub Actions. P1-R is left open for signing.
+**Last updated:** 2026-12-30, after planning team sync (step 1: accounts and teams). P1-R is left open for signing.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -13,7 +13,7 @@ below, fix the "Last updated" line, and don't leave anything marked running that
 
 | Status | Task | Notes |
 |---|---|---|
-| In progress | — | Nothing is being worked on. |
+| In progress | Accounts, teams and sync | Design approved ([spec](docs/superpowers/specs/2026-12-30-team-sync-design.md)); step 1 is [planned](docs/superpowers/plans/2026-12-30-team-sync-step1-accounts.md), not built. It changes SCOPE.md’s “no cloud account” line |
 | Running | — | No dev app, build, test run or background job is running. (The preview server on port 4173 is the user's own.) |
 
 *In progress* = work started and not finished. *Running* = a process that is executing right now (dev app, long build,
