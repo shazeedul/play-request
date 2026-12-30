@@ -156,7 +156,7 @@ What each covers is its bullet above; status is in [PROGRESS.md](PROGRESS.md).
 | P2-10 | Git workflow | A git status and commit panel |
 | P2-11 | Secret protection | Secret values are kept outside the collection files, and committing a detected secret warns first |
 
-**Status 2026-12-30:** closed: P2-1, P2-2, P2-4, P2-5, P2-6, P2-7, P2-8, P2-9, P2-10 and P2-11. In part: P2-3 (macOS and Linux unchecked). Details are in [PROGRESS.md](PROGRESS.md).
+**Status 2026-12-30:** closed: P2-1, P2-2, P2-4, P2-5, P2-6, P2-7, P2-8, P2-9, P2-10 and P2-11. In part: P2-3 (macOS unchecked). Details are in [PROGRESS.md](PROGRESS.md).
 
 ### Phase 3 – v2 (later, or community-driven)
 - **Mock server:** local mocks from saved examples, with match rules and delays, also runnable from the CLI. Then: mocks with script-defined logic and state, mocks generated from an OpenAPI spec, several mocks grouped into one "simulation" with injected delays and errors, and pass-through of unmatched requests to the real server
