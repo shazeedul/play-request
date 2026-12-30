@@ -1,0 +1,217 @@
+//! Accounts, and the one-time links that set their passwords.
+//! Expiry is worked out by the database, in UTC.
+
+use argon2::{Argon2, PasswordHasher};
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use serde::Deserialize;
+use sqlx::{MySql, MySqlPool, Transaction};
+
+use crate::AppState;
+use crate::error::ApiError;
+use crate::tokens;
+
+/// The one spelling of an email: how it is stored, and how it is looked up.
+pub fn normalize_email(email: &str) -> Result<String, ApiError> {
+    let email = email.trim().to_lowercase();
+    let shaped = email.split_once('@').is_some_and(|(name, domain)| {
+        !name.is_empty() && !domain.is_empty() && !domain.contains('@')
+    });
+    let fits = email.chars().count() <= 254;
+    let plain = !email.chars().any(|c| c.is_whitespace() || c.is_control());
+
+    if shaped && fits && plain {
+        Ok(email)
+    } else {
+        Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "That is not an email address.",
+        ))
+    }
+}
+
+/// Creates a user and their personal team, and returns the token of their invite link.
+pub async fn invite(db: &MySqlPool, email: &str, is_admin: bool) -> Result<String, ApiError> {
+    let email = normalize_email(email)?;
+    let mut tx = db.begin().await?;
+
+    let user = sqlx::query("INSERT INTO users (email, is_admin) VALUES (?, ?)")
+        .bind(&email)
+        .bind(is_admin)
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| match error.as_database_error() {
+            Some(cause) if cause.is_unique_violation() => ApiError::new(
+                StatusCode::CONFLICT,
+                "An account with this email already exists.",
+            ),
+            _ => error.into(),
+        })?
+        .last_insert_id();
+    let team = sqlx::query("INSERT INTO teams (name, personal_user_id) VALUES ('Personal', ?)")
+        .bind(user)
+        .execute(&mut *tx)
+        .await?
+        .last_insert_id();
+    sqlx::query("INSERT INTO members (team_id, user_id, role) VALUES (?, ?, 'owner')")
+        .bind(team)
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    let token = add_link(&mut tx, user, "invite").await?;
+
+    tx.commit().await?;
+    Ok(token)
+}
+
+/// Returns the token of a link that sets a new password for an existing account.
+pub async fn reset(db: &MySqlPool, email: &str) -> Result<String, ApiError> {
+    let user = user_id(db, email).await?;
+    let mut tx = db.begin().await?;
+    let token = add_link(&mut tx, user, "reset").await?;
+    tx.commit().await?;
+    Ok(token)
+}
+
+/// Disabling an account also ends its sessions, so enabling it brings none back.
+pub async fn set_disabled(db: &MySqlPool, email: &str, disabled: bool) -> Result<(), ApiError> {
+    let user = user_id(db, email).await?;
+    let mut tx = db.begin().await?;
+    sqlx::query("UPDATE users SET disabled = ? WHERE id = ?")
+        .bind(disabled)
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    if disabled {
+        end_sessions(&mut tx, user).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn user_id(db: &MySqlPool, email: &str) -> Result<u64, ApiError> {
+    sqlx::query_scalar("SELECT id FROM users WHERE email = ?")
+        .bind(normalize_email(email)?)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "No account has this email."))
+}
+
+async fn add_link(
+    tx: &mut Transaction<'_, MySql>,
+    user: u64,
+    kind: &str,
+) -> Result<String, ApiError> {
+    let (token, hash) = tokens::new();
+    sqlx::query(
+        "INSERT INTO links (token_hash, user_id, kind, expires_at) \
+         VALUES (?, ?, ?, UTC_TIMESTAMP() + INTERVAL 7 DAY)",
+    )
+    .bind(hash)
+    .bind(user)
+    .bind(kind)
+    .execute(&mut **tx)
+    .await?;
+    Ok(token)
+}
+
+async fn end_sessions(tx: &mut Transaction<'_, MySql>, user: u64) -> Result<(), ApiError> {
+    sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+        .bind(user)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct NewPassword {
+    password: String,
+}
+
+/// `POST /api/links/{token}`: sets the password of the link's account.
+pub(crate) async fn use_link(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    Json(body): Json<NewPassword>,
+) -> Result<StatusCode, ApiError> {
+    let token_hash = tokens::hash(&token);
+
+    // A dead link is reported before anything else, and costs no password hashing.
+    let link: Option<(u64, bool)> = sqlx::query_as(
+        "SELECT user_id, used_at IS NULL AND expires_at > UTC_TIMESTAMP() \
+         FROM links WHERE token_hash = ?",
+    )
+    .bind(&token_hash)
+    .fetch_optional(&state.db)
+    .await?;
+    let user = match link {
+        None => {
+            return Err(ApiError::new(
+                StatusCode::NOT_FOUND,
+                "This link is not valid.",
+            ));
+        }
+        Some((_, false)) => return Err(spent()),
+        Some((user, true)) => user,
+    };
+    let password_hash = hash_password(body.password).await?;
+
+    let mut tx = state.db.begin().await?;
+    // One link of an account at a time, so two of them cannot deadlock.
+    sqlx::query("SELECT id FROM users WHERE id = ? FOR UPDATE")
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    // Claiming is a single update: of two requests at once, only one finds the link unused.
+    let claimed = sqlx::query(
+        "UPDATE links SET used_at = UTC_TIMESTAMP() \
+         WHERE token_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()",
+    )
+    .bind(&token_hash)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if claimed != 1 {
+        return Err(spent());
+    }
+    sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+        .bind(password_hash)
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    // A new password leaves nothing from before it: no other link, no open session.
+    sqlx::query("UPDATE links SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL")
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    end_sessions(&mut tx, user).await?;
+    tx.commit().await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn spent() -> ApiError {
+    ApiError::new(
+        StatusCode::GONE,
+        "This link was already used or has expired.",
+    )
+}
+
+/// argon2id, off the threads that answer requests: it is slow on purpose.
+async fn hash_password(password: String) -> Result<String, ApiError> {
+    if !(12..=128).contains(&password.chars().count()) {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Use a password of 12 to 128 characters.",
+        ));
+    }
+    tokio::task::spawn_blocking(move || {
+        Argon2::default()
+            .hash_password(password.as_bytes())
+            .map(|hash| hash.to_string())
+    })
+    .await
+    .map_err(ApiError::internal)?
+    .map_err(ApiError::internal)
+}
