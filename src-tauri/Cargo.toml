@@ -1,6 +1,6 @@
 [package]
 name = "play-request"
-version = "0.2.0"
+version = "0.2.2"
 description = "An open-source API client"
 authors = ["play-request contributors"]
 edition = "2024"
