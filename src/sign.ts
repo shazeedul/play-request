@@ -123,7 +123,9 @@ export function sign<T extends Payload>(request: T, now = new Date(), nonce = ne
     .map(([k, v]) => [k.toLowerCase(), v.trim().replace(/\s+/g, " ")])
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const names = signed.map(([k]) => k).join(";");
-  // S3 signs the path as it is sent; every other service encodes it once more.
+  // S3 signs the path as it is sent, and its servers encode every reserved character before comparing, so the path is
+  // sent that way too. Every other service signs the sent path encoded once more.
+  if (s3) url.pathname = url.pathname.split("/").map((part) => enc(dec(part))).join("/");
   const path = s3 ? url.pathname : url.pathname.split("/").map(enc).join("/");
   const canonical = [p.method.toUpperCase(), path, query, ...signed.map(([k, v]) => `${k}:${v}`), "", names, bodyHash].join("\n");
   const scope = `${day}/${region || "us-east-1"}/${service || "execute-api"}/aws4_request`;

@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-30, after the GraphQL check.
+**Last updated:** 2026-12-30, after the SigV4 and OAuth 1.0 check.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -79,7 +79,7 @@ A real Postman v2.1 export (17 requests in 6 folders, 18 saved examples, a file 
 
 Full application test (2026-12-28), one set of UI checks over Phase 1 and 2: desktop app 47 of 47, web app alone 39 of 39, web app with the local agent 39 of 39; the command line lint and run gave the expected results. Known gap seen: WebSocket and SSE are unavailable in the desktop app. Not covered: native file, folder and save dialogs; Collection 3.0 folder import through the picker; OAuth authorization code; offline install; the mock server through the agent; installers; real third-party services.
 
-Latest checks (2026-12-30): 334 TypeScript and 50 Rust tests pass; `pnpm build` and `pnpm build:web` are clean.
+Latest checks (2026-12-30): 335 TypeScript and 50 Rust tests pass; `pnpm build` and `pnpm build:web` are clean.
 
 Earlier checks (2026-12-27): 279 TypeScript and 46 Rust tests pass; `pnpm build`, `pnpm build:web` and `pnpm tauri build --debug --no-bundle` are clean. A 7-request, 13-test collection (env vars, OAuth 2.0 client credentials, folder auth, `pm.sendRequest`, lodash, crypto-js, uuid) gives 12 passes and the one planned failure in the desktop app and the web build; in the web build the same holds for its Collection 3.0 form and for both export formats imported again. Not covered: comparison with real Postman, the authorization code grant in this run, macOS and Linux. Known limits: `src/bsti_api.test.ts` (read a file from one Downloads folder) has been removed, leaving 278 TypeScript tests; the layout does not fit a phone-width window.
 
@@ -114,7 +114,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-3 | Command line | In part | `run`, `request`, `lint` work. The desktop installers carry it as one script (`cli/` in the app folder; needs Node 22+), checked by unpacking the Windows `.msi` and by a test that runs the bundle on its own. Not checked: the `.exe` installer installed, macOS and Linux. Left: npm |
 | P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work: checked 2026-12-30 against a public server (countries.trevorblades.com) in the command line, the web app and the desktop app (schema load, suggestions, error list, send with variables). Left: WebSocket and SSE in the desktop app |
 | P2-5 | Network | Done | Cookie jar works, also across redirects and with `pm.sendRequest` (redirects are followed in `src/redirects.ts`, except in the web app without the agent, where the browser does it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app, the agent and the command line. Checked 2026-12-30 against real servers, in the desktop app and the command line: mitmproxy 12.3.2 (HTTP, SOCKS5, password) and client.badssl.com (refused without the certificate, 200 with it, also through the proxy). Client keys with a passphrase are not supported. The web app without the agent uses the browser’s own |
-| P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0, JWT and NTLM (v2) work. NTLM sends twice over one connection (`ntlm.ts`; both engines keep that connection), matches the specification’s example, and was checked against a local test server from the desktop app, the web app with the agent and the command line. Left: check NTLM, SigV4 and OAuth 1.0 against real services |
+| P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0, JWT and NTLM (v2) work. NTLM sends twice over one connection (`ntlm.ts`; both engines keep that connection), matches the specification’s example, and was checked against a local test server from the desktop app, the web app with the agent and the command line. SigV4 and OAuth 1.0 checked 2026-12-30 in the command line and the desktop app: SigV4 against rclone 1.76.1 serving S3 (which found that S3 keys with characters like + ( ) = were rejected; fixed), not against AWS itself; OAuth 1.0 (HMAC-SHA1) against postman-echo.com, which mis-signs repeated parameters and `!`. Left: check NTLM against a real Windows server |
 | P2-7 | More imports | Done | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. Checked: the public Petstore description (19 of 19 operations), a real HAR (97 of 98 entries, the WebSocket one skipped), and two public Insomnia exports on 2026-12-30: TrueLayer’s v5 YAML (71 of 71 requests) and a v4 Xero workspace (3 of 3, through the web app). That check led to OAuth 2.0, sub-environments and `{% … %}` template tags being imported. Insomnia scripts are not; values it read from other responses become variables to set |
 | P2-8 | Postman formats | Done | A folder written by the Postman desktop app imports the same as the v2.1 file (7 requests, their folder, scripts and auth), as does the form made by Postman’s CLI. Its `order` values put `Admin` before `01 Login`; the command line runs that order, so `Admin/03` gets no token there and fails. The app runs by name |
 | P2-9 | Docs | Done | Export → HTML docs. Checked in the desktop app on a real collection (243 requests): every request is listed, no links are broken and the collection’s one literal auth or variable value is not in the page. Request bodies are shown as they are |
@@ -155,7 +155,7 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 | Order | Task | From |
 |---|---|---|
 | 2 | Decide on `connect-src` for `ws:`, `wss:`, `http:`, `https:` in the desktop CSP, so WebSocket and SSE work there (it loosens the app’s security policy, so it waits for a yes) | P2-4 |
-| 6 | Check against real things: a collection of your own with sign-in and scripts, SigV4, OAuth 1.0, NTLM | P1-W, Phase 2 |
+| 6 | Check against real things: a collection of your own with sign-in and scripts, NTLM | P1-W, Phase 2 |
 | 7 | Run the macOS and Linux installers; signing | P1-R |
 | 8 | Try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
 | 9 | Ship the CLI in the desktop app and publish it to npm (needs an npm account; the package is marked private) | v1 |

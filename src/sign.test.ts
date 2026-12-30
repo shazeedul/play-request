@@ -46,3 +46,10 @@ test("OAuth 1.0 signs the query and the form body", () => {
   );
   assert.match(p.headers, /^Authorization: OAuth .*oauth_signature="hCtSmYh%2BiHYCEqBWrE7C7hYmtUk%3D"/);
 });
+
+test("S3 is sent the path it signed, with every reserved character encoded", () => {
+  const out = sign({ method: "GET", url: "http://s3.test/bucket/a b+é (1)=$!.txt?x=1", headers: "", bodyType: "none", body: "", vars: "", auth: { type: "awsv4", accessKey: "a", secretKey: "b", service: "s3" } });
+  assert.equal(out.url, "http://s3.test/bucket/a%20b%2B%C3%A9%20%281%29%3D%24%21.txt?x=1");
+  const again = sign({ ...out, headers: "", auth: { type: "awsv4", accessKey: "a", secretKey: "b", service: "s3" } });
+  assert.equal(again.url, out.url); // already encoded: not encoded twice
+});
