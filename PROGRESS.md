@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-29, after the OpenAPI import was checked on the Petstore description.
+**Last updated:** 2026-12-30, after a folder written by the Postman desktop app was compared.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -79,7 +79,7 @@ A real Postman v2.1 export (17 requests in 6 folders, 18 saved examples, a file 
 
 Full application test (2026-12-28), one set of UI checks over Phase 1 and 2: desktop app 47 of 47, web app alone 39 of 39, web app with the local agent 39 of 39; the command line lint and run gave the expected results. Known gap seen: WebSocket and SSE are unavailable in the desktop app. Not covered: native file, folder and save dialogs; Collection 3.0 folder import through the picker; OAuth authorization code; offline install; the mock server through the agent; installers; real third-party services.
 
-Latest checks (2026-12-29): 320 TypeScript and 48 Rust tests pass; `pnpm build` and `pnpm build:web` are clean.
+Latest checks (2026-12-30): 321 TypeScript and 48 Rust tests pass; `pnpm build` and `pnpm build:web` are clean.
 
 Earlier checks (2026-12-27): 279 TypeScript and 46 Rust tests pass; `pnpm build`, `pnpm build:web` and `pnpm tauri build --debug --no-bundle` are clean. A 7-request, 13-test collection (env vars, OAuth 2.0 client credentials, folder auth, `pm.sendRequest`, lodash, crypto-js, uuid) gives 12 passes and the one planned failure in the desktop app and the web build; in the web build the same holds for its Collection 3.0 form and for both export formats imported again. Not covered: comparison with real Postman, the authorization code grant in this run, macOS and Linux. Known limits: `src/bsti_api.test.ts` (read a file from one Downloads folder) has been removed, leaving 278 TypeScript tests; the layout does not fit a phone-width window.
 
@@ -116,7 +116,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-5 | Network | In part | Cookie jar works, also across redirects and with `pm.sendRequest` (redirects are followed in `src/redirects.ts`, except in the web app without the agent, where the browser does it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app and agent (engine tests; a proxy send checked in the desktop window) and in the command line (`--proxy`, `--ssl-*` options; tested against local proxy and mTLS servers). Not tried against a real proxy or mTLS server. The web app without the agent uses the browser's own. Left: check against a real proxy and mTLS server |
 | P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0 and JWT work. Left: NTLM (it is tied to one connection, so it has to be built into both engines); check SigV4 and OAuth 1.0 against real services |
 | P2-7 | More imports | Done, to check | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. OpenAPI 3 checked in the web app with the public Petstore description (19 of 19 operations). Left: check a real HAR and Insomnia file |
-| P2-8 | Postman formats | Done, to check | Collection 3.0 made by Postman’s CLI imports the same as v2.1. Left: check a folder written by the desktop app |
+| P2-8 | Postman formats | Done | A folder written by the Postman desktop app imports the same as the v2.1 file (7 requests, their folder, scripts and auth), as does the form made by Postman’s CLI. Its `order` values put `Admin` before `01 Login`; the command line runs that order, so `Admin/03` gets no token there and fails. The app runs by name |
 | P2-9 | Docs | Done | Export → HTML docs. Checked in the desktop app on a real collection (243 requests): every request is listed, no links are broken and the collection’s one literal auth or variable value is not in the page. Request bodies are shown as they are |
 | P2-10 | Git workflow | Done | Status and commit panel, checked in the desktop app and in the web app through the agent: status lists only the collection folder, commit works, and a secret typed into a file blocks Commit until it is accepted |
 | P2-11 | Secret protection | In part | The git panel warns before committing a secret typed into a file. Save warns too. Left: OS keychain for environment secrets |
@@ -152,7 +152,6 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 
 | Order | Task | From |
 |---|---|---|
-| 1 | Import a Collection 3.0 folder written by the Postman desktop app (Native Git) and compare | MVP |
 | 2 | Decide on `connect-src` for `ws:`, `wss:`, `http:`, `https:` in the desktop CSP, so WebSocket and SSE work there (it loosens the app’s security policy, so it waits for a yes) | P2-4 |
 | 3 | NTLM, in both engines | P2-6 |
 | 4 | Secret environment values in the OS keychain | P2-11 |

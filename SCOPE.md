@@ -100,7 +100,7 @@ Browser behaviour to verify before building the agent: whether Chrome asks permi
 
 **MVP is done when** a real Postman collection (v2.1, and the same collection exported as Collection 3.0) that uses env vars, OAuth2 and test scripts imports cleanly and runs with the same pass/fail results as in Postman.
 
-**Checked 2026-12-28:** met for v2.1 with a made-up 7-request collection: the same 12 passes and 1 planned failure in Postman’s desktop runner and here. Its Collection 3.0 form, converted by Postman’s CLI, imports the same and gives the same results here; a folder written by the desktop app is still to be compared.
+**Checked 2026-12-28:** met for v2.1 with a made-up 7-request collection: the same 12 passes and 1 planned failure in Postman’s desktop runner and here. Its Collection 3.0 form, converted by Postman’s CLI, imports the same and gives the same results here. A folder written by the desktop app (2026-12-30) imports the same as the v2.1 file.
 
 **Status 2026-12-28:** 9 of the 11 Phase 1 tickets are done. Open: P1-R (run the macOS and Linux installers) and P1-W (a real collection against a CORS-enabled API).
 

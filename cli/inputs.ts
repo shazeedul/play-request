@@ -90,7 +90,8 @@ export function openCollection(path: string): Source {
     // A folder of YAML files in Postman's format (and none of this app's own `.req.json` files) is a v3 collection.
     const found = allFiles(path);
     if (found.some(isV3File) && !found.some((f) => f.endsWith(EXT))) {
-      const sources = found.filter((f) => /\.ya?ml$/i.test(f)).map((f) => ({ path: f, text: read(join(path, f), "collection file") }));
+      // Paths start with the folder's own name, which is the collection's when its definition gives none (Postman desktop's don't).
+      const sources = found.filter((f) => /\.ya?ml$/i.test(f)).map((f) => ({ path: `${basename(resolve(path))}/${f}`, text: read(join(path, f), "collection file") }));
       let imps: Imported[];
       try {
         imps = parseCollectionFolder(sources);

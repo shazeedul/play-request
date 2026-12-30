@@ -533,3 +533,13 @@ test("a script's runRequest reaches any request of the collection, also with --f
   assert.deepEqual(urls(), ["/login", "/me"]);
   assert.match(r.out, /✓ login answered/);
 });
+
+test("a v3 collection whose definition has no name, as Postman desktop writes it, is called after its folder", async () => {
+  const dir = join(work, "v3-unnamed", "My Shop");
+  mkdirSync(join(dir, ".resources"), { recursive: true });
+  writeFileSync(join(dir, ".resources", "definition.yaml"), "$kind: collection\n");
+  writeFileSync(join(dir, "Ping.request.yaml"), `$kind: http-request\nmethod: GET\nurl: "${base}/ping"\n`);
+  const r = await cli(["run", dir, "--no-color"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /^My Shop: 1 request/);
+});
