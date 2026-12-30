@@ -76,6 +76,14 @@ export type Host = {
   /** The key (base64) that seals secret environment values, from the OS keychain. Needs the engine. */
   secretKey(): Promise<string>;
 
+  /**
+   * The company server's session token, or null when signed out: in the OS keychain on the desktop, in this browser's
+   * storage on the web (with or without the agent).
+   */
+  sessionToken(): Promise<string | null>;
+  /** Keeps the token; null removes it. */
+  saveSessionToken(token: string | null): Promise<void>;
+
   /** `git status --porcelain --branch` of a collection folder, and a commit of its changes. Needs the engine. */
   gitStatus(root: string): Promise<string>;
   gitCommit(root: string, message: string): Promise<string>;

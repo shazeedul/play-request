@@ -34,6 +34,9 @@ export function withAgent(base: Host, agent: Agent): Host {
     pickFolder: pick((title) => agent.call<string | null>("pick_folder", { title }), base.pickFolder),
     pickFile: pick((title) => agent.call<string | null>("pick_file", { title }), base.pickFile),
     openDiskFolder: base.openDiskFolder,
+    // never the agent's keychain: the session token belongs to this browser
+    sessionToken: base.sessionToken,
+    saveSessionToken: base.saveSessionToken,
     oauthRedirect: () => (agent.ready() ? null : (base.oauthRedirect?.() ?? null)),
     oauthListen: pick(engine.oauthListen, base.oauthListen),
     oauthWait: pick(engine.oauthWait, base.oauthWait),

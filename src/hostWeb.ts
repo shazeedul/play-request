@@ -16,6 +16,8 @@ const REDIRECT_HIDDEN = "The server answered with a redirect, and a browser does
 
 type Deps = {
   store: FileStore;
+  /** Where this browser keeps the session token (localStorage in a browser). */
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   fetch: typeof fetch;
   /** Asks for a line of text; null if cancelled. */
   prompt: (message: string) => string | null;
@@ -142,6 +144,9 @@ export function createWebHost(deps: Deps): Host {
     }),
     agentStop: async () => {},
 
+    sessionToken: text(async () => d.storage.getItem("session")),
+    saveSessionToken: text(async (token) => (token === null ? d.storage.removeItem("session") : d.storage.setItem("session", token))),
+
     secretKey: text(async () => {
       throw needsDesktop("The OS keychain");
     }),
@@ -171,16 +176,19 @@ function routed(browser: FileStore, disk: FileStore): FileStore {
 }
 
 // Browser objects are only touched when a call is made, so importing this file anywhere (a test) does nothing.
+const browserStorage: Deps["storage"] = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) };
+
 /** The link to the local agent: the same engine as the desktop app, running on this computer. */
 export const agent = createAgent({
   fetch: (input, init) => fetch(input, init),
-  storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
+  storage: browserStorage,
 });
 
 /** What the browser can do alone, and the real engine for everything once the agent is connected (src/hostAgent.ts). */
 export const host = withAgent(
   createWebHost({
     store: routed(indexedDbStore(), dirStore(folderHandle)),
+    storage: browserStorage,
     disk: canOpenFolders() ? { openDiskFolder: pickDiskFolder, allowFolder } : undefined,
     callback: {
       url: () => new URL("oauth-callback.html", location.href.split(/[?#]/)[0]).href,

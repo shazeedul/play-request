@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { memoryStore } from "./collectionStore.ts";
 import { createWebHost, describeFailure } from "./hostWeb.ts";
 import { createTauriHost } from "./hostTauri.ts";
+import { withAgent } from "./hostAgent.ts";
+import type { Agent } from "./agent";
 
 type Call = { url: string; init: RequestInit };
 
@@ -11,8 +13,10 @@ function webHost(o: { respond?: (url: string, init?: RequestInit) => Response | 
   const opened: string[] = [];
   const prompts: string[] = [];
   const downloads: [string, string | Uint8Array][] = [];
+  const kept = new Map<string, string>();
   const host = createWebHost({
     store: memoryStore(),
+    storage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) },
     fetch: async (input, init) => {
       calls.push({ url: String(input), init: init ?? {} });
       return (o.respond ?? (() => new Response("ok")))(String(input), init);
@@ -22,7 +26,7 @@ function webHost(o: { respond?: (url: string, init?: RequestInit) => Response | 
     pageProtocol: () => o.protocol ?? "http:",
     download: (name, text) => void downloads.push([name, text]),
   });
-  return { host, calls, opened, prompts, downloads };
+  return { host, calls, opened, prompts, downloads, kept };
 }
 
 test("saving a file in a browser is a download, and says where it went", async () => {
@@ -30,6 +34,28 @@ test("saving a file in a browser is a download, and says where it went", async (
   assert.equal(await host.saveFile("My API.postman_collection.json", "{}"), "your browser's downloads");
   assert.deepEqual(downloads, [["My API.postman_collection.json", "{}"]]);
 });
+test("the session token is kept in this browser's storage, and saving null removes it", async () => {
+  const { host, kept } = webHost();
+  assert.equal(await host.sessionToken(), null);
+  await host.saveSessionToken("tok");
+  assert.deepEqual([...kept], [["session", "tok"]]);
+  assert.equal(await host.sessionToken(), "tok");
+  await host.saveSessionToken(null);
+  assert.equal(await host.sessionToken(), null);
+  assert.equal(kept.size, 0);
+});
+
+test("the token stays in the browser with the agent connected too: the agent's keychain is never asked", async () => {
+  const { host: web, kept } = webHost();
+  const asked: string[] = [];
+  const agent = { ready: () => true, call: async (command: string) => (asked.push(command), null as never) } as unknown as Agent;
+  const host = withAgent(web, agent);
+  await host.saveSessionToken("tok");
+  assert.equal(await host.sessionToken(), "tok");
+  assert.deepEqual([...kept], [["session", "tok"]]);
+  assert.deepEqual(asked, []);
+});
+
 const base = { method: "GET", url: "http://api.test/x", headers: "", bodyType: "none", body: "", vars: "" };
 /** What a call rejects with. (`assert.rejects` won't take a string that equals the rejection, so compare it directly.) */
 const failure = (p: Promise<unknown>) => p.then(() => assert.fail("should have been refused"), (e: unknown) => e);

@@ -59,6 +59,9 @@ test("every host call names a registered Rust command with exactly its parameter
   await host.oauthWait("/cb", "s", 5);
   await host.oauthCancel();
   await host.secretKey();
+  await host.sessionToken();
+  await host.saveSessionToken("t");
+  await host.saveSessionToken(null);
   await host.gitStatus("r");
   await host.gitCommit("r", "m");
   await host.mockStart({ routes: [], port: 0, cors: false, delayMs: 0 });
@@ -111,6 +114,25 @@ test("a send you can cancel carries an id, and cancelling names that same id", a
   done.abort();
   assert.equal(await host.send(req, done.signal).catch((e: unknown) => e), "Request cancelled.");
   assert.equal(sent.length, before);
+});
+
+test("the session token is read and saved by its two commands, and null removes it", async () => {
+  const sent: { command: string; args: unknown }[] = [];
+  const host = createTauriHost({
+    invoke: async (command, args) => (sent.push({ command, args }), (command === "session_token" ? "tok" : null) as never),
+    pickFolder: async () => null,
+    pickFile: async () => null,
+    pickSavePath: async () => null,
+    openUrl: async () => {},
+  });
+  assert.equal(await host.sessionToken(), "tok");
+  await host.saveSessionToken("tok");
+  await host.saveSessionToken(null);
+  assert.deepEqual(sent, [
+    { command: "session_token", args: undefined },
+    { command: "save_session_token", args: { token: "tok" } },
+    { command: "save_session_token", args: { token: null } },
+  ]);
 });
 
 test("answers pass straight through, and the folder picker and link opener are the injected ones", async () => {

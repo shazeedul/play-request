@@ -31,6 +31,8 @@ pub fn run() {
             collections::load_folder,
             collections::save_folder,
             vault::secret_key,
+            vault::session_token,
+            vault::save_session_token,
             git::git_status,
             git::git_commit,
             collections::write_text_file,
