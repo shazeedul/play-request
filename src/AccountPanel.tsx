@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { checkSession, serverUrl, signIn, signOut, startServer, type Session } from "./account";
+import { checkSession, keepSession, keptSession, serverUrl, signIn, signOut, startServer, type Session } from "./account";
 import { host } from "./host";
 
 const SERVER = "server";
@@ -18,7 +18,7 @@ export function AccountPanel() {
 
   async function check() {
     const ask = ++latest.current;
-    const next = await checkSession(server, host);
+    const next = await checkSession(server, localStorage, host);
     if (ask === latest.current) setSession(next);
   }
 
@@ -33,12 +33,11 @@ export function AccountPanel() {
     setError("");
     try {
       const url = serverUrl(server);
-      await host.saveSessionToken(await signIn(url, email, password));
-      localStorage.setItem(SERVER, url);
+      await keepSession(localStorage, host, url, await signIn(url, email, password));
       setServer(url);
       setPassword("");
       const ask = ++latest.current;
-      const next = await checkSession(url, host);
+      const next = await checkSession(url, localStorage, host);
       if (ask === latest.current) setSession(next);
     } catch (err) {
       setError(words(err));
@@ -51,8 +50,8 @@ export function AccountPanel() {
     setBusy(true);
     setError("");
     try {
-      const token = await host.sessionToken();
-      if (token) await signOut(server, token);
+      const kept = await keptSession(server, localStorage, host);
+      if (kept) await signOut(kept.server, kept.token);
     } catch (err) {
       // A server that refuses, or an address that is gone, must not keep this computer signed in.
       setError(words(err));

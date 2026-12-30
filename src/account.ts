@@ -143,11 +143,40 @@ export type Session = { kind: "out" } | { kind: "in"; me: Me } | { kind: "offlin
 
 type TokenStore = { sessionToken(): Promise<string | null>; saveSessionToken(token: string | null): Promise<void> };
 
-/** Asks the server who the kept token signs in, and drops a token whose session is over. */
-export async function checkSession(server: string, store: TokenStore, fetch = browserFetch): Promise<Session> {
-  try {
+/** Where the address of the server that issued the kept token is remembered: localStorage in the app. */
+type AddressStore = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+
+const SERVER_KEY = "server";
+
+/**
+ * Keeps a new session. On the web every tab shares both values, so the old token is removed first: neither token is ever
+ * stored beside the other's address.
+ */
+export async function keepSession(storage: AddressStore, store: TokenStore, server: string, token: string): Promise<void> {
+  await store.saveSessionToken(null);
+  storage.setItem(SERVER_KEY, server);
+  await store.saveSessionToken(token);
+}
+
+/**
+ * The kept token with the address it must be sent to. That is the saved one, read now: what a tab's field says may be
+ * half-typed, or older than a sign-in in another tab. `typed` counts only when none is saved.
+ */
+export async function keptSession(typed: string, storage: AddressStore, store: TokenStore): Promise<{ server: string; token: string } | null> {
+  for (;;) {
+    const saved = storage.getItem(SERVER_KEY);
     const token = await store.sessionToken();
-    if (!token) return { kind: "out" };
+    // An address that changed while the token was being read may not be that token's.
+    if (storage.getItem(SERVER_KEY) === saved) return token ? { server: saved ?? typed, token } : null;
+  }
+}
+
+/** Asks the server who the kept token signs in, and drops a token whose session is over. */
+export async function checkSession(typed: string, storage: AddressStore, store: TokenStore, fetch = browserFetch): Promise<Session> {
+  try {
+    const kept = await keptSession(typed, storage, store);
+    if (!kept) return { kind: "out" };
+    const { server, token } = kept;
     try {
       return { kind: "in", me: await whoAmI(server, token, fetch) };
     } catch (e) {

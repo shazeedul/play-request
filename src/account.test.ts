@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSession, linkFrom, Offline, serverUrl, signIn, SignedOut, signOut, startServer, useLink, whoAmI } from "./account.ts";
+import { checkSession, keepSession, linkFrom, Offline, serverUrl, signIn, SignedOut, signOut, startServer, useLink, whoAmI } from "./account.ts";
 
 const server = "https://api.example.com";
 
@@ -179,6 +179,12 @@ test("with none saved, the web app served over https or from this computer start
   assert.equal(startServer(null, false, "http://localhost:1420"), "");
 });
 
+/** localStorage, as far as the server address goes. */
+function addresses(saved: string | null = null) {
+  const storage = { saved, getItem: () => storage.saved, setItem: (_: string, value: string) => void (storage.saved = value) };
+  return storage;
+}
+
 /** Token storage as the host gives it. */
 function keeps(token: string | null) {
   const store = {
@@ -192,17 +198,17 @@ const me = { user: { id: 1, email: "a@b.c", isAdmin: false }, teams: [] };
 
 test("with no token nobody is signed in, and the server is not asked", async () => {
   const { fake, asked } = answers(200, me);
-  assert.deepEqual(await checkSession(server, keeps(null), fake), { kind: "out" });
+  assert.deepEqual(await checkSession(server, addresses(), keeps(null), fake), { kind: "out" });
   assert.equal(asked.length, 0);
 });
 
 test("a good token is signed in", async () => {
-  assert.deepEqual(await checkSession(server, keeps("t"), answers(200, me).fake), { kind: "in", me });
+  assert.deepEqual(await checkSession(server, addresses(), keeps("t"), answers(200, me).fake), { kind: "in", me });
 });
 
 test("a session that is over drops the token", async () => {
   const store = keeps("t");
-  assert.deepEqual(await checkSession(server, store, answers(401).fake), { kind: "out" });
+  assert.deepEqual(await checkSession(server, addresses(), store, answers(401).fake), { kind: "out" });
   assert.equal(store.token, null);
 });
 
@@ -212,21 +218,58 @@ test("a late answer about an old token does not drop a newer one", async () => {
     store.token = "new";
     return new Response(null, { status: 401 });
   };
-  await checkSession(server, store, slow);
+  await checkSession(server, addresses(), store, slow);
   assert.equal(store.token, "new");
 });
 
 test("an unreachable server keeps the token and is offline", async () => {
   const store = keeps("t");
-  assert.deepEqual(await checkSession(server, store, unreachable), { kind: "offline" });
+  assert.deepEqual(await checkSession(server, addresses(), store, unreachable), { kind: "offline" });
   assert.equal(store.token, "t");
 });
 
 test("any other failure keeps the token and says why", async () => {
   const store = keeps("t");
-  assert.deepEqual(await checkSession(server, store, answers(200, "<html>").fake), {
+  assert.deepEqual(await checkSession(server, addresses(), store, answers(200, "<html>").fake), {
     kind: "error",
     message: "That address did not answer like a Play Request server.",
   });
   assert.equal(store.token, "t");
+});
+
+const other = "https://other.example.com";
+
+test("the token goes to the address saved with it, not to what the field says", async () => {
+  const { fake, asked } = answers(200, me);
+  await checkSession(other, addresses(server), keeps("t"), fake);
+  assert.deepEqual(asked.map((a) => a.url), [`${server}/api/me`]);
+});
+
+test("the address is read when the session is checked, so another tab's sign-in is followed", async () => {
+  const storage = addresses(server);
+  const store = keeps("old");
+  const { fake, asked } = answers(200, me);
+  // Another tab signs in somewhere else while the token is being read.
+  const read = store.sessionToken;
+  store.sessionToken = async () => {
+    store.sessionToken = read;
+    const before = store.token;
+    await keepSession(storage, store, other, "new");
+    return before;
+  };
+  await checkSession(server, storage, store, fake);
+  assert.deepEqual(asked.map((a) => [a.url, (a.init.headers as Record<string, string>).Authorization]), [[`${other}/api/me`, "Bearer new"]]);
+});
+
+test("signing in stores the address before the token, and never an older token beside it", async () => {
+  const storage = addresses(server);
+  const store = keeps("old");
+  const seen: [string | null, string | null][] = [];
+  const note = () => void seen.push([storage.saved, store.token]);
+  const { setItem } = storage;
+  const { saveSessionToken } = store;
+  storage.setItem = (key, value) => (setItem(key, value), note());
+  store.saveSessionToken = async (token) => (await saveSessionToken(token), note());
+  await keepSession(storage, store, other, "new");
+  assert.deepEqual(seen, [[server, null], [other, null], [other, "new"]]);
 });
