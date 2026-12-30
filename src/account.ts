@@ -94,13 +94,18 @@ export async function signIn(server: string, email: string, password: string, fe
   return body.token;
 }
 
-/** Ends the session on the server. An unreachable server does not stop signing out: the session ends there by itself. */
-export async function signOut(server: string, token: string, fetch = browserFetch): Promise<void> {
+/**
+ * Ends the session on the server. An unreachable server does not stop signing out: the session ends there by itself.
+ * False when the server could not be told.
+ */
+export async function signOut(server: string, token: string, fetch = browserFetch): Promise<boolean> {
   try {
     const res = await call(fetch, server, "logout", token);
     if (!res.ok && res.status !== 401) throw new Error(await refusal(res));
+    return true;
   } catch (e) {
     if (!(e instanceof Offline)) throw e;
+    return false;
   }
 }
 

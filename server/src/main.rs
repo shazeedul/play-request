@@ -39,6 +39,12 @@ async fn administer(args: &[String]) -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
     let db = connect().await?;
     if let Some(link) = admin::run(&db, &config.public_url, command, email).await? {
+        if config.public_url_is_default {
+            eprintln!(
+                "Warning: PUBLIC_URL is not set, so this link starts with {}. Set it to the address people reach the server at.",
+                config.public_url
+            );
+        }
         println!("{link}");
     }
     Ok(())

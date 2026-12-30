@@ -31,6 +31,7 @@ async fn ask(
     let config = Config {
         listen: "127.0.0.1:8787".parse().unwrap(),
         public_url: "http://localhost:8787".into(),
+        public_url_is_default: false,
         web_dir,
         allowed_origins: allowed.iter().map(|origin| origin.to_string()).collect(),
     };

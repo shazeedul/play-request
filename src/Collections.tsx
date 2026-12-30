@@ -45,11 +45,13 @@ type Props = {
   onGit: (root: string) => void;
   /** Extra controls shown under the "Open collection folder" button. */
   extra?: ReactNode;
+  /** Shown first in the sidebar, which no other panel hides. */
+  top?: ReactNode;
   /** Shown under the collections (the history). */
   footer?: ReactNode;
 };
 
-export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRename, onRun, onMock, onGit, extra, footer }: Props) {
+export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRename, onRun, onMock, onGit, top, extra, footer }: Props) {
   const [theme, chooseTheme] = useState(savedTheme);
   // Request names per folder, or the error text if the folder can't be read.
   const [lists, setLists] = useState<Record<string, string[] | string>>({});
@@ -127,6 +129,7 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
 
   return (
     <aside>
+      {top}
       <div className="actions">
         <button type="button" onClick={add}>
           {engine ? "Open collection folder" : "Add collection"}

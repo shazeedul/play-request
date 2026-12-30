@@ -77,16 +77,17 @@ test("an answer from something that is not the server is named", async () => {
 
 test("signing out ends the session on the server", async () => {
   const { fake, asked } = answers(204);
-  await signOut(server, "t1", fake);
+  assert.equal(await signOut(server, "t1", fake), true);
   assert.equal(asked[0].url, `${server}/api/logout`);
   assert.equal(asked[0].init.method, "POST");
   assert.equal(new Headers(asked[0].init.headers).get("authorization"), "Bearer t1");
 });
 
 test("signing out succeeds when the server is unreachable or the session is already over", async () => {
-  await signOut(server, "t1", unreachable);
-  await signOut(server, "t1", answers(503).fake);
-  await signOut(server, "t1", answers(401, { error: "Sign in." }).fake);
+  // false: the server was not told, so its session is left open.
+  assert.equal(await signOut(server, "t1", unreachable), false);
+  assert.equal(await signOut(server, "t1", answers(503).fake), false);
+  assert.equal(await signOut(server, "t1", answers(401, { error: "Sign in." }).fake), true);
   await assert.rejects(signOut(server, "t1", answers(403, { error: "No." }).fake), { message: "No." });
 });
 

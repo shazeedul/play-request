@@ -49,9 +49,10 @@ export function AccountPanel() {
     latest.current++;
     setBusy(true);
     setError("");
+    let told = true;
     try {
       const kept = await keptSession(server, localStorage, host);
-      if (kept) await signOut(kept.server, kept.token);
+      if (kept) told = await signOut(kept.server, kept.token);
     } catch (err) {
       // A server that refuses, or an address that is gone, must not keep this computer signed in.
       setError(words(err));
@@ -59,6 +60,7 @@ export function AccountPanel() {
     try {
       await host.saveSessionToken(null);
       setSession({ kind: "out" });
+      if (!told) setError("Signed out here. The server could not be told.");
     } catch (err) {
       setError(words(err));
     }
@@ -68,6 +70,11 @@ export function AccountPanel() {
   return (
     <details className="agent" onToggle={(e) => e.currentTarget.open && !busy && void check()}>
       <summary>Account</summary>
+      {!session && (
+        <p className="hint" role="status">
+          Checking…
+        </p>
+      )}
       {session?.kind === "out" && (
         <form onSubmit={submit}>
           <label>

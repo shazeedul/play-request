@@ -17,6 +17,7 @@ pub fn server(db: &MySqlPool) -> Router {
     let config = Config {
         listen: "127.0.0.1:8787".parse().unwrap(),
         public_url: PUBLIC_URL.into(),
+        public_url_is_default: false,
         web_dir: None,
         allowed_origins: Vec::new(),
     };

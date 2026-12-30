@@ -37,7 +37,9 @@ GRANT ALL PRIVILEGES ON `play-request`.* TO 'play'@'localhost';
 ## Variables
 
 Set these in the environment. **The program does not read `server/.env`** or any other file, so `DATABASE_URL` has to be
-in the environment of every command below (a service's settings, or your shell).
+in the environment of every command below (a service's settings, or your shell). `PUBLIC_URL` has to be there too for
+`serve` and for every `admin` command: without it, the invite and reset links they print start with
+`http://localhost:8787`, and a warning says so.
 
 | Variable | Default | What it is |
 |---|---|---|
@@ -55,7 +57,8 @@ export WEB_DIR='/srv/play-request/dist-web'
 
 In PowerShell: `$env:DATABASE_URL = 'mysql://…'`. Keep a real password out of shell history and out of Git.
 
-`PUBLIC_URL` is a scheme and host (and port), with no path: the server has to be at the top of its address.
+`PUBLIC_URL` is a scheme and host (and port), with no path: the server has to be at the top of its address. It has to
+start with `http://` or `https://`, or `serve` and `admin` stop with an error.
 
 `ALLOWED_ORIGINS` is usually empty. The desktop app is always allowed, and the web app that this server serves needs no
 permission. An entry is an origin such as `https://other.example.com`; `*` is ignored. To try the apps from the source
@@ -87,6 +90,9 @@ play-request-server admin reset someone@example.com      # prints a link that se
 play-request-server admin disable someone@example.com    # ends their sessions at once
 play-request-server admin enable someone@example.com
 ```
+
+**If an account is stolen, disable it first.** A reset alone leaves its open sessions working until the link is used.
+Disable it, and when the person is ready, enable it and send a `reset` link.
 
 A session ends after 30 days without use. Five wrong passwords lock an account for 15 minutes; a reset link lifts the
 lock.

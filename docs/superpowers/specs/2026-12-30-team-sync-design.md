@@ -1,6 +1,6 @@
 # Accounts, teams and sync
 
-Design, 2026-12-30. Not built.
+Design, 2026-12-30. Step 1 (accounts) is built on branch `team-sync` and not merged; the other steps are not built.
 
 ## Why
 

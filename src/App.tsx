@@ -301,6 +301,7 @@ function App() {
         onRun={showRunner}
         onMock={showMock}
         onGit={(root) => (closeViews(), setGitRoot(root))}
+        top={host.platform.web && <LinkPanel />}
         footer={<HistoryPanel entries={history} onOpen={openFromHistory} onClear={() => setHistory([])} />}
         extra={
           <>
@@ -366,7 +367,6 @@ function App() {
       )}
       {/* The editors stay mounted (just hidden) while another panel is open, so nothing in them is lost. */}
       <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || realtime || network}>
-        {host.platform.web && <LinkPanel />}
         <EnvironmentBar
           state={envState}
           setState={setEnvState}

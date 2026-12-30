@@ -12,6 +12,7 @@ async fn health_answers_ok(db: MySqlPool) {
     let config = Config {
         listen: "127.0.0.1:8787".parse().unwrap(),
         public_url: "http://localhost:8787".into(),
+        public_url_is_default: false,
         web_dir: None,
         allowed_origins: Vec::new(),
     };
