@@ -77,6 +77,14 @@ Runs a collection without the app, for CI (Node 22.18+). The collection is a fol
 Collection v3 folder (the YAML files Postman keeps in Git), or a Postman collection `.json` file; the environment is
 `key: value` lines, a Postman environment (`.json` or `.environment.yaml`), or a `.env` file.
 
+It is on npm as [`play-request`](https://www.npmjs.com/package/play-request) and needs Node 22 or newer:
+
+```sh
+pnpm dlx play-request run ./my-collection -e ci.env -r cli,junit
+```
+
+From a copy of this repository:
+
 ```sh
 pnpm cli run ./my-collection -e dev.env -d people.csv -r cli,junit --bail
 pnpm cli run export.postman_collection.json -e prod.postman_environment.json
