@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-29, after the git panel was checked through the local agent.
+**Last updated:** 2026-12-29, after the OpenAPI import was checked on the Petstore description.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -115,7 +115,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work, checked in the desktop app too. Left: check against a real GraphQL server |
 | P2-5 | Network | In part | Cookie jar works, also across redirects and with `pm.sendRequest` (redirects are followed in `src/redirects.ts`, except in the web app without the agent, where the browser does it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app and agent (engine tests; a proxy send checked in the desktop window) and in the command line (`--proxy`, `--ssl-*` options; tested against local proxy and mTLS servers). Not tried against a real proxy or mTLS server. The web app without the agent uses the browser's own. Left: check against a real proxy and mTLS server |
 | P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0 and JWT work. Left: NTLM (it is tied to one connection, so it has to be built into both engines); check SigV4 and OAuth 1.0 against real services |
-| P2-7 | More imports | Done, to check | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. Left: check real files of each |
+| P2-7 | More imports | Done, to check | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. OpenAPI 3 checked in the web app with the public Petstore description (19 of 19 operations). Left: check a real HAR and Insomnia file |
 | P2-8 | Postman formats | Done, to check | Collection 3.0 made by Postman’s CLI imports the same as v2.1. Left: check a folder written by the desktop app |
 | P2-9 | Docs | Done | Export → HTML docs. Checked in the desktop app on a real collection (243 requests): every request is listed, no links are broken and the collection’s one literal auth or variable value is not in the page. Request bodies are shown as they are |
 | P2-10 | Git workflow | Done | Status and commit panel, checked in the desktop app and in the web app through the agent: status lists only the collection folder, commit works, and a secret typed into a file blocks Commit until it is accepted |
