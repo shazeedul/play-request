@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { host } from "./host";
 import { sseParser } from "./sse";
 import { parseVars, resolveVars } from "./vars";
 
@@ -72,7 +71,6 @@ export function RealtimePanel({ vars, onClose }: { vars: string; onClose: () => 
           Back to the editor
         </button>
       </div>
-      {!host.platform.web && <p className="error">Not available in the desktop app yet: its security policy blocks these connections. The web app can use them.</p>}
       <div className="bar">
         <input aria-label="Stream URL" className="url" placeholder="wss://… or https://… (events)" spellCheck={false} value={url} onChange={(e) => setUrl(e.target.value)} />
         {open ? (
@@ -80,7 +78,7 @@ export function RealtimePanel({ vars, onClose }: { vars: string; onClose: () => 
             Disconnect
           </button>
         ) : (
-          <button type="button" onClick={connect} disabled={!url.trim() || !host.platform.web}>
+          <button type="button" onClick={connect} disabled={!url.trim()}>
             Connect
           </button>
         )}

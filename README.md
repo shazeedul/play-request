@@ -127,8 +127,7 @@ request is sent. AWS signing can't cover a file or multipart body except for S3.
 **Cookies** a response sets are stored and sent back to the same site (desktop app, local agent and command line; a
 browser on its own keeps cookies itself). The response's Cookies tab lists and removes them.
 
-**WebSocket / SSE** in the sidebar connects to `ws://`/`wss://` addresses or reads an event stream. It works in the web
-app; the desktop app's security policy still blocks these connections.
+**WebSocket / SSE** in the sidebar connects to `ws://`/`wss://` addresses or reads an event stream. An event stream's server has to allow the app (CORS).
 
 **Git** next to a collection folder shows what changed in it and commits just those files, after pointing out anything
 that looks like a secret typed into them. It needs `git` installed (desktop app or local agent).
