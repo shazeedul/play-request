@@ -77,6 +77,29 @@ async fn the_web_app_is_served_with_its_fallback(db: MySqlPool) {
 }
 
 #[sqlx::test]
+async fn an_encoded_dot_dot_cannot_read_outside_the_web_app(db: MySqlPool) {
+    let dir = web_build("traversal/web");
+    let outside = dir.parent().unwrap().to_path_buf();
+    std::fs::write(outside.join("secret.txt"), "outside the web app").unwrap();
+
+    // The file is there to be read, by a server whose folder holds it.
+    let (_, _, body) = ask(&db, Some(outside), &[], request(Method::GET, "/secret.txt")).await;
+    assert_eq!(body, "outside the web app");
+
+    for path in [
+        "/%2e%2e/secret.txt",
+        "/%2E%2E%2Fsecret.txt",
+        "/..%2fsecret.txt",
+        "/..%5csecret.txt",
+        "/assets/%2e%2e/%2e%2e/secret.txt",
+        "/assets/..%2f..%2fsecret.txt",
+    ] {
+        let (_, _, body) = ask(&db, Some(dir.clone()), &[], request(Method::GET, path)).await;
+        assert!(!body.contains("outside the web app"), "{path}");
+    }
+}
+
+#[sqlx::test]
 async fn an_unknown_api_path_is_404(db: MySqlPool) {
     let dir = web_build("unknown_api");
 

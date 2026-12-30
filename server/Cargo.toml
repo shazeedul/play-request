@@ -3,6 +3,8 @@ name = "play-request-server"
 version = "0.2.2"
 description = "The play-request company server: accounts and teams"
 edition = "2024"
+# The locked sqlx needs it.
+rust-version = "1.94"
 publish = false
 
 [dependencies]

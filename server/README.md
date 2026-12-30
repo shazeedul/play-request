@@ -9,7 +9,7 @@ app too, so one address does both. Syncing collections and environments is not b
 
 ## Build
 
-Needs Rust 1.85 or newer, and Node 22.18+ with pnpm for the web app. From the top of the repository:
+Needs Rust 1.94 or newer, and Node 22.18+ with pnpm for the web app. From the top of the repository:
 
 ```sh
 pnpm install
@@ -126,6 +126,10 @@ server {
     }
 }
 ```
+
+`access_log off` does not cover nginx's `error_log`. When the server can't be reached or answers badly, nginx writes the
+request line there, link token included. Restrict who can read the error log. A link whose call failed may still
+work: send the person a `reset` link, because setting a password with it spends every older link.
 
 The server limits wrong passwords for each account, not for each caller. If it is reachable from outside the company, add
 a request limit for `/api/` at the proxy.

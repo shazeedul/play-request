@@ -1,5 +1,5 @@
 # Tests the company server (server/) against MySQL 8. It runs when the server or this file changes, and by hand from the
-# Actions tab.
+# Actions tab, which offers that only once this file is on master.
 name: Server
 
 on:
