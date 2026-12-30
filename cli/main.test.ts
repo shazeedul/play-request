@@ -543,3 +543,27 @@ test("a v3 collection whose definition has no name, as Postman desktop writes it
   assert.equal(r.code, 0, r.out + r.err);
   assert.match(r.out, /^My Shop: 1 request/);
 });
+
+test("NTLM answers the challenge on the connection it came on", async () => {
+  const challenge = Buffer.alloc(52);
+  challenge.write("NTLMSSP\0", 0, "latin1");
+  challenge.writeUInt32LE(2, 8);
+  challenge.writeUInt16LE(4, 40);
+  challenge.writeUInt32LE(48, 44);
+  const negotiated = new WeakSet<object>();
+  const server = createHttp((req, res) => {
+    const m = Buffer.from((req.headers.authorization ?? "").replace(/^NTLM /, ""), "base64");
+    if (m.length > 8 && m[8] === 3 && negotiated.has(req.socket)) return res.end("in");
+    if (m.length > 8 && m[8] === 1) negotiated.add(req.socket);
+    res.writeHead(401, m[8] === 1 ? { "www-authenticate": `NTLM ${challenge.toString("base64")}` } : {}).end("no");
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+  try {
+    const r = await cli(["run", collection({ Who: { url, auth: { type: "ntlm", username: "ann", password: "pw", domain: "", workstation: "" }, testScript: `pm.test("in", () => pm.response.to.have.status(200));` } }), "--no-color"]);
+    assert.equal(r.code, 0, r.out + r.err);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

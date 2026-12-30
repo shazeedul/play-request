@@ -43,6 +43,8 @@ function authOf(auth: unknown, notes: Set<string>): J | undefined {
       return { type: "basic", basic: [kv("username", auth.username), kv("password", auth.password)] };
     case "digest":
       return { type: "digest", digest: [kv("username", auth.username), kv("password", auth.password), kv("algorithm", "MD5")] };
+    case "ntlm":
+      return { type: "ntlm", ntlm: ["username", "password", "domain", "workstation"].map((k) => kv(k, auth[k as "username"])) };
     case "awsv4":
       return { type: "awsv4", awsv4: ["accessKey", "secretKey", "region", "service", "sessionToken"].map((k) => kv(k, auth[k])) };
     case "oauth1":

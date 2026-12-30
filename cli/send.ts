@@ -36,9 +36,10 @@ export async function send(payload: Payload, via?: Via): Promise<ScriptResponseD
     ms: Date.now() - started,
   });
   const timedOut = () => new Error(`The request took longer than ${settings.timeoutSecs} s and was stopped. Change the timeout in the request's settings.`);
-  if (via) {
+  // Node's fetch doesn't say which connection a request goes on, so a named one goes the same way as a proxy does.
+  if (via || payload.connection) {
     try {
-      const res = await exchange({ method: p.method, url: p.url, headers: p.headers, body: p.bytes ?? p.body, verifySsl: settings.verifySsl, signal }, via);
+      const res = await exchange({ method: p.method, url: p.url, headers: p.headers, body: p.bytes ?? p.body, verifySsl: settings.verifySsl, signal, connection: payload.connection }, via ?? { noProxy: "" });
       return answer(res.status, res.headers, res.bytes);
     } catch (e) {
       throw signal?.aborted ? timedOut() : new Error(errorChain(e));

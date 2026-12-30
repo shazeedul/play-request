@@ -118,7 +118,25 @@ function tunnel(proxy: URL, host: string, port: number, signal?: AbortSignal): P
 
 const unpack: Record<string, (b: Buffer) => Buffer> = { gzip: gunzipSync, deflate: inflateSync, br: brotliDecompressSync };
 
-export type Exchange = { method: string; url: string; headers: [string, string][]; body?: string | Uint8Array | null; verifySsl: boolean; signal?: AbortSignal };
+export type Exchange = { method: string; url: string; headers: [string, string][]; body?: string | Uint8Array | null; verifySsl: boolean; signal?: AbortSignal; connection?: string };
+
+/** Named connections, kept open between sends. Only the latest few: a handshake is two sends, one straight after the other. */
+const kept = new Map<string, { agent: http.Agent; socket?: net.Socket }>();
+const KEEP = 8;
+
+function keep(name: string, secure: boolean) {
+  let entry = kept.get(name);
+  if (entry) return entry;
+  entry = { agent: new (secure ? https : http).Agent({ keepAlive: true, maxSockets: 1 }) };
+  kept.set(name, entry);
+  for (const [old, o] of kept) {
+    if (kept.size <= KEEP) break;
+    o.agent.destroy();
+    o.socket?.destroy();
+    kept.delete(old);
+  }
+  return entry;
+}
 
 export async function exchange(x: Exchange, via: Via): Promise<{ status: number; headers: [string, string][]; bytes: Uint8Array }> {
   const url = new URL(x.url);
@@ -135,19 +153,29 @@ export async function exchange(x: Exchange, via: Via): Promise<{ status: number;
   const trust = { ca: via.ca, cert: via.cert, key: via.key, rejectUnauthorized: x.verifySsl };
   const proxy = via.proxy && !bypasses(host, via.noProxy) ? via.proxy : undefined;
   const common = { method: x.method, signal: x.signal };
+  const held = x.connection ? keep(x.connection, secure && !proxy) : undefined;
+  const agent = held?.agent ?? false;
 
   let req: http.ClientRequest;
   const open: net.Socket[] = []; // a tunnel is ours to close: nothing else does
   if (proxy?.protocol === "http:" && !secure) {
     // An HTTP proxy is handed the whole address for plain HTTP.
-    req = http.request({ ...common, host: bare(proxy.hostname), port: Number(proxy.port) || 80, path: url.href.split("#")[0], headers: { ...headers, ...basic(proxy) }, agent: false });
+    req = http.request({ ...common, host: bare(proxy.hostname), port: Number(proxy.port) || 80, path: url.href.split("#")[0], headers: { ...headers, ...basic(proxy) }, agent });
   } else if (proxy) {
-    let socket = await tunnel(proxy, host, port, x.signal);
-    open.push(socket);
-    if (secure) open.unshift((socket = tls.connect({ socket, host, ...(net.isIP(host) ? {} : { servername: host }), ...trust })));
+    let socket = held?.socket;
+    if (!socket || socket.destroyed) {
+      socket = await tunnel(proxy, host, port, x.signal);
+      if (!held) open.push(socket);
+      if (secure) {
+        socket = tls.connect({ socket, host, ...(net.isIP(host) ? {} : { servername: host }), ...trust });
+        if (!held) open.unshift(socket);
+      }
+      if (held) held.socket = socket;
+    }
+    socket.ref();
     req = http.request({ ...common, path: url.pathname + url.search, headers, createConnection: () => socket });
   } else {
-    req = (secure ? https : http).request(url, { ...common, headers, agent: false, ...(secure ? trust : {}) });
+    req = (secure ? https : http).request(url, { ...common, headers, agent, ...(secure ? trust : {}) });
   }
 
   return new Promise((resolve, reject) => {
@@ -160,7 +188,8 @@ export async function exchange(x: Exchange, via: Via): Promise<{ status: number;
       res.on("data", (c) => chunks.push(c));
       res.on("error", reject);
       res.on("end", () => {
-        req.socket?.destroy();
+        if (held) held.socket?.unref(); // a kept connection doesn't keep the command running
+        else req.socket?.destroy();
         for (const s of open) s.destroy();
         const out: [string, string][] = [];
         for (let i = 0; i < res.rawHeaders.length; i += 2) out.push([res.rawHeaders[i].toLowerCase(), res.rawHeaders[i + 1]]);

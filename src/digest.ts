@@ -11,7 +11,7 @@ type Challenge = Record<string, string>;
 type Reply = { status: number; headers: [string, string][]; ms: number };
 
 const lower = (s: string) => s.toLowerCase();
-const headerValues = (headers: [string, string][], name: string) => headers.filter(([k]) => lower(k) === name).map(([, v]) => v);
+export const headerValues = (headers: [string, string][], name: string) => headers.filter(([k]) => lower(k) === name).map(([, v]) => v);
 
 /** Where the next challenge in a header value begins (the value may offer several schemes: `Digest ..., Basic realm=...`). */
 const NEXT_SCHEME = /,\s*(?:Basic|Bearer|Negotiate|NTLM|Digest|Mutual|HOBA|SCRAM-[\w-]+)(?=\s|$)/i;
@@ -33,7 +33,7 @@ export function parseChallenge(headers: [string, string][]): Challenge | null {
   return null;
 }
 
-const hex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const hex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const quote = (s: string) => `"${s.replace(/[\\"]/g, "\\$&")}"`;
 
 /** The hash functions Digest names. SHA-512/256 isn't in the library used here, so it is refused with its name. */
@@ -80,6 +80,16 @@ export function digestAuthorization(a: { challenge: Challenge; method: string; u
 
 const NONE = { type: "none" };
 const HAND_WRITTEN = /^[ \t]*authorization[ \t]*:/im;
+/** Whether an Authorization header is typed under Headers. */
+export const handWritten = (headers: string) => HAND_WRITTEN.test(headers);
+
+/** The answer to a second send, counting what both took: that is what it took to get in. */
+export function bothSends<R extends Reply>(first: R, second: R): R {
+  type T = { prepare: number; wait: number; download: number };
+  const [a, b] = [(first as { timing?: T }).timing, (second as { timing?: T }).timing];
+  const timing = a && b ? { timing: { prepare: a.prepare + b.prepare, wait: a.wait + b.wait, download: a.download + b.download } } : {};
+  return { ...second, ms: first.ms + second.ms, ...timing };
+}
 
 /**
  * Sends with Digest auth when the request asks for it: first without credentials, and when the server answers 401 with a
@@ -113,9 +123,5 @@ export async function sendDigest<P extends Payload, R extends Reply>(send: (p: P
     password: resolveVars(auth.password ?? "", payload.vars),
   });
   const second = await send({ ...payload, auth: NONE, headers: `${payload.headers}${payload.headers && !payload.headers.endsWith("\n") ? "\n" : ""}Authorization: ${authorization}` });
-  // What it took to get in: both calls, and both calls' parts.
-  type T = { prepare: number; wait: number; download: number };
-  const [a, b] = [(first as { timing?: T }).timing, (second as { timing?: T }).timing];
-  const timing = a && b ? { timing: { prepare: a.prepare + b.prepare, wait: a.wait + b.wait, download: a.download + b.download } } : {};
-  return { ...second, ms: first.ms + second.ms, ...timing };
+  return bothSends(first, second);
 }

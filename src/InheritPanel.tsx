@@ -4,7 +4,7 @@ import { folderName } from "./Collections";
 import { host } from "./host";
 import { foldersAbove, parseFolder, updateFolder, type Resolved } from "./inherit";
 
-const LABELS: Record<string, string> = { none: "No auth", bearer: "Bearer token", basic: "Basic auth", digest: "Digest auth", apiKey: "API key", oauth2: "OAuth 2.0" };
+const LABELS: Record<string, string> = { none: "No auth", bearer: "Bearer token", basic: "Basic auth", digest: "Digest auth", ntlm: "NTLM auth", apiKey: "API key", oauth2: "OAuth 2.0" };
 export const authLabel = (auth: unknown) => LABELS[(auth as { type?: string } | null)?.type ?? ""] ?? "Unknown auth";
 
 /**

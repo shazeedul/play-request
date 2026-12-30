@@ -27,6 +27,9 @@ pub struct Req {
     /// Names this send so `cancel_send` can stop it.
     #[serde(default)]
     id: Option<String>,
+    /// Sends that share this name go over one connection: NTLM (src/ntlm.ts) answers a challenge that belongs to it.
+    #[serde(default)]
+    connection: Option<String>,
 }
 
 /// Mirrors `RequestSettings` in src/settings.ts.
@@ -99,6 +102,8 @@ pub enum Auth {
     /// Digest needs the server's challenge first: the frontend (src/digest.ts) sends the request, and sends it again with
     /// the answer as an `Authorization` header typed into `headers`. Nothing is added here.
     Digest {},
+    /// NTLM, like Digest, is worked out by the frontend (src/ntlm.ts) from the server's challenge. Nothing is added here.
+    Ntlm {},
     /// Replaced by the folder's or collection's auth before the request is sent (src/inherit.ts); nothing is added here.
     Inherit {},
 }
@@ -154,8 +159,28 @@ fn make_client(follow_redirects: bool, verify_ssl: bool) -> reqwest::Client {
     client_builder(follow_redirects, verify_ssl).build().expect("HTTP client")
 }
 
+/// Clients for named connections, each keeping one connection open. Only the latest few: a handshake is two sends, one
+/// straight after the other.
+static KEPT: Mutex<Vec<(String, reqwest::Client)>> = Mutex::new(Vec::new());
+const KEEP: usize = 8;
+
+fn kept_client(name: &str, s: &Settings) -> Result<reqwest::Client, String> {
+    let mut kept = KEPT.lock().unwrap();
+    if let Some((_, client)) = kept.iter().find(|(n, _)| n == name) {
+        return Ok(client.clone());
+    }
+    // NTLM authenticates a connection, which HTTP/2 shares between requests.
+    let builder = if s.network.is_empty() { client_builder(s.follow_redirects, s.verify_ssl) } else { network_builder(s)? };
+    let client = builder.http1_only().pool_max_idle_per_host(1).build().map_err(|e| error_chain(&e))?;
+    kept.push((name.to_string(), client.clone()));
+    if kept.len() > KEEP {
+        kept.remove(0);
+    }
+    Ok(client)
+}
+
 /// A client with the proxy and certificates of `s.network`, made for one send so an edited file is read again.
-fn network_client(s: &Settings) -> Result<reqwest::Client, String> {
+fn network_builder(s: &Settings) -> Result<reqwest::ClientBuilder, String> {
     let n = &s.network;
     let read = |what: &str, path: &str| {
         std::fs::read(path.trim()).map_err(|e| format!("Can't read the {what} \"{}\": {e}", path.trim()))
@@ -191,7 +216,7 @@ fn network_client(s: &Settings) -> Result<reqwest::Client, String> {
         })?;
         builder = builder.identity(identity);
     }
-    builder.build().map_err(|e| error_chain(&e))
+    Ok(builder)
 }
 
 static CLIENTS: [LazyLock<reqwest::Client>; 4] = [
@@ -339,6 +364,7 @@ fn build(req: &Req, read: ReadFile) -> Result<reqwest::Request, String> {
         }
         | Auth::OAuth2 {}
         | Auth::Digest {}
+        | Auth::Ntlm {}
         | Auth::Inherit {}
         | Auth::None => {}
     }
@@ -530,10 +556,10 @@ fn new_boundary(parts: &[Part]) -> String {
 pub async fn send(req: Req) -> Result<Res, String> {
     let begin = Instant::now();
     let request = build(&req, &read_from_disk)?;
-    let client = if req.settings.network.is_empty() {
-        client_for(&req.settings).clone()
-    } else {
-        network_client(&req.settings)?
+    let client = match &req.connection {
+        Some(name) => kept_client(name, &req.settings)?,
+        None if req.settings.network.is_empty() => client_for(&req.settings).clone(),
+        None => network_builder(&req.settings)?.build().map_err(|e| error_chain(&e))?,
     };
     let secs = req.settings.timeout_secs;
     // A timeout says so, with what to change; anything else shows the whole chain of causes.
@@ -665,6 +691,7 @@ mod tests {
             auth: Auth::None,
             settings: Settings::default(),
             id: None,
+            connection: None,
         }
     }
 
@@ -1178,6 +1205,36 @@ mod tests {
             }
         });
         addr
+    }
+
+    #[test]
+    fn sends_with_one_connection_name_share_a_connection_even_through_a_proxy() {
+        // One connection is accepted, and both requests have to arrive on it.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            for _ in 0..2 {
+                let (mut raw, mut buf) = (Vec::new(), [0; 1024]);
+                while !raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = stream.read(&mut buf).unwrap();
+                    assert!(n > 0, "the connection was closed between the two sends");
+                    raw.extend_from_slice(&buf[..n]);
+                }
+                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").unwrap();
+            }
+        });
+        // A proxy makes a client for every send, so without the name the second would connect again.
+        for _ in 0..2 {
+            tauri::async_runtime::block_on(send(Req {
+                settings: through(&format!(r#"{{"proxy":"{addr}"}}"#)),
+                connection: Some("handshake".into()),
+                ..req("GET", "http://example.invalid/a", "", "none", "", "")
+            }))
+            .unwrap();
+        }
+        server.join().unwrap();
     }
 
     /// Accepts one connection and says nothing for `secs` seconds, like a server that never answers.

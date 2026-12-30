@@ -433,6 +433,11 @@ export function Editor({
             curl (<code>--digest -u name:password</code>) and Python's <code>requests</code> (<code>HTTPDigestAuth</code>) do the second step for you.
           </p>
         )}
+        {codeOpen && effectiveAuth.type === "ntlm" && (
+          <p className="hint">
+            NTLM is worked out from the server's reply, so these snippets show the request without it. curl does it with <code>--ntlm -u name:password</code>.
+          </p>
+        )}
         {codeOpen && <CodePanel req={sendable} />}
 
         <section>

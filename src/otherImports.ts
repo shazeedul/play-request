@@ -96,6 +96,7 @@ function insomniaRequest(r: J, unsupported: Set<string>, notes: Map<string, numb
   let auth: Auth = { type: "none" };
   if (type === "bearer") auth = { type: "bearer", token: s("token") };
   else if (type === "basic" || type === "digest") auth = { type, username: s("username"), password: s("password") };
+  else if (type === "ntlm") auth = { type, username: s("username"), password: s("password"), domain: "", workstation: "" };
   else if (type === "apikey") auth = { type: "apiKey", key: s("key"), value: s("value"), in: a.addTo === "queryParams" ? "query" : "header" };
   else if (type && type !== "none") unsupported.add(type);
 

@@ -18,6 +18,8 @@ export type Payload = {
   body: string;
   vars: string;
   auth?: unknown;
+  /** Sends that share this name go over one connection (NTLM answers a challenge that belongs to the connection). */
+  connection?: string;
   /** How to send it (timeout, redirects, certificate check). Not part of what is on the wire, so `prepareRequest` ignores it. */
   settings?: Partial<RequestSettings>;
 };
@@ -112,9 +114,9 @@ export function prepareRequest(p: Payload, readFile?: ReadFile): Prepared {
   if (isSigned(p.auth) || p.bodyType === "graphql") return prepareRequest(sign(p), readFile);
   const fill = (s: string) => resolveVars(s, p.vars);
   const auth: AuthFields = typeof p.auth === "object" && p.auth !== null ? (p.auth as AuthFields) : {};
-  // Digest has nothing to send until the server's challenge is known (digest.ts sends it again with the answer), and
+  // Digest and NTLM have nothing to send until the server's challenge is known (digest.ts, ntlm.ts send the answer), and
   // inherit has been replaced by the folder's or collection's auth before a request gets here; here both send nothing.
-  if (auth.type && !["none", "bearer", "basic", "apiKey", "oauth2", "digest", "inherit"].includes(auth.type)) throw new Error(`Unsupported auth type "${auth.type}".`);
+  if (auth.type && !["none", "bearer", "basic", "apiKey", "oauth2", "digest", "ntlm", "inherit"].includes(auth.type)) throw new Error(`Unsupported auth type "${auth.type}".`);
 
   let text = fill(p.url).trim();
   if (!/^https?:\/\//i.test(text)) text = "http://" + text; // like Postman: no scheme means http

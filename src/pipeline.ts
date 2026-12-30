@@ -1,5 +1,6 @@
 import type { ScriptContext, ScriptResponseData, ScriptResult, TestResult, LogLine } from "./scriptCore.ts";
 import { sendDigest } from "./digest.ts";
+import { sendNtlm } from "./ntlm.ts";
 import type { RunSaved } from "./runSaved.ts";
 import type { HostRequest } from "./scriptCore.ts";
 import { sendFollowing } from "./redirects.ts";
@@ -87,9 +88,11 @@ export async function sendWithScripts(a: {
     // variable whose value is {{$randomUUID}} works.
     const payload = fillAll({ ...fields, url: fillPath(fields.url, pathVars), auth, ...(settings ? { settings } : {}), vars: withLocals(vars, { ...data, ...local }) });
     const hop = (p: typeof payload) => sendFollowing(a.send, p, !a.digestHidden); // cookies, signing and redirects
-    res = await sendDigest(hop, payload, a.digestHidden); // Digest auth is a second send when the server asks; anything else is one
+    // Digest and NTLM are a second send when the server asks; anything else is one.
+    const ntlm = (auth as { type?: string } | null)?.type === "ntlm";
+    res = await (ntlm ? sendNtlm : sendDigest)(hop, payload, a.digestHidden);
   } catch (err) {
-    return { res: null, error: err instanceof Error ? err.message : String(err), out, vars, next }; // the engine rejects with text; Digest throws Errors
+    return { res: null, error: err instanceof Error ? err.message : String(err), out, vars, next }; // the engine rejects with text; Digest and NTLM throw Errors
   }
 
   for (const s of scripts("testScript", "Test script")) await runScript("test", s.source, s.label, res);

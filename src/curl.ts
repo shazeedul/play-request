@@ -133,6 +133,7 @@ export function parseCurl(source: string): CurlImport {
   let multipart = false;
   let auth = { type: "none" } as RequestFile["auth"];
   let digest = false; // --digest turns what --user gives into Digest instead of Basic
+  let ntlm = false; // and --ntlm into NTLM
   const settings: NonNullable<RequestFile["settings"]> = {};
   const positional: string[] = [];
   const headers: string[] = [];
@@ -198,6 +199,7 @@ export function parseCurl(source: string): CurlImport {
         break;
       }
       case "digest": digest = true; break;
+      case "ntlm": ntlm = true; break;
       case "oauth2-bearer": auth = { type: "bearer", token: v }; break;
       case "user-agent": headers.push(`User-Agent: ${v}`); break;
       case "referer": headers.push(`Referer: ${v}`); break;
@@ -234,6 +236,12 @@ export function parseCurl(source: string): CurlImport {
     } else positional.push(t);
   }
 
+  if (ntlm) {
+    if (auth.type === "basic") {
+      const [, domain = "", username] = /^(?:([^\\]*)\\)?([\s\S]*)$/.exec(auth.username)!; // curl takes DOMAIN\name
+      auth = { type: "ntlm", username, password: auth.password, domain, workstation: "" };
+    } else notes.push("--ntlm only does something with --user name:password, so it was left out.");
+  }
   if (digest) {
     if (auth.type === "basic") auth = { type: "digest", username: auth.username, password: auth.password };
     else notes.push("--digest only does something with --user name:password, so it was left out.");

@@ -225,8 +225,8 @@ editors shows every value as dots, for sharing your screen.
 
 ## Auth
 
-None, Bearer, Basic, **Digest**, API key and OAuth 2.0 (client credentials, authorization code with PKCE, refresh). Digest
-sends the request once without credentials and answers the server's 401 challenge (MD5 and SHA-256, qop auth). A request can
+None, Bearer, Basic, **Digest**, **NTLM**, API key and OAuth 2.0 (client credentials, authorization code with PKCE, refresh). Digest
+sends the request once without credentials and answers the server's 401 challenge (MD5 and SHA-256, qop auth). NTLM (version 2) sends twice over one connection; the web app needs the local agent for it. A request can
 **inherit** its auth: the nearest folder above it that sets one, else the collection. Change what a folder or the collection
 shares from the request's Auth tab ("Change the auth for the collection or a folder"); every request that inherits follows.
 

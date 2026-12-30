@@ -340,6 +340,8 @@ export function convertAuth(pm: unknown, unsupported: Map<string, number>, notes
       // The rest of what Postman keeps for Digest (realm, nonce, opaque...) comes from the server's challenge here.
       if (a.realm || a.nonce || a.opaque || a.clientNonce) notes.add("Digest auth takes the realm, nonce and opaque value from the server's challenge, so any set in Postman were left out.");
       return { type: "digest", username: a.username ?? "", password: a.password ?? "" };
+    case "ntlm":
+      return { type: "ntlm", username: a.username ?? "", password: a.password ?? "", domain: a.domain ?? "", workstation: a.workstation ?? "" };
     case "apikey":
       return { type: "apiKey", key: a.key ?? "", value: a.value ?? "", in: a.in === "query" ? "query" : "header" };
     case "awsv4":

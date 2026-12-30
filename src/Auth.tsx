@@ -9,6 +9,8 @@ export type Auth =
   | { type: "basic"; username: string; password: string }
   // Sent without credentials first; the server's 401 challenge is then answered with them (see digest.ts).
   | { type: "digest"; username: string; password: string }
+  // Two sends on one connection (see ntlm.ts).
+  | { type: "ntlm"; username: string; password: string; domain: string; workstation: string }
   | { type: "apiKey"; key: string; value: string; in: "header" | "query" }
   // Signed just before sending (see sign.ts).
   | { type: "awsv4"; accessKey: string; secretKey: string; region: string; service: string; sessionToken: string }
@@ -28,6 +30,7 @@ const BLANK: Record<Auth["type"], Auth> = {
   bearer: { type: "bearer", token: "" },
   basic: { type: "basic", username: "", password: "" },
   digest: { type: "digest", username: "", password: "" },
+  ntlm: { type: "ntlm", username: "", password: "", domain: "", workstation: "" },
   apiKey: { type: "apiKey", key: "", value: "", in: "header" },
   awsv4: { type: "awsv4", accessKey: "", secretKey: "", region: "us-east-1", service: "execute-api", sessionToken: "" },
   oauth1: { type: "oauth1", consumerKey: "", consumerSecret: "", token: "", tokenSecret: "", algorithm: "HMAC-SHA1" },
@@ -66,6 +69,7 @@ export function AuthEditor({ auth, onChange, vars, onToken, inheritable = true, 
           <option value="bearer">Bearer token</option>
           <option value="basic">Basic auth</option>
           <option value="digest">Digest auth</option>
+          <option value="ntlm">NTLM auth</option>
           <option value="apiKey">API key</option>
           <option value="oauth2">OAuth 2.0</option>
           <option value="awsv4">AWS Signature v4</option>
@@ -84,7 +88,7 @@ export function AuthEditor({ auth, onChange, vars, onToken, inheritable = true, 
           />
         )}
 
-        {(auth.type === "basic" || auth.type === "digest") && (
+        {(auth.type === "basic" || auth.type === "digest" || auth.type === "ntlm") && (
           <>
             <input
               aria-label="Username"
@@ -104,6 +108,24 @@ export function AuthEditor({ auth, onChange, vars, onToken, inheritable = true, 
             />
           </>
         )}
+
+        {auth.type === "ntlm" &&
+          (
+            [
+              ["domain", "Domain (optional)"],
+              ["workstation", "Workstation (optional)"],
+            ] as const
+          ).map(([field, label]) => (
+            <input
+              key={field}
+              aria-label={label}
+              placeholder={label}
+              autoComplete="off"
+              spellCheck={false}
+              value={auth[field]}
+              onChange={(e) => onChange({ ...auth, [field]: e.target.value })}
+            />
+          ))}
 
         {auth.type === "apiKey" && (
           <>
@@ -229,6 +251,12 @@ export function AuthEditor({ auth, onChange, vars, onToken, inheritable = true, 
         <p className="hint">
           The request is sent once without credentials; when the server answers 401 with a Digest challenge, it is sent again with the
           answer to it (MD5 and SHA-256, qop auth).
+        </p>
+      )}
+
+      {auth.type === "ntlm" && (
+        <p className="hint">
+          NTLMv2: the request is sent twice over one connection, answering the server's challenge. The web app needs the local agent for this.
         </p>
       )}
 
