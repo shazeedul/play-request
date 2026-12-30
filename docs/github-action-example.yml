@@ -1,5 +1,5 @@
 # Runs a collection on every push. Copy to .github/workflows/api-tests.yml in the repository that holds your collection,
-# and change the two paths. The command line comes from npm; put a version after the name (play-request@0.2.1) to pin it.
+# and change the two paths. The command line comes from npm; put a version after the name (play-request@0.2.2) to pin it.
 name: API tests
 
 on: [push]
