@@ -1,0 +1,38 @@
+# Tests the company server (server/) against MySQL 8. It runs when the server or this file changes, and by hand from the
+# Actions tab.
+name: Server
+
+on:
+  push:
+    paths: ["server/**", .github/workflows/server.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8
+        env:
+          # A throwaway password: the database exists only while this job runs.
+          MYSQL_ROOT_PASSWORD: throwaway-ci-password
+          MYSQL_DATABASE: play-request
+        ports: ["3306:3306"]
+        # Over TCP: while the image sets itself up, its temporary server answers only on the socket.
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pthrowaway-ci-password"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # The tests create a database each, so they need a user that may.
+      DATABASE_URL: mysql://root:throwaway-ci-password@127.0.0.1:3306/play-request
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: cargo test --manifest-path server/Cargo.toml

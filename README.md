@@ -71,6 +71,12 @@ recent Chrome asks once whether the page may reach a program on your own compute
 open while you use the web app. To build it without `pnpm`: `cargo build --release --bin play-request-agent` in
 `src-tauri/`.
 
+## Company server
+
+An optional server for a company's own accounts and teams. The web and desktop apps sign in to it under **Account**, and
+it can serve the web app. Nothing else in the app needs it, and it does not sync collections yet. To set it up, see
+[server/README.md](server/README.md).
+
 ## Command line
 
 Runs a collection without the app, for CI (Node 22.18+). The collection is a folder in the app's format, a Postman
