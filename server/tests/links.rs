@@ -1,7 +1,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{PUBLIC_URL, post};
+use common::{PUBLIC_URL, post, send};
 use play_request_server::accounts::{invite, normalize_email, reset, set_disabled};
 use play_request_server::{admin, tokens};
 use serde_json::{Value, json};
@@ -273,4 +273,65 @@ async fn admin_commands_print_links_the_app_can_open(db: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(admins, ["boss@x.test"]);
+}
+
+#[sqlx::test]
+async fn setting_a_password_lifts_the_lockout(db: MySqlPool) {
+    let token = invite(&db, "a@x.test", false).await.unwrap();
+    sqlx::query(
+        "UPDATE users SET failed_logins = 5, locked_until = UTC_TIMESTAMP() + INTERVAL 15 MINUTE",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let (status, _) = use_link(&db, &token, PASSWORD).await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (failed, unlocked): (u32, bool) =
+        sqlx::query_as("SELECT failed_logins, locked_until IS NULL FROM users")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!((failed, unlocked), (0, true));
+}
+
+#[sqlx::test]
+async fn a_bad_request_is_answered_like_any_other_error(db: MySqlPool) {
+    let token = invite(&db, "a@x.test", false).await.unwrap();
+    let path = format!("/api/links/{token}");
+    let json = Some("application/json");
+    let good = json!({ "password": PASSWORD }).to_string();
+    let invalid = error("The request is not valid.");
+
+    for (content_type, body, status) in [
+        (json, "{".to_string(), StatusCode::BAD_REQUEST),
+        (json, String::new(), StatusCode::BAD_REQUEST),
+        (json, "{}".to_string(), StatusCode::UNPROCESSABLE_ENTITY),
+        (
+            Some("text/plain"),
+            good.clone(),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+        (None, good.clone(), StatusCode::UNSUPPORTED_MEDIA_TYPE),
+    ] {
+        let answer = send(&db, &path, content_type, body.clone()).await;
+        assert_eq!(answer, (status, invalid.clone()), "{content_type:?} {body}");
+    }
+    assert_eq!(password_hash(&db, "a@x.test").await, None);
+}
+
+#[sqlx::test]
+async fn a_large_body_is_refused(db: MySqlPool) {
+    let token = invite(&db, "a@x.test", false).await.unwrap();
+
+    let answer = use_link(&db, &token, &"a".repeat(5000)).await;
+
+    assert_eq!(
+        answer,
+        (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            error("The request is too large.")
+        )
+    );
 }

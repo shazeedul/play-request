@@ -2,14 +2,14 @@
 //! Expiry is worked out by the database, in UTC.
 
 use argon2::{Argon2, PasswordHasher};
-use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
 use sqlx::{MySql, MySqlPool, Transaction};
+use tokio::sync::Semaphore;
 
 use crate::AppState;
-use crate::error::ApiError;
+use crate::error::{ApiError, ApiJson};
 use crate::tokens;
 
 /// The one spelling of an email: how it is stored, and how it is looked up.
@@ -133,7 +133,7 @@ pub(crate) struct NewPassword {
 pub(crate) async fn use_link(
     State(state): State<AppState>,
     Path(token): Path<String>,
-    Json(body): Json<NewPassword>,
+    ApiJson(body): ApiJson<NewPassword>,
 ) -> Result<StatusCode, ApiError> {
     let token_hash = tokens::hash(&token);
 
@@ -175,11 +175,14 @@ pub(crate) async fn use_link(
     if claimed != 1 {
         return Err(spent());
     }
-    sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
-        .bind(password_hash)
-        .bind(user)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET password_hash = ?, failed_logins = 0, locked_until = NULL \
+         WHERE id = ?",
+    )
+    .bind(password_hash)
+    .bind(user)
+    .execute(&mut *tx)
+    .await?;
     // A new password leaves nothing from before it: no other link, no open session.
     sqlx::query("UPDATE links SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL")
         .bind(user)
@@ -189,6 +192,25 @@ pub(crate) async fn use_link(
     tx.commit().await?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Password hashes worked on at once: each takes a core and about 19 MiB.
+pub(crate) const PASSWORD_JOBS: usize = 2;
+static PASSWORD_SLOTS: Semaphore = Semaphore::const_new(PASSWORD_JOBS);
+
+/// Runs argon2 work off the threads that answer requests, a few jobs at a time.
+/// Sign-in shares this limit.
+pub(crate) async fn password_work<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ApiError> {
+    let slot = PASSWORD_SLOTS.acquire().await.map_err(ApiError::internal)?;
+    // The job keeps its slot to the end, even if the request is dropped.
+    tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        work()
+    })
+    .await
+    .map_err(ApiError::internal)
 }
 
 fn spent() -> ApiError {
@@ -206,12 +228,40 @@ async fn hash_password(password: String) -> Result<String, ApiError> {
             "Use a password of 12 to 128 characters.",
         ));
     }
-    tokio::task::spawn_blocking(move || {
+    password_work(move || {
         Argon2::default()
             .hash_password(password.as_bytes())
             .map(|hash| hash.to_string())
     })
-    .await
-    .map_err(ApiError::internal)?
+    .await?
     .map_err(ApiError::internal)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn only_a_few_passwords_are_worked_on_at_once() {
+        static RUNNING: AtomicUsize = AtomicUsize::new(0);
+        static MOST: AtomicUsize = AtomicUsize::new(0);
+
+        let jobs: Vec<_> = (0..8)
+            .map(|_| {
+                tokio::spawn(password_work(|| {
+                    MOST.fetch_max(RUNNING.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(50));
+                    RUNNING.fetch_sub(1, Ordering::SeqCst);
+                }))
+            })
+            .collect();
+        for job in jobs {
+            job.await.unwrap().unwrap();
+        }
+
+        assert_eq!(MOST.load(Ordering::SeqCst), PASSWORD_JOBS);
+    }
 }

@@ -28,10 +28,21 @@ pub fn server(db: &MySqlPool) -> Router {
 
 /// The answer's status and body; a body that isn't JSON reads as `null`.
 pub async fn post(db: &MySqlPool, path: &str, body: Value) -> (StatusCode, Value) {
-    let request = Request::post(path)
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(body.to_string()))
-        .unwrap();
+    send(db, path, Some("application/json"), body.to_string()).await
+}
+
+/// Like `post`, with any body and content type.
+pub async fn send(
+    db: &MySqlPool,
+    path: &str,
+    content_type: Option<&str>,
+    body: String,
+) -> (StatusCode, Value) {
+    let mut request = Request::post(path);
+    if let Some(content_type) = content_type {
+        request = request.header(header::CONTENT_TYPE, content_type);
+    }
+    let request = request.body(Body::from(body)).unwrap();
     let response = server(db).oneshot(request).await.unwrap();
 
     let status = response.status();

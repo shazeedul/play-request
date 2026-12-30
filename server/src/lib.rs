@@ -6,6 +6,7 @@ pub mod tokens;
 
 use std::sync::Arc;
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
@@ -22,11 +23,15 @@ pub struct AppState {
     pub config: Arc<Config>,
 }
 
+/// Every request of this API is small.
+const BODY_LIMIT: usize = 4 * 1024;
+
 /// The server's routes.
 pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/links/{token}", post(accounts::use_link))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .with_state(state)
 }
 
