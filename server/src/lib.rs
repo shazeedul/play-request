@@ -3,6 +3,7 @@ pub mod admin;
 pub mod config;
 pub mod error;
 pub mod sessions;
+pub mod teams;
 pub mod tokens;
 
 use std::sync::Arc;

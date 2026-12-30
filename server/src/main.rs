@@ -3,11 +3,11 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use play_request_server::config::Config;
-use play_request_server::{AppState, MIGRATOR, admin, app};
+use play_request_server::{AppState, MIGRATOR, admin, app, teams};
 use sqlx::MySqlPool;
 use tokio::net::TcpListener;
 
-const USAGE: &str = "usage: play-request-server <migrate|serve|admin>";
+const USAGE: &str = "usage: play-request-server <migrate|serve|admin|team>";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -26,6 +26,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
         Some("migrate") => MIGRATOR.run(&connect().await?).await?,
         Some("serve") => serve().await?,
         Some("admin") => administer(&args[1..]).await?,
+        Some("team") => manage_teams(&args[1..]).await?,
         _ => return Err(USAGE.into()),
     }
     Ok(())
@@ -39,6 +40,15 @@ async fn administer(args: &[String]) -> Result<(), Box<dyn Error>> {
     let db = connect().await?;
     if let Some(link) = admin::run(&db, &config.public_url, command, email).await? {
         println!("{link}");
+    }
+    Ok(())
+}
+
+async fn manage_teams(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let command = teams::Command::parse(args)?;
+    let printed = command.run(&connect().await?).await?;
+    if !printed.is_empty() {
+        println!("{printed}");
     }
     Ok(())
 }

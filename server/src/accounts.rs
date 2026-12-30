@@ -90,7 +90,7 @@ pub async fn set_disabled(db: &MySqlPool, email: &str, disabled: bool) -> Result
     Ok(())
 }
 
-async fn user_id(db: &MySqlPool, email: &str) -> Result<u64, ApiError> {
+pub(crate) async fn user_id(db: &MySqlPool, email: &str) -> Result<u64, ApiError> {
     sqlx::query_scalar("SELECT id FROM users WHERE email = ?")
         .bind(normalize_email(email)?)
         .fetch_optional(db)
