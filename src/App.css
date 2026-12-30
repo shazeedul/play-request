@@ -978,6 +978,22 @@ code {
   margin-top: 4px;
 }
 
+/* Signing in: the fields one above another */
+.agent label {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+
+.agent label input {
+  min-width: 0;
+}
+
+.agent ul {
+  margin: 6px 0;
+  padding-left: 16px;
+}
+
 /* Tabs: a line under the open one */
 nav {
   display: flex;

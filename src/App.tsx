@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { host, agent } from "./host";
+import { AccountPanel } from "./AccountPanel";
+import { LinkPanel } from "./LinkPanel";
 import { AgentPanel } from "./AgentPanel";
 import { DesktopAgentPanel } from "./DesktopAgentPanel";
 import { isFolderPath } from "./hostAgent";
@@ -320,6 +322,7 @@ function App() {
             <button type="button" onClick={() => (closeViews(), setNetwork(true))}>
               Proxy &amp; certificates
             </button>
+            <AccountPanel />
             {agent && <AgentPanel agent={agent} />}
             {!host.platform.web && <DesktopAgentPanel />}
           </>
@@ -363,6 +366,7 @@ function App() {
       )}
       {/* The editors stay mounted (just hidden) while another panel is open, so nothing in them is lost. */}
       <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || realtime || network}>
+        {host.platform.web && <LinkPanel />}
         <EnvironmentBar
           state={envState}
           setState={setEnvState}

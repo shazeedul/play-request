@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { linkFrom, Offline, serverUrl, signIn, SignedOut, signOut, useLink, whoAmI } from "./account.ts";
+import { checkSession, linkFrom, Offline, serverUrl, signIn, SignedOut, signOut, startServer, useLink, whoAmI } from "./account.ts";
 
 const server = "https://api.example.com";
 
@@ -164,4 +164,69 @@ test("a connection dropped while the answer arrives is offline", async () => {
 
 test("a link counts as used only on 204", async () => {
   await assert.rejects(useLink(server, "abc", "a long password", answers(200, "<!doctype html>").fake), /like a Play Request server/);
+});
+
+test("the server address starts as the last one used", () => {
+  assert.equal(startServer("https://saved.example.com", true, "https://web.example.com"), "https://saved.example.com");
+});
+
+test("with none saved, the web app served over https or from this computer starts with its own address", () => {
+  assert.equal(startServer(null, true, "https://web.example.com"), "https://web.example.com");
+  assert.equal(startServer(null, true, "http://localhost:8787"), "http://localhost:8787");
+  assert.equal(startServer(null, true, "http://web.example.com"), "");
+  // The desktop app's own page is not a server.
+  assert.equal(startServer(null, false, "tauri://localhost"), "");
+  assert.equal(startServer(null, false, "http://localhost:1420"), "");
+});
+
+/** Token storage as the host gives it. */
+function keeps(token: string | null) {
+  const store = {
+    token,
+    sessionToken: async () => store.token,
+    saveSessionToken: async (next: string | null) => void (store.token = next),
+  };
+  return store;
+}
+const me = { user: { id: 1, email: "a@b.c", isAdmin: false }, teams: [] };
+
+test("with no token nobody is signed in, and the server is not asked", async () => {
+  const { fake, asked } = answers(200, me);
+  assert.deepEqual(await checkSession(server, keeps(null), fake), { kind: "out" });
+  assert.equal(asked.length, 0);
+});
+
+test("a good token is signed in", async () => {
+  assert.deepEqual(await checkSession(server, keeps("t"), answers(200, me).fake), { kind: "in", me });
+});
+
+test("a session that is over drops the token", async () => {
+  const store = keeps("t");
+  assert.deepEqual(await checkSession(server, store, answers(401).fake), { kind: "out" });
+  assert.equal(store.token, null);
+});
+
+test("a late answer about an old token does not drop a newer one", async () => {
+  const store = keeps("old");
+  const slow: typeof fetch = async () => {
+    store.token = "new";
+    return new Response(null, { status: 401 });
+  };
+  await checkSession(server, store, slow);
+  assert.equal(store.token, "new");
+});
+
+test("an unreachable server keeps the token and is offline", async () => {
+  const store = keeps("t");
+  assert.deepEqual(await checkSession(server, store, unreachable), { kind: "offline" });
+  assert.equal(store.token, "t");
+});
+
+test("any other failure keeps the token and says why", async () => {
+  const store = keeps("t");
+  assert.deepEqual(await checkSession(server, store, answers(200, "<html>").fake), {
+    kind: "error",
+    message: "That address did not answer like a Play Request server.",
+  });
+  assert.equal(store.token, "t");
 });

@@ -123,3 +123,41 @@ export function linkFrom(hash: string): { kind: "invite" | "reset"; token: strin
   const found = /^#(invite|reset)=([\w-]+)$/.exec(hash);
   return found && { kind: found[1] as "invite" | "reset", token: found[2] };
 }
+
+/**
+ * What the server address field starts with: the one last signed in to, else the web app's own address when that is one the
+ * app may send a password to (the server serves the web app). The desktop app's page is not a server.
+ */
+export function startServer(saved: string | null, web: boolean, origin: string): string {
+  if (saved !== null) return saved;
+  if (!web) return "";
+  try {
+    return serverUrl(origin);
+  } catch {
+    return "";
+  }
+}
+
+/** Where the session stands. Only `out` shows the sign-in form: in every other case the token is kept. */
+export type Session = { kind: "out" } | { kind: "in"; me: Me } | { kind: "offline" } | { kind: "error"; message: string };
+
+type TokenStore = { sessionToken(): Promise<string | null>; saveSessionToken(token: string | null): Promise<void> };
+
+/** Asks the server who the kept token signs in, and drops a token whose session is over. */
+export async function checkSession(server: string, store: TokenStore, fetch = browserFetch): Promise<Session> {
+  try {
+    const token = await store.sessionToken();
+    if (!token) return { kind: "out" };
+    try {
+      return { kind: "in", me: await whoAmI(server, token, fetch) };
+    } catch (e) {
+      if (!(e instanceof SignedOut)) throw e;
+      // Signing in again while this answer was on its way has stored a new token, which stays.
+      if ((await store.sessionToken()) === token) await store.saveSessionToken(null);
+      return { kind: "out" };
+    }
+  } catch (e) {
+    if (e instanceof Offline) return { kind: "offline" };
+    return { kind: "error", message: e instanceof Error ? e.message : String(e) };
+  }
+}

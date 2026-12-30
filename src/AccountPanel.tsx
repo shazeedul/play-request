@@ -1,0 +1,127 @@
+import { useEffect, useRef, useState } from "react";
+import { checkSession, serverUrl, signIn, signOut, startServer, type Session } from "./account";
+import { host } from "./host";
+
+const SERVER = "server";
+
+const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Signing in to the company server. Optional: nothing else in the app depends on it. */
+export function AccountPanel() {
+  const [server, setServer] = useState(() => startServer(localStorage.getItem(SERVER), host.platform.web, location.origin));
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [session, setSession] = useState<Session | null>(null); // null until the first answer
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0); // an answer that a later question or action overtook is ignored
+
+  async function check() {
+    const ask = ++latest.current;
+    const next = await checkSession(server, host);
+    if (ask === latest.current) setSession(next);
+  }
+
+  useEffect(() => {
+    void check();
+  }, []);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    latest.current++;
+    setBusy(true);
+    setError("");
+    try {
+      const url = serverUrl(server);
+      await host.saveSessionToken(await signIn(url, email, password));
+      localStorage.setItem(SERVER, url);
+      setServer(url);
+      setPassword("");
+      const ask = ++latest.current;
+      const next = await checkSession(url, host);
+      if (ask === latest.current) setSession(next);
+    } catch (err) {
+      setError(words(err));
+    }
+    setBusy(false);
+  }
+
+  async function leave() {
+    latest.current++;
+    setBusy(true);
+    setError("");
+    try {
+      const token = await host.sessionToken();
+      if (token) await signOut(server, token);
+    } catch (err) {
+      // A server that refuses, or an address that is gone, must not keep this computer signed in.
+      setError(words(err));
+    }
+    try {
+      await host.saveSessionToken(null);
+      setSession({ kind: "out" });
+    } catch (err) {
+      setError(words(err));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <details className="agent" onToggle={(e) => e.currentTarget.open && !busy && void check()}>
+      <summary>Account</summary>
+      {session?.kind === "out" && (
+        <form onSubmit={submit}>
+          <label>
+            Server
+            <input value={server} spellCheck={false} autoCapitalize="off" onChange={(e) => setServer(e.target.value)} />
+          </label>
+          <label>
+            Email
+            <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+          <label>
+            Password
+            <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          <button type="submit" disabled={busy}>
+            Sign in
+          </button>
+        </form>
+      )}
+      {session?.kind === "in" && (
+        <>
+          <p className="hint" role="status">
+            {session.me.user.email}
+          </p>
+          <ul>
+            {session.me.teams.map((t) => (
+              <li key={t.id}>
+                {t.name}: {t.role}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {session?.kind === "offline" && (
+        <p className="warn" role="status">
+          Offline. You are still signed in.
+        </p>
+      )}
+      {session?.kind === "error" && (
+        <p className="error" role="alert">
+          {session.message}
+        </p>
+      )}
+      {session && session.kind !== "out" && (
+        <button type="button" disabled={busy} onClick={leave}>
+          Sign out
+        </button>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </details>
+  );
+}
