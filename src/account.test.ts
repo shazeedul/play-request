@@ -108,3 +108,60 @@ test("linkFrom reads an invite or reset link", () => {
   assert.equal(linkFrom("#invite=../me"), null);
   assert.equal(linkFrom(""), null);
 });
+
+test("a mistyped scheme is not read as a host name", () => {
+  for (const typed of ["http:/example.com", "https//example.com", "http//localhost:8787", "https:\\\\example.com", "ftp:/x", "https://https//example.com"])
+    assert.throws(() => serverUrl(typed), /is not a server address/, typed);
+  assert.equal(serverUrl("example.com//x"), "https://example.com");
+  assert.equal(serverUrl("httpbin.example.com"), "https://httpbin.example.com");
+});
+
+test("no call follows a redirect, which could resend the password over plain http", async () => {
+  const { fake, asked } = answers(204);
+  await useLink(server, "abc", "a long password", fake);
+  await signOut(server, "t1", fake);
+  await assert.rejects(signIn(server, "a@b.c", "x", fake));
+  await assert.rejects(whoAmI(server, "t1", fake));
+  assert.deepEqual(asked.map((a) => a.init.redirect), ["error", "error", "error", "error"]);
+});
+
+/** A fetch whose server goes quiet, before the headers or partway through the body, until the call is aborted. */
+const hangs =
+  (when: "headers" | "body", status = 200): typeof fetch =>
+  async (_input, init) => {
+    const signal = init!.signal!;
+    if (when === "headers") return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    const body = new ReadableStream({ start: (c) => signal.addEventListener("abort", () => c.error(signal.reason)) });
+    return new Response(body, { status });
+  };
+
+test("every call gives up after 10 seconds and counts as offline", async (t) => {
+  const limits: number[] = [];
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    limits.push(ms);
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(new DOMException("timed out", "TimeoutError")), 5);
+    return stop.signal;
+  });
+  for (const when of ["headers", "body"] as const) {
+    await assert.rejects(signIn(server, "a@b.c", "x", hangs(when)), Offline, when);
+    await assert.rejects(whoAmI(server, "t1", hangs(when)), Offline, when);
+  }
+  await assert.rejects(signIn(server, "a@b.c", "x", hangs("body", 401)), Offline);
+  await assert.rejects(useLink(server, "abc", "a long password", hangs("headers")), Offline);
+  await assert.rejects(useLink(server, "abc", "a long password", hangs("body", 410)), Offline);
+  await signOut(server, "t1", hangs("headers"));
+  await signOut(server, "t1", hangs("body", 403));
+  assert.deepEqual(limits, Array(9).fill(10_000));
+});
+
+test("a connection dropped while the answer arrives is offline", async () => {
+  const dropped: typeof fetch = async () =>
+    new Response(new ReadableStream({ start: (c) => c.error(new TypeError("terminated")) }), { status: 200 });
+  await assert.rejects(whoAmI(server, "t1", dropped), Offline);
+  await assert.rejects(signIn(server, "a@b.c", "x", dropped), Offline);
+});
+
+test("a link counts as used only on 204", async () => {
+  await assert.rejects(useLink(server, "abc", "a long password", answers(200, "<!doctype html>").fake), /like a Play Request server/);
+});

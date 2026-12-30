@@ -16,17 +16,25 @@ export class Offline extends Error {
 }
 
 const NOT_OURS = "That address did not answer like a Play Request server.";
+const UNREACHABLE = "The server cannot be reached.";
+
+/** How long one call may take, reading the answer included. */
+const TIMEOUT_MS = 10_000;
 
 /** The origin of a typed server address. Plain http is only for this computer: the password would be readable on the way. */
 export function serverUrl(typed: string): string {
   const text = typed.trim();
   if (!text) throw new Error("Enter the server address.");
+  const wrong = `"${text}" is not a server address.`;
+  const hasScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(text);
   let url: URL;
   try {
-    url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    url = new URL(hasScheme ? text : `https://${text}`);
   } catch {
-    throw new Error(`"${text}" is not a server address.`);
+    throw new Error(wrong);
   }
+  // A mistyped scheme ("https//example.com", "ftp:/x") would otherwise be read as the host's name.
+  if (url.hostname === "http" || url.hostname === "https" || (!hasScheme && /^[^/]*:\//.test(text))) throw new Error(wrong);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && local))
     throw new Error("The server address must start with https:// (http:// works only for localhost).");
@@ -42,25 +50,42 @@ async function call(send: typeof fetch, server: string, path: string, token?: st
   if (body) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
-    res = await send(url, { method: path === "me" ? "GET" : "POST", headers, body: body && JSON.stringify(body) });
+    res = await send(url, {
+      method: path === "me" ? "GET" : "POST",
+      headers,
+      body: body && JSON.stringify(body),
+      // A redirect to http:// would send the password or token again, readable on the way.
+      redirect: "error",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
   } catch {
-    throw new Offline("The server cannot be reached.");
+    throw new Offline(UNREACHABLE);
   }
   if (res.status >= 500) throw new Offline(`The server is not working right now (${res.status}).`);
   return res;
 }
 
+/** The answer's JSON, or undefined when it is something else. An answer that stops arriving is Offline. */
+async function read(res: Response): Promise<any> {
+  try {
+    return await res.json();
+  } catch (e) {
+    if (e instanceof SyntaxError) return undefined;
+    throw new Offline(UNREACHABLE);
+  }
+}
+
 /** The server's own words for a refusal. */
 async function refusal(res: Response): Promise<string> {
-  const body = await res.json().catch(() => null);
+  const body = await read(res);
   return typeof body?.error === "string" ? body.error : `The server answered ${res.status}.`;
 }
 
 async function json(res: Response): Promise<any> {
   if (!res.ok) throw new Error(await refusal(res));
-  return res.json().catch(() => {
-    throw new Error(NOT_OURS);
-  });
+  const body = await read(res);
+  if (body === undefined) throw new Error(NOT_OURS);
+  return body;
 }
 
 export async function signIn(server: string, email: string, password: string, fetch = browserFetch): Promise<string> {
@@ -71,14 +96,12 @@ export async function signIn(server: string, email: string, password: string, fe
 
 /** Ends the session on the server. An unreachable server does not stop signing out: the session ends there by itself. */
 export async function signOut(server: string, token: string, fetch = browserFetch): Promise<void> {
-  let res: Response;
   try {
-    res = await call(fetch, server, "logout", token);
+    const res = await call(fetch, server, "logout", token);
+    if (!res.ok && res.status !== 401) throw new Error(await refusal(res));
   } catch (e) {
-    if (e instanceof Offline) return;
-    throw e;
+    if (!(e instanceof Offline)) throw e;
   }
-  if (!res.ok && res.status !== 401) throw new Error(await refusal(res));
 }
 
 export async function whoAmI(server: string, token: string, fetch = browserFetch): Promise<Me> {
@@ -92,7 +115,7 @@ export async function whoAmI(server: string, token: string, fetch = browserFetch
 /** Sets the password through an invite or reset link. */
 export async function useLink(server: string, token: string, password: string, fetch = browserFetch): Promise<void> {
   const res = await call(fetch, server, `links/${encodeURIComponent(token)}`, undefined, { password });
-  if (!res.ok) throw new Error(await refusal(res));
+  if (res.status !== 204) throw new Error(res.ok ? NOT_OURS : await refusal(res));
 }
 
 /** The invite or reset link in the page's address, as the server's commands print it. */
