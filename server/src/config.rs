@@ -20,23 +20,39 @@ impl Config {
             .parse()
             .map_err(|_| format!("LISTEN is not an address and port: {listen}"))?;
         let public_url = var("PUBLIC_URL").unwrap_or_else(|| "http://localhost:8787".into());
-        let allowed_origins = var("ALLOWED_ORIGINS").unwrap_or_default();
 
         Ok(Self {
             listen,
             public_url: public_url.trim_end_matches('/').into(),
             web_dir: var("WEB_DIR").map(PathBuf::from),
-            allowed_origins: allowed_origins
-                .split(',')
-                .map(str::trim)
-                .filter(|origin| !origin.is_empty())
-                .map(String::from)
-                .collect(),
+            allowed_origins: origins(&var("ALLOWED_ORIGINS").unwrap_or_default()),
         })
     }
+}
+
+/// The entries of a comma-separated list of origins, as a browser sends them.
+fn origins(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(|origin| origin.trim().trim_end_matches('/'))
+        .filter(|origin| !origin.is_empty())
+        .map(String::from)
+        .collect()
 }
 
 /// An environment variable; one set to nothing counts as unset.
 fn var(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn origins_are_listed_without_spaces_or_trailing_slashes() {
+        assert_eq!(
+            origins(" https://a.test/, https://b.test ,,"),
+            ["https://a.test", "https://b.test"]
+        );
+    }
 }
