@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-30, after the 0.2.2 release: CLI on npm, agent published (`agent-v0.2.2`), desktop installers built as a draft release (`v0.2.2`) to publish by hand. P1-R is still open.
+**Last updated:** 2026-12-30, after the desktop app started on Linux and macOS in GitHub Actions. P1-R is left open for signing.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -97,7 +97,7 @@ Earlier runs, from before this one: 46 Rust tests and 278 TypeScript tests pass,
 | P1-G | Scripting | Done | — |
 | P1-M | Code generation | Done | — |
 | P1-N | Import and export | Done | — |
-| P1-R | Platform | Open | macOS builds are set to ad-hoc signing (no certificate; not yet built on macOS). Left: run the macOS and Linux installers; Developer ID signing and notarization on macOS, a Windows certificate |
+| P1-R | Platform | Open | Started 2026-12-30 in GitHub Actions (`desktop-launch.yml`): the Linux `.deb` and `.AppImage` (Ubuntu 22.04, virtual screen) and the macOS `.dmg` (Apple silicon, ad-hoc signed) install, start and draw the window. Only the window was checked, not its features; `.rpm` and Intel Macs not tried. Left: Developer ID signing and notarization on macOS, a Windows certificate |
 | P1-H | Host interface | Done | — |
 | P1-W | Web alpha | Done | Built. A real collection (BSTI-API, 7 read-only requests, base `https://bsti-api.test`) ran on web and desktop, 7 of 7 `200 OK` each (2026-12-29). Its 236 requests that write or need a token were not run |
 
@@ -155,7 +155,7 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 | Order | Task | From |
 |---|---|---|
 | 6 | Check against real things: a collection of your own with sign-in and scripts | P1-W |
-| 7 | Run the macOS and Linux installers; signing | P1-R |
+| 7 | Signing: an Apple Developer ID with notarization, and a Windows certificate | P1-R |
 | 8 | Try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
 
 The order is a suggestion; change it when priorities change.
