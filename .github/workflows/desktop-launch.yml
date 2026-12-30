@@ -31,7 +31,7 @@ jobs:
       - name: Linux libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev patchelf xvfb imagemagick tesseract-ocr
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev patchelf xvfb imagemagick tesseract-ocr xdotool
 
       - run: pnpm install --frozen-lockfile
 
@@ -41,28 +41,34 @@ jobs:
       - name: Install the .deb
         run: sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
 
+      # A virtual screen has no graphics card, so each app is also started with WebKit's accelerated drawing turned off:
+      # the notes then say whether an empty window is the app's fault or the screen's.
       - name: Start the app and read its window
         run: |
           cat > launch.sh <<'EOF'
-          set -e
           name=$1; shift
           "$@" > "$name.log" 2>&1 &
           app=$!
-          sleep 25
+          sleep 40
+          alive=no; kill -0 $app 2>/dev/null && alive=yes
           import -window root "$name.png"
           convert "$name.png" -resize 200% big.png
-          tesseract big.png stdout > "$name.txt"
+          tesseract big.png stdout > "$name.txt" 2>/dev/null
+          echo "::notice title=$name::running: $alive; colours: $(identify -format '%k' "$name.png"); windows: $(xdotool search --onlyvisible --name . getwindowname %@ 2>/dev/null | tr '\n' ',')"
           echo "::notice title=$name window::$(tr '\n' ' ' < "$name.txt" | tr -s ' ' | head -c 1500)"
           echo "::notice title=$name log::$(tr '\n' ' ' < "$name.log" | tail -c 800)"
-          kill -0 $app
-          kill $app
-          wait $app || true
-          grep -qi "request" "$name.txt"
-          grep -qi "collection" "$name.txt"
+          kill $app 2>/dev/null
+          wait $app 2>/dev/null
+          [ $alive = yes ] && grep -qi "request" "$name.txt" && grep -qi "collection" "$name.txt"
           EOF
-          xvfb-run -a -s "-screen 0 1400x900x24" bash launch.sh deb play-request
           appimage=$(ls "$PWD"/src-tauri/target/release/bundle/appimage/*.AppImage)
-          xvfb-run -a -s "-screen 0 1400x900x24" bash launch.sh appimage env APPIMAGE_EXTRACT_AND_RUN=1 "$appimage"
+          try() { xvfb-run -a -s "-screen 0 1400x900x24" bash launch.sh "$@"; }
+          failed=0
+          try deb play-request || failed=1
+          try deb-no-dmabuf env WEBKIT_DISABLE_DMABUF_RENDERER=1 play-request || true
+          try deb-no-compositing env WEBKIT_DISABLE_COMPOSITING_MODE=1 play-request || true
+          try appimage env APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" || failed=1
+          exit $failed
 
       - uses: actions/upload-artifact@v4
         if: always()
