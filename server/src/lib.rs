@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod admin;
 pub mod config;
 pub mod error;
+pub mod sessions;
 pub mod tokens;
 
 use std::sync::Arc;
@@ -31,6 +32,9 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/links/{token}", post(accounts::use_link))
+        .route("/api/login", post(sessions::login))
+        .route("/api/logout", post(sessions::logout))
+        .route("/api/me", get(sessions::me))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .with_state(state)
 }
