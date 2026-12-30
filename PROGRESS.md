@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-30, after the proxy and mTLS check.
+**Last updated:** 2026-12-30, after the GraphQL check.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -112,7 +112,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 | P2-1 | Scripting depth | Done | Checked 2026-12-30 with one folder collection in the command line and the desktop runner: collection, folder and request scripts in order, `setNextRequest`, `runRequest`, ajv, cheerio, moment, xml2js, lodash, crypto-js, uuid and chai, 14 of 14 tests in both; every snippet runs in the sandbox and the snippets menu adds one. `pm` calls outside the ticket are still reported as not supported. Each script starts a fresh worker, about half a second each in the command line |
 | P2-2 | Collection runner | Done | Iterations, delay, data files, results, JUnit, JSON and HTML reports work, with errors listed apart. Save HTML report checked in the desktop app: cancel writes nothing, save writes the file |
 | P2-3 | Command line | In part | `run`, `request`, `lint` work. The desktop installers carry it as one script (`cli/` in the app folder; needs Node 22+), checked by unpacking the Windows `.msi` and by a test that runs the bundle on its own. Not checked: the `.exe` installer installed, macOS and Linux. Left: npm |
-| P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work, checked in the desktop app too. Left: check against a real GraphQL server |
+| P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work: checked 2026-12-30 against a public server (countries.trevorblades.com) in the command line, the web app and the desktop app (schema load, suggestions, error list, send with variables). Left: WebSocket and SSE in the desktop app |
 | P2-5 | Network | Done | Cookie jar works, also across redirects and with `pm.sendRequest` (redirects are followed in `src/redirects.ts`, except in the web app without the agent, where the browser does it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app, the agent and the command line. Checked 2026-12-30 against real servers, in the desktop app and the command line: mitmproxy 12.3.2 (HTTP, SOCKS5, password) and client.badssl.com (refused without the certificate, 200 with it, also through the proxy). Client keys with a passphrase are not supported. The web app without the agent uses the browser’s own |
 | P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0, JWT and NTLM (v2) work. NTLM sends twice over one connection (`ntlm.ts`; both engines keep that connection), matches the specification’s example, and was checked against a local test server from the desktop app, the web app with the agent and the command line. Left: check NTLM, SigV4 and OAuth 1.0 against real services |
 | P2-7 | More imports | Done | OpenAPI 3, HAR and Insomnia (v4, v5) import in the app. Checked: the public Petstore description (19 of 19 operations), a real HAR (97 of 98 entries, the WebSocket one skipped), and two public Insomnia exports on 2026-12-30: TrueLayer’s v5 YAML (71 of 71 requests) and a v4 Xero workspace (3 of 3, through the web app). That check led to OAuth 2.0, sub-environments and `{% … %}` template tags being imported. Insomnia scripts are not; values it read from other responses become variables to set |
@@ -155,7 +155,7 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 | Order | Task | From |
 |---|---|---|
 | 2 | Decide on `connect-src` for `ws:`, `wss:`, `http:`, `https:` in the desktop CSP, so WebSocket and SSE work there (it loosens the app’s security policy, so it waits for a yes) | P2-4 |
-| 6 | Check against real things: a collection of your own with sign-in and scripts, a GraphQL server, SigV4, OAuth 1.0, NTLM | P1-W, Phase 2 |
+| 6 | Check against real things: a collection of your own with sign-in and scripts, SigV4, OAuth 1.0, NTLM | P1-W, Phase 2 |
 | 7 | Run the macOS and Linux installers; signing | P1-R |
 | 8 | Try Open folder, offline use and a real OAuth sign-in in Chrome | Web v1 |
 | 9 | Ship the CLI in the desktop app and publish it to npm (needs an npm account; the package is marked private) | v1 |
