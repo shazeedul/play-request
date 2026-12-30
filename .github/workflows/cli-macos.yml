@@ -1,0 +1,76 @@
+# Checks the command line on macOS: the one inside the app from the .dmg, and the package on npm.
+# It runs when this file changes, and by hand from the Actions tab.
+name: macOS command line
+
+on:
+  push:
+    paths: [.github/workflows/cli-macos.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the .dmg
+        run: pnpm tauri build --bundles dmg
+
+      - name: Install the app from the .dmg
+        run: |
+          hdiutil attach src-tauri/target/release/bundle/dmg/*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP/dmg/play-request.app" /Applications/
+          hdiutil detach "$RUNNER_TEMP/dmg"
+
+      # The oldest Node the command line says it works with.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: A collection and a server to run it against
+        run: |
+          mkdir -p "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          cat > server.js <<'EOF'
+          require("http").createServer((q, r) => r.end(JSON.stringify({ path: q.url }))).listen(8896, "127.0.0.1");
+          EOF
+          cat > "my col.json" <<'EOF'
+          {"info":{"name":"t","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},"item":[{"name":"get","event":[{"listen":"test","script":{"exec":["pm.test('ok', () => pm.response.to.have.status(200));","pm.test('body', () => pm.expect(pm.response.json().path).to.eql('/hi'));"]}}],"request":{"method":"GET","url":"{{base}}/hi"}}]}
+          EOF
+          nohup node server.js > server.log 2>&1 &
+          sleep 1
+
+      - name: The installed command line
+        run: |
+          cd "$RUNNER_TEMP/try"
+          cli=/Applications/play-request.app/Contents/Resources/cli
+          for run in "node $cli/play-request.mjs" "$cli/play-request"; do
+            echo "== $run"
+            $run --version
+            $run lint "my col.json"
+            $run run "my col.json" --env-var base=http://127.0.0.1:8896 -r cli,junit,html
+            test -s play-request-results.xml && test -s play-request-results.html
+            # A request that fails ends with exit code 1.
+            code=0; $run run "my col.json" --env-var base=http://127.0.0.1:1 || code=$?
+            test "$code" = 1
+          done
+
+      - name: The package on npm
+        run: |
+          cd "$RUNNER_TEMP/try"
+          pnpm dlx play-request@latest run "my col.json" --env-var base=http://127.0.0.1:8896
