@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import pkg from "../package.json" with { type: "json" };
 import { htmlReport } from "../src/htmlReport.ts";
 import { runCollection, type Step } from "../src/runner.ts";
 import { oneLine } from "../src/vars.ts";
@@ -147,7 +148,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const { values, positionals } = args;
   if (values.help) return process.stdout.write(HELP), 0;
-  if (values.version) return process.stdout.write(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version + "\n"), 0;
+  if (values.version) return process.stdout.write(pkg.version + "\n"), 0;
   const [command, target, ...extra] = positionals;
   const via = readVia(values);
   const sendVia: Send = (p) => send(p, via);

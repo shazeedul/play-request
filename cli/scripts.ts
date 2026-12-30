@@ -7,6 +7,8 @@ import type { HostRequest, ScriptContext, ScriptResponseData, ScriptResult } fro
 import { withLocals } from "../src/vars.ts";
 
 const TIMEOUT_MS = 30_000;
+// This file as it is written, or bundled for the desktop installers (vite.cli.config.ts).
+const WORKER = import.meta.url.endsWith(".ts") ? "./script.worker.ts" : "./script.worker.mjs";
 
 const failed = (ctx: ScriptContext, error: string): ScriptResult => ({
   error, tests: [], logs: [], request: ctx.request, env: { set: {}, unset: [] }, local: ctx.local,
@@ -17,7 +19,7 @@ const failed = (ctx: ScriptContext, error: string): ScriptResult => ({
  * loop can be killed. Same message protocol as `runInWorker` in src/scripting.ts, which runs it in a browser worker.
  */
 function runInThread(source: string, ctx: ScriptContext, send: (req: HostRequest) => Promise<ScriptResponseData>): Promise<ScriptResult> {
-  const worker = new Worker(new URL("./script.worker.ts", import.meta.url));
+  const worker = new Worker(new URL(WORKER, import.meta.url));
   return new Promise((resolve) => {
     let over = false;
     const finish = (result: ScriptResult) => {

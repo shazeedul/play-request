@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc && tsc -p cli && vite build",
+    "build": "tsc && tsc -p cli && vite build && pnpm build:cli",
+    "build:cli": "vite build -c vite.cli.config.ts",
     "build:web": "tsc && vite build --mode web --outDir dist-web --emptyOutDir",
     "preview": "vite preview",
     "preview:web": "vite preview --outDir dist-web --port 4173 --strictPort",

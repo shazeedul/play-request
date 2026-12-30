@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-30, after NTLM auth was added.
+**Last updated:** 2026-12-30, after the command line was added to the desktop installers.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -79,7 +79,7 @@ A real Postman v2.1 export (17 requests in 6 folders, 18 saved examples, a file 
 
 Full application test (2026-12-28), one set of UI checks over Phase 1 and 2: desktop app 47 of 47, web app alone 39 of 39, web app with the local agent 39 of 39; the command line lint and run gave the expected results. Known gap seen: WebSocket and SSE are unavailable in the desktop app. Not covered: native file, folder and save dialogs; Collection 3.0 folder import through the picker; OAuth authorization code; offline install; the mock server through the agent; installers; real third-party services.
 
-Latest checks (2026-12-30): 328 TypeScript and 49 Rust tests pass; `pnpm build` and `pnpm build:web` are clean.
+Latest checks (2026-12-30): 329 TypeScript and 49 Rust tests pass; `pnpm build` and `pnpm build:web` are clean.
 
 Earlier checks (2026-12-27): 279 TypeScript and 46 Rust tests pass; `pnpm build`, `pnpm build:web` and `pnpm tauri build --debug --no-bundle` are clean. A 7-request, 13-test collection (env vars, OAuth 2.0 client credentials, folder auth, `pm.sendRequest`, lodash, crypto-js, uuid) gives 12 passes and the one planned failure in the desktop app and the web build; in the web build the same holds for its Collection 3.0 form and for both export formats imported again. Not covered: comparison with real Postman, the authorization code grant in this run, macOS and Linux. Known limits: `src/bsti_api.test.ts` (read a file from one Downloads folder) has been removed, leaving 278 TypeScript tests; the layout does not fit a phone-width window.
 
@@ -111,7 +111,7 @@ Built ahead of plan: the collection runner and the command-line runner (v1) and 
 |---|---|---|---|
 | P2-1 | Scripting depth | Done, to check | Folder and collection scripts and `setNextRequest` work. A snippets menu is under each script editor. ajv, cheerio, moment and xml2js can be required, and `runRequest` runs a saved request by name. Postman imports keep folder scripts on their folders. `runRequest` is tested from the command line, and can run any request of the collection when only a part of it is run. `pm` calls outside the ticket are still reported as not supported |
 | P2-2 | Collection runner | Done | Iterations, delay, data files, results, JUnit, JSON and HTML reports work, with errors listed apart. Save HTML report checked in the desktop app: cancel writes nothing, save writes the file |
-| P2-3 | Command line | In part | `run`, `request`, `lint` work. Left: npm, shipping it in the desktop app |
+| P2-3 | Command line | In part | `run`, `request`, `lint` work. The desktop installers carry it as one script (`cli/` in the app folder; needs Node 22+), checked by unpacking the Windows `.msi` and by a test that runs the bundle on its own. Not checked: the `.exe` installer installed, macOS and Linux. Left: npm |
 | P2-4 | Protocols | In part | WebSocket and SSE in the web app. Gap: blocked in the desktop app by its CSP (needs `connect-src` for ws, wss, http, https). GraphQL bodies with schema suggestions work, checked in the desktop app too. Left: check against a real GraphQL server |
 | P2-5 | Network | In part | Cookie jar works, also across redirects and with `pm.sendRequest` (redirects are followed in `src/redirects.ts`, except in the web app without the agent, where the browser does it). Proxy (HTTP, SOCKS5), custom CA and client certificates work in the desktop app and agent (engine tests; a proxy send checked in the desktop window) and in the command line (`--proxy`, `--ssl-*` options; tested against local proxy and mTLS servers). Not tried against a real proxy or mTLS server. The web app without the agent uses the browser's own. Left: check against a real proxy and mTLS server |
 | P2-6 | More auth types | In part | AWS SigV4, OAuth 1.0, JWT and NTLM (v2) work. NTLM sends twice over one connection (`ntlm.ts`; both engines keep that connection), matches the specification’s example, and was checked against a local test server from the desktop app, the web app with the agent and the command line. Left: check NTLM, SigV4 and OAuth 1.0 against real services |

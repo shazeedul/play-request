@@ -87,6 +87,16 @@ pnpm cli run ./my-collection --proxy http://127.0.0.1:8080 --ssl-extra-ca-certs 
 pnpm cli --help
 ```
 
+The desktop installers carry the command line too, as one script in the app's `cli` folder. It needs Node 22 or newer;
+nothing is added to your `PATH`.
+
+| Installed from | Run |
+|---|---|
+| Windows `.exe` | `& "$env:LOCALAPPDATA\play-request\cli\play-request.cmd" --help` |
+| Windows `.msi` | `& "$env:ProgramFiles\play-request\cli\play-request.cmd" --help` |
+| macOS | `node /Applications/play-request.app/Contents/Resources/cli/play-request.mjs --help` |
+| Linux `.deb`, `.rpm` | `node /usr/lib/play-request/cli/play-request.mjs --help` |
+
 The command line has its own proxy and certificate options (it doesn't read the app's settings or `HTTP_PROXY`):
 `--proxy` (`http://`, `socks5://`, `socks5h://`), `--no-proxy`, `--ssl-extra-ca-certs`, `--ssl-client-cert` and
 `--ssl-client-key`.

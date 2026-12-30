@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "identifier": "com.playrequest.client",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "pnpm build:cli && pnpm dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "pnpm build",
     "frontendDist": "../dist"
@@ -24,6 +24,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": { "../dist-cli/": "cli/" },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
