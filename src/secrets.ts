@@ -1,7 +1,7 @@
 // Spots passwords, keys and tokens typed straight into a collection file, where they would be committed or shared with
 // it. A `{{variable}}` keeps the value in an environment, outside the files, so it doesn't count.
 
-const SECRET_NAME = /auth|cookie|token|secret|passw|api[-_]?key|signature/i;
+export const SECRET_NAME = /auth|cookie|token|secret|passw|api[-_]?key|signature/i;
 /** Fields of an auth object that hold a secret. */
 const AUTH_FIELDS = ["token", "password", "clientSecret", "value", "secret", "secretKey", "sessionToken", "consumerSecret", "tokenSecret"];
 /** Shapes that are secrets wherever they are. */

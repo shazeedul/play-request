@@ -73,6 +73,9 @@ export type Host = {
   agentStart(port: number): Promise<AgentLink>;
   agentStop(): Promise<void>;
 
+  /** The key (base64) that seals secret environment values, from the OS keychain. Needs the engine. */
+  secretKey(): Promise<string>;
+
   /** `git status --porcelain --branch` of a collection folder, and a commit of its changes. Needs the engine. */
   gitStatus(root: string): Promise<string>;
   gitCommit(root: string, message: string): Promise<string>;

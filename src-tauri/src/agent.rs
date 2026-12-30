@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-use crate::{collections, git, http, mock, oauth};
+use crate::{collections, git, http, mock, oauth, vault};
 
 /// Where the agent listens unless told otherwise.
 pub const DEFAULT_PORT: u16 = 47831;
@@ -377,6 +377,7 @@ async fn dispatch(command: &str, body: &[u8]) -> Result<Value, String> {
             let a = args::<RootFolder>(body)?;
             value(collections::load_folder(a.root, a.folder))
         }
+        "secret_key" => value(vault::key(vault::SERVICE)),
         "git_status" => value(git::git_status(args::<Root>(body)?.root)),
         "git_commit" => {
             let a = args::<Commit>(body)?;

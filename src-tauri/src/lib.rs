@@ -4,6 +4,7 @@ pub mod git;
 pub mod http;
 pub mod mock;
 pub mod oauth;
+pub mod vault;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -29,6 +30,7 @@ pub fn run() {
             collections::delete_request,
             collections::load_folder,
             collections::save_folder,
+            vault::secret_key,
             git::git_status,
             git::git_commit,
             collections::write_text_file,

@@ -142,6 +142,9 @@ export function createWebHost(deps: Deps): Host {
     }),
     agentStop: async () => {},
 
+    secretKey: text(async () => {
+      throw needsDesktop("The OS keychain");
+    }),
     gitStatus: text(async () => {
       throw needsDesktop("Git");
     }),

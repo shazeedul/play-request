@@ -13,7 +13,8 @@ const camel = (s: string) => s.replace(/_(\w)/g, (_, c: string) => c.toUpperCase
 /** `#[tauri::command] pub fn name(a: T, b_c: U)` -> name -> ["a", "bC"] (Tauri turns camelCase arguments into snake_case parameters). */
 const commands = new Map<string, string[]>();
 for (const m of rust.matchAll(/#\[tauri::command\]\s*pub (?:async )?fn (\w+)\(([^)]*)\)/g)) {
-  commands.set(m[1], [...m[2].matchAll(/(\w+)\s*:/g)].map((p) => camel(p[1])).sort());
+  const args = m[2].replace(/\w+\s*:\s*tauri::AppHandle,?/g, ""); // Tauri hands that one in itself
+  commands.set(m[1], [...args.matchAll(/(\w+)\s*:/g)].map((p) => camel(p[1])).sort());
 }
 const registered = new Set(
   readFileSync(join(rustDir, "lib.rs"), "utf8")
@@ -57,6 +58,7 @@ test("every host call names a registered Rust command with exactly its parameter
   await host.oauthListen(1);
   await host.oauthWait("/cb", "s", 5);
   await host.oauthCancel();
+  await host.secretKey();
   await host.gitStatus("r");
   await host.gitCommit("r", "m");
   await host.mockStart({ routes: [], port: 0, cors: false, delayMs: 0 });

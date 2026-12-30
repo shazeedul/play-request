@@ -233,6 +233,11 @@ collection in Git: keep secrets in an environment), and Globals. Scripts write t
 The command line takes globals with `-g` and writes them back with `--export-globals`. **Hide values** under any of these
 editors shows every value as dots, for sharing your screen.
 
+Values of environments and globals whose name looks secret (token, password, secret, API key, auth, cookie, signature)
+are stored encrypted, with the key in the OS keychain (desktop app, and the web app with the local agent). The web app on
+its own keeps them unencrypted in the browser; values encrypted while the agent was connected need it to be read. The
+command line reads its environment files as they are, and an exported environment holds every value.
+
 ## Auth
 
 None, Bearer, Basic, **Digest**, **NTLM**, API key and OAuth 2.0 (client credentials, authorization code with PKCE, refresh). Digest

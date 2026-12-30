@@ -5,12 +5,65 @@ import { VarsEditor } from "./VarsEditor";
 import { fileSafe } from "./postman";
 import { toPostmanEnv } from "./postmanExport";
 import { host } from "./host";
+import { hasSecrets, isLocked, openVars, sealVars, valuesKey } from "./vault";
 import { foldersAbove, parseFolder, updateFolder } from "./inherit";
 
 export type Env = { name: string; vars: string };
 export type EnvState = { envs: Env[]; active: number };
 
 const KEY = "environments";
+
+let keyAsked: Promise<CryptoKey> | null = null;
+
+/** The key for secret values, from the OS keychain: null without the engine, or with why it can't be had. */
+/** `needed`: there is something to seal or open, so the keychain isn't touched by someone with no secrets. */
+function useValuesKey(needed: boolean) {
+  const [got, setGot] = useState<{ key: CryptoKey | null; error: string }>({ key: null, error: "" });
+  const engine = host.platform.engine;
+  useEffect(() => {
+    if (!engine || !needed) return;
+    let current = true;
+    keyAsked ??= host.secretKey().then(valuesKey);
+    keyAsked.then(
+      (key) => current && setGot({ key, error: "" }),
+      (err) => {
+        keyAsked = null;
+        if (current) setGot({ key: null, error: String(err) });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [engine, needed]);
+  return got;
+}
+
+/**
+ * Keeps `value` in localStorage with its secret-looking values sealed (vault.ts), and opens what it finds sealed. `map`
+ * applies a change to every variables text in it. Without a key, what was read is written back as it is.
+ */
+function useSealed<T>(value: T, set: (v: T) => void, map: (v: T, f: (vars: string) => Promise<string>) => Promise<T>, write: (v: T) => void, needed: boolean) {
+  const { key } = useValuesKey(needed);
+  useEffect(() => {
+    if (!key) return write(value);
+    let current = true;
+    void (async () => {
+      const opened = await map(value, (t) => openVars(t, key));
+      if (!current) return;
+      if (JSON.stringify(opened) !== JSON.stringify(value)) return set(opened);
+      const sealed = await map(value, (t) => sealVars(t, key));
+      if (current) write(sealed);
+    })();
+    return () => {
+      current = false;
+    };
+  }, [value, key]);
+}
+
+const mapEnvs = async (s: EnvState, f: (vars: string) => Promise<string>): Promise<EnvState> => ({
+  ...s,
+  envs: await Promise.all(s.envs.map(async (e) => ({ ...e, vars: await f(e.vars) }))),
+});
 
 // shortcut: environments live in the webview's localStorage; move them to files once collections have a folder on disk.
 function load(): EnvState {
@@ -23,14 +76,14 @@ function load(): EnvState {
 
 export function useEnvironments() {
   const [state, setState] = useState(load);
-  useEffect(() => localStorage.setItem(KEY, JSON.stringify(state)), [state]);
+  useSealed(state, setState, mapEnvs, (s) => localStorage.setItem(KEY, JSON.stringify(s)), state.envs.some((e) => hasSecrets(e.vars)));
   return [state, setState] as const;
 }
 
 /** The globals: variables every request sees, below its environment and its collection's. Kept with the app, like environments. */
 export function useGlobals() {
   const [globals, setGlobals] = useState(() => localStorage.getItem("globals") ?? "");
-  useEffect(() => localStorage.setItem("globals", globals), [globals]);
+  useSealed(globals, setGlobals, (v, f) => f(v), (v) => localStorage.setItem("globals", v), hasSecrets(globals));
   return [globals, setGlobals] as const;
 }
 
@@ -130,6 +183,8 @@ export function EnvironmentBar({
   const toggle = (which: "globals" | "collection") => setOpen((o) => (o === which ? null : which));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const env = state.envs[state.active];
+  const { error: keyError } = useValuesKey(hasSecrets(globals) || state.envs.some((e) => hasSecrets(e.vars)));
+  const locked = isLocked(globals) || state.envs.some((e) => isLocked(e.vars));
   const [exported, setExported] = useState("");
 
   async function exportEnv(e: Env) {
@@ -187,6 +242,16 @@ export function EnvironmentBar({
           {globals.trim() ? "Globals ●" : "Globals"}
         </button>
       </div>
+      {keyError && (
+        <p className="hint" role="status">
+          Secret values are kept unencrypted in this app's storage. {keyError}
+        </p>
+      )}
+      {locked && !host.platform.engine && (
+        <p className="error" role="status">
+          Some secret values are encrypted with the key in this computer's keychain. Connect the local agent to read them.
+        </p>
+      )}
       {exported && (
         <p className="hint" role="status">
           {exported}
