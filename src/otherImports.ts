@@ -1,6 +1,7 @@
 // HAR (what a browser's network tab saves) and Insomnia exports (the v4 JSON and the v5 YAML) as collections.
 import { parse } from "yaml";
 import type { Auth } from "./Auth";
+import { DEFAULT_REDIRECT } from "./oauth.ts";
 import { fileSafe, formLines, type Imported } from "./postman.ts";
 
 type J = Record<string, unknown>;
@@ -86,10 +87,68 @@ function fromHar(entries: J[]): Collection {
   return { kind: "collection", name: "HAR import", requests, env: null, notes: out };
 }
 
-/** Insomnia writes a variable as `{{ _.name }}`; here it is `{{name}}`. */
-const vars = (s: string) => s.replace(/\{\{\s*(?:_\.)?([\w.-]+)\s*\}\}/g, "{{$1}}");
+/**
+ * Insomnia's text in this app's terms: `{{ _.name }}` is `{{name}}`, and its `{% … %}` tags are dynamic variables where
+ * there is one, else variables to set. `names` is each request's name by id, to say where a response value came from.
+ */
+function translator(names: Map<string, string>) {
+  const asked = new Set<string>();
+  const read = new Map<string, { name: string; from: string }>();
+  const unknown = new Set<string>();
+  const safe = (s: string) => s.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "");
 
-function insomniaRequest(r: J, unsupported: Set<string>, notes: Map<string, number>): J {
+  function tag(whole: string, kind: string, rest: string): string {
+    const args = [...rest.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
+    if (kind === "uuid") return "{{$guid}}";
+    if (kind === "faker" && /^(guid|randomUUID)$/.test(args[0] ?? "")) return "{{$guid}}";
+    if (kind === "now" && args[0] === "iso-8601") return "{{$isoTimestamp}}";
+    if (kind === "now" && args[0] === "unix") return "{{$timestamp}}";
+    if (kind === "prompt" && safe(args[0] ?? "")) {
+      asked.add(safe(args[0]));
+      return `{{${safe(args[0])}}}`;
+    }
+    if (kind === "response") {
+      const [part = "", id = "", filter = ""] = args;
+      const encoded = /^b64::([^:]*)::/.exec(filter)?.[1];
+      let path = filter;
+      try {
+        if (encoded !== undefined) path = atob(encoded);
+      } catch {
+        // not base64 after all: the text as written still names the value
+      }
+      // Exports keep ids of requests that are gone: those can't be told apart, so one value per path is asked for.
+      const source = names.get(id);
+      const key = `${part} ${source === undefined ? "" : id} ${path}`;
+      let found = read.get(key);
+      if (!found) {
+        const wanted = safe(path.split(/[.[\]'"]+/).filter((p) => p && p !== "$" && !/^\d+$/.test(p)).pop() ?? "") || "response";
+        let name = wanted;
+        for (let n = 2; [...read.values()].some((v) => v.name === name); n++) name = `${wanted}_${n}`;
+        found = { name, from: `${path || part} of ${source === undefined ? "a request that isn't in the file" : `"${source}"`}` };
+        read.set(key, found);
+      }
+      return `{{${found.name}}}`;
+    }
+    unknown.add(kind);
+    return whole;
+  }
+
+  const vars = (s: string) =>
+    s.replace(/\{%\s*(\w+)([\s\S]*?)%\}/g, tag).replace(/\{\{\s*(?:_\.)?([\w.-]+)\s*\}\}/g, "{{$1}}");
+
+  /** What the reader of the import has to do about the tags. */
+  const notes = () => [
+    ...(asked.size ? [`Insomnia asked for these values when sending; set them as variables: ${[...asked].join(", ")}.`] : []),
+    ...(read.size
+      ? [`Insomnia read these values from other responses; set each as a variable, for example in that request's test script: ${[...read.values()].map((v) => `${v.name} (${v.from})`).join(", ")}.`]
+      : []),
+    ...(unknown.size ? [`Some Insomnia template tags have no equivalent and were left as written: ${[...unknown].join(", ")}.`] : []),
+  ];
+  return { vars, notes };
+}
+type Translator = ReturnType<typeof translator>;
+
+function insomniaRequest(r: J, { vars }: Translator, unsupported: Set<string>, notes: Map<string, number>): J {
   const a = obj(r.authentication);
   const type = a.disabled === true ? "" : str(a.type);
   const s = (k: string) => vars(str(a[k]));
@@ -98,7 +157,14 @@ function insomniaRequest(r: J, unsupported: Set<string>, notes: Map<string, numb
   else if (type === "basic" || type === "digest") auth = { type, username: s("username"), password: s("password") };
   else if (type === "ntlm") auth = { type, username: s("username"), password: s("password"), domain: "", workstation: "" };
   else if (type === "apikey") auth = { type: "apiKey", key: s("key"), value: s("value"), in: a.addTo === "queryParams" ? "query" : "header" };
-  else if (type && type !== "none") unsupported.add(type);
+  else if (type === "oauth2" && (a.grantType === "authorization_code" || a.grantType === "client_credentials")) {
+    const code = a.grantType === "authorization_code";
+    auth = {
+      type, grant: a.grantType, tokenUrl: s("accessTokenUrl"), authUrl: code ? s("authorizationUrl") : "", clientId: s("clientId"),
+      clientSecret: s("clientSecret"), scope: s("scope"), clientAuth: a.credentialsInBody === true ? "body" : "basic",
+      pkce: code && a.usePkce === true, redirectUri: s("redirectUrl") || DEFAULT_REDIRECT,
+    };
+  } else if (type && type !== "none") unsupported.add(type === "oauth2" ? `oauth2 (${str(a.grantType)})` : type);
 
   const query = list(r.parameters)
     .filter((p) => p.disabled !== true && str(p.name))
@@ -115,15 +181,21 @@ function insomniaRequest(r: J, unsupported: Set<string>, notes: Map<string, numb
   };
 }
 
-function finish(name: string, requests: Collection["requests"], env: J, unsupported: Set<string>, formNotes: Map<string, number>): Collection {
-  const variables = Object.entries(env)
-    .map(([k, v]) => `${k}: ${oneLine(vars(typeof v === "object" ? JSON.stringify(v) : str(v)))}`)
-    .join("\n");
-  const notes: string[] = [];
+/** `base` becomes the collection's variables, and each sub-environment that has values an environment of the app. */
+function finish(name: string, requests: Collection["requests"], base: J, subs: J[], tags: Translator, unsupported: Set<string>, formNotes: Map<string, number>): Collection {
+  const lines = (data: J) =>
+    Object.entries(data)
+      .map(([k, v]) => `${k}: ${oneLine(tags.vars(typeof v === "object" ? JSON.stringify(v) : str(v)))}`)
+      .join("\n");
+  const variables = lines(base);
+  const [env = null, ...moreEnvs] = subs
+    .map((e) => ({ name: str(e.name) || "Insomnia environment", vars: lines(obj(e.data)) }))
+    .filter((e) => e.vars);
+  const notes: string[] = tags.notes();
   if (unsupported.size) notes.push(`These auth types aren't supported yet, so their requests have no auth: ${[...unsupported].join(", ")}.`);
-  notes.push("Scripts and sub-environments from Insomnia are not imported.");
+  notes.push("Scripts from Insomnia are not imported.");
   for (const [what, n] of formNotes) notes.push(`${n} form field(s) ${what}.`);
-  return { kind: "collection", name, requests, ...(variables ? { folders: [{ path: "", variables }] } : {}), env: null, notes };
+  return { kind: "collection", name, requests, ...(variables ? { folders: [{ path: "", variables }] } : {}), env, ...(moreEnvs.length ? { moreEnvs } : {}), notes };
 }
 
 function fromInsomnia4(resources: J[]): Collection {
@@ -140,24 +212,31 @@ function fromInsomnia4(resources: J[]): Collection {
     }
     return parts.join("/");
   };
-  for (const r of resources) if (r._type === "request") add(folderOf(r), str(r.name) || "Untitled request", insomniaRequest(r, unsupported, notes));
+  const tags = translator(new Map(resources.map((r) => [str(r._id), str(r.name)])));
+  for (const r of resources) if (r._type === "request") add(folderOf(r), str(r.name) || "Untitled request", insomniaRequest(r, tags, unsupported, notes));
   const workspace = resources.find((r) => r._type === "workspace");
   const env = resources.find((r) => r._type === "environment" && r.parentId === workspace?._id);
-  return finish(str(workspace?.name) || "Insomnia import", requests, obj(env?.data), unsupported, notes);
+  const subs = resources.filter((r) => r._type === "environment" && env !== undefined && r.parentId === env._id);
+  return finish(str(workspace?.name) || "Insomnia import", requests, obj(env?.data), subs, tags, unsupported, notes);
 }
 
 function fromInsomnia5(doc: J): Collection {
   const { requests, add } = collector();
   const unsupported = new Set<string>();
   const notes = new Map<string, number>();
+  const names = new Map<string, string>();
+  const index = (items: J[]) => items.forEach((i) => (names.set(str(obj(i.meta).id), str(i.name)), index(list(i.children))));
+  index(list(doc.collection));
+  const tags = translator(names);
   const walk = (items: J[], folder: string) => {
     for (const item of items) {
       if (Array.isArray(item.children)) {
         const sub = fileSafe(str(item.name) || "Untitled folder");
         walk(list(item.children), folder ? `${folder}/${sub}` : sub);
-      } else if (str(item.method)) add(folder, str(item.name) || "Untitled request", insomniaRequest(item, unsupported, notes));
+      } else if (str(item.method)) add(folder, str(item.name) || "Untitled request", insomniaRequest(item, tags, unsupported, notes));
     }
   };
   walk(list(doc.collection), "");
-  return finish(str(doc.name) || "Insomnia import", requests, obj(obj(doc.environments).data), unsupported, notes);
+  const environments = obj(doc.environments);
+  return finish(str(doc.name) || "Insomnia import", requests, obj(environments.data), list(environments.subEnvironments), tags, unsupported, notes);
 }

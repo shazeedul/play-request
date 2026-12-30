@@ -110,8 +110,8 @@ the server URL and any secrets as collection variables. Swagger 2.0 has to be co
 read OpenAPI files; run the imported collection folder.
 
 It also takes a HAR file (saved from a browser's network tab) and an Insomnia export (v4 JSON or v5 YAML). A HAR file
-holds real cookies and tokens, so check the requests before sharing them. Insomnia scripts and sub-environments are not
-imported.
+holds real cookies and tokens, so check the requests before sharing them. Insomnia sub-environments become environments here, and its template tags become dynamic variables or variables to
+set (the import says which). Insomnia scripts are not imported.
 
 **Auth** also offers **AWS Signature v4**, **OAuth 1.0** and **JWT bearer** (HS256, HS384, HS512). All are worked out just before the
 request is sent. AWS signing can't cover a file or multipart body except for S3.

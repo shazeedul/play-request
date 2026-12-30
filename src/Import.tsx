@@ -77,9 +77,10 @@ export function ImportButton({ root, rootLabel, addEnvs, onImported }: Props) {
         out.push(`The collection's ${variables.split("\n").length} variable(s) were kept with it, as the variables of ${top}/ (Collection variables, above the tabs).`);
       }
       out.push(...imp.notes);
-      if (imp.env) {
-        envs.push(imp.env);
-        out.push(`Added environment "${imp.env.name}" from the collection's variables.`);
+      for (const env of [imp.env, ...(imp.moreEnvs ?? [])]) {
+        if (!env) continue;
+        envs.push(env);
+        out.push(`Added environment "${env.name}" with the collection's variables for it.`);
       }
     }
   }

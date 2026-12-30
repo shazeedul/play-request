@@ -35,6 +35,8 @@ export type Imported =
       folders?: { path: string; auth?: Auth; variables?: string; preScript?: string; testScript?: string }[];
       /** Variables to add as an environment (only from older files: a collection's own variables go to `folders` now). */
       env: ImportedEnv | null;
+      /** Further environments, after `env` (an Insomnia export can have several). */
+      moreEnvs?: ImportedEnv[];
       /** Things in the file this app can't import yet, one sentence each. */
       notes: string[];
     }
