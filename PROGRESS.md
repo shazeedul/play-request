@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-31, team workspaces pushed; inviting a disabled account now says it is disabled. P1-R is left open for signing.
+**Last updated:** 2026-12-31, Postman-style layout merged into master and pushed (not released).
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -23,6 +23,7 @@ background job); name it and say how to stop it.
 
 | Task | What it covers | Checked by |
 |---|---|---|
+| Postman-style layout | Rail, side column, top bar, request above response with a draggable divider. Merged and pushed; not released ([spec](docs/superpowers/specs/2026-12-31-postman-layout-design.md)) | Node and Rust tests, both builds; a `dev.playrequest.smoke` desktop copy at 1200 and 375 wide. Not checked: the web build (set-password link panel, web local agent), People and Teams signed in, a touch screen |
 | Phase 2 features (P2-4 to P2-11) | AWS SigV4, OAuth 1.0 and JWT auth; cookie jar; GraphQL bodies with schema suggestions; WebSocket and SSE; proxy and certificates; OpenAPI 3, HAR and Insomnia import; HTML docs; git status and commit panel with a secret warning, also on Save; `runRequest`; more script libraries. What is left of each is under Phase 2 tickets | Tests; web build checks; in the desktop app: folder scripts, `runRequest`, libraries, cookies, SigV4, GraphQL, git commit and a proxy send |
 | Folder and collection scripts (P2-1) | A script on the collection or a folder runs before the request’s own, on Send, in the runner and in the command line; kept in `folder.json`, checked by `lint`, carried by both export formats | Tests; saved and sent in the web build; sent in the desktop app |
 | Web v1 without the agent | Real folders (File System Access), OAuth authorization code through a callback page, install and offline cache | Tests; folder read and save and the callback page checked in the in-app browser with its private file system. Not checked: the folder chooser and offline cache (that browser has neither), a sign-in with a real provider |
