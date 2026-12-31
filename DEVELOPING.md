@@ -13,7 +13,7 @@ command-line runner uses the same logic without a UI.
 | Run the desktop app with hot reload | `pnpm tauri dev` |
 | Work on the UI in a plain browser tab | `pnpm exec vite --mode web` (http://localhost:1420) |
 | Run a collection from the terminal | `pnpm cli run <folder or Postman .json> -e env.txt` |
-| Give the web app the desktop engine (CORS-free requests, files, folders, mock, sign-in) | `pnpm agent`, or turn on Web app link in the desktop app; paste the code into Local agent |
+| Give the web app the desktop engine (CORS-free requests, files, folders, mock, sign-in) | `pnpm agent`, or turn on Web app link in the desktop app; paste the code into Settings, then Local agent |
 | Check types and bundle the UI | `pnpm build` |
 | Build the web app | `pnpm build:web`, then `pnpm preview:web` (http://localhost:4173) |
 | Build the desktop app (just the program) | `pnpm tauri build --no-bundle` |
@@ -44,7 +44,7 @@ The first Rust build downloads and compiles every dependency and takes a few min
 
 ```
 src/                the UI and all shared logic (TypeScript)
-  *.tsx             screens: App (the editor), Collections (sidebar), RunnerPanel, MockPanel, Import, Auth, ...
+  *.tsx             screens: App (rail, side column, tabs), Editor (one request), Collections, RunnerPanel, MockPanel, Import, Auth, ...
   request.ts        builds the request that is sent: variables, auth, body, defaults
   runner.ts         the collection runner's logic (pure; everything outside is passed in)
   pipeline.ts       one send: pre-request script, send, test script
@@ -64,7 +64,7 @@ src/                the UI and all shared logic (TypeScript)
   hostTauri.ts      the desktop implementation: engine.ts over Tauri's invoke
   hostWeb.ts        the web implementation: fetch, and collections in IndexedDB (collectionStore.ts, idbStore.ts)
   agent.ts          the web app's link to the local agent: pairing code, port, state;  hostAgent.ts: the web host that
-                    uses the real engine while the agent is connected;  AgentPanel.tsx: the sidebar panel
+                    uses the real engine while the agent is connected;  AgentPanel.tsx: Local agent, on the Settings page
   *.test.ts         tests, next to the code they test
 cli/                the command-line runner (Node), using the same src/ logic
 src-tauri/          the desktop app's Rust side

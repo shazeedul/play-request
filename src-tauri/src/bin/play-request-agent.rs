@@ -34,7 +34,7 @@ fn main() {
         println!();
         println!("  Pairing code: {token}");
         println!();
-        println!("In the web app open Local agent, paste the code and press Connect. Keep this window open while you use the web app.");
+        println!("In the web app open Settings, then Local agent, paste the code and press Connect. Keep this window open while you use the web app.");
         agent::serve_forever(listener, token).await;
     });
 }

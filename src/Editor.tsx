@@ -71,6 +71,7 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 export function Editor({
   tab,
   active,
+  visible,
   roots,
   vars: envVars,
   globals,
@@ -84,6 +85,8 @@ export function Editor({
 }: {
   tab: Tab<Start>;
   active: boolean;
+  /** The requests are on screen (no page or panel over them). */
+  visible: boolean;
   roots: string[];
   /** The active environment's variables, and its name (null when none is selected). */
   vars: string;
@@ -233,17 +236,16 @@ export function Editor({
   }
 
   // Ctrl+S saves the shown request, Ctrl+Enter sends it (Cmd on a Mac). Re-subscribed every render so it always sees the latest draft.
+  // Neither acts while the request is out of sight (nothing is sent unseen), but Ctrl+S still never opens the browser's dialog.
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const s = shortcutFor(e);
-      if (s?.do === "save") {
-        e.preventDefault();
-        save();
-      } else if (s?.do === "send") {
-        e.preventDefault();
-        if (draft.url.trim() && !sendControl.current) formRef.current?.requestSubmit();
-      }
+      if (s?.do !== "save" && s?.do !== "send") return;
+      e.preventDefault();
+      if (!visible) return;
+      if (s.do === "save") save();
+      else if (draft.url.trim() && !sendControl.current) formRef.current?.requestSubmit();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

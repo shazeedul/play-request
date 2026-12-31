@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execute } from "./scriptCore.ts";
 import { resolveVars } from "./vars.ts";
-import { findRequest, iterationTotal, normalizeRequest, resultsJson, runCollection, summarize, type RunOptions, type Step } from "./runner.ts";
+import { findRequest, iterationTotal, keepSelection, normalizeRequest, resultsJson, runCollection, summarize, type RunOptions, type Step } from "./runner.ts";
 import type { ScriptResponseData } from "./scriptCore.ts";
 
 const noNet = { sendRequest: async () => { throw new Error("no network"); } };
@@ -295,4 +295,10 @@ test("an iteration count nobody set is one per data row (else one); a set one is
   const h = harness({ a: req("x") }, { options: { iterations: undefined, data: rows } });
   await h.go();
   assert.deepEqual(h.steps.map((s) => s.iteration), [1, 2, 3]);
+});
+
+test("reading the runner's list again keeps what was left out, and selects what is new", () => {
+  assert.deepEqual([...keepSelection(null, new Set(), ["a", "b"])], ["a", "b"]);
+  assert.deepEqual([...keepSelection(["a", "b"], new Set(["b"]), ["a", "b", "c"])], ["b", "c"]);
+  assert.deepEqual([...keepSelection(["a", "b"], new Set(["a", "b"]), ["b"])], ["b"]);
 });

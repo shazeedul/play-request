@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { host } from "./host";
 import { parseDataFile, type DataRow } from "./data";
 import { ResponseView } from "./Response";
-import { errorsOf, iterationTotal, resultsJson, summarize, type RunOptions } from "./runner";
+import { errorsOf, iterationTotal, keepSelection, resultsJson, summarize, type RunOptions } from "./runner";
 import { htmlReport } from "./htmlReport";
 import { fileSafe } from "./postman";
 import { ScriptResults } from "./Script";
@@ -11,6 +11,8 @@ import type { RunState } from "./useRun";
 type Props = {
   /** The collection folder. */
   root: string;
+  /** On screen. The list of requests is read again each time it comes back. */
+  visible: boolean;
   label: string;
   /** The active environment's name, for display (the run itself starts with its variables, see `onStart`). */
   envName: string | null;
@@ -26,7 +28,7 @@ type Props = {
 export const endMessage = { done: "Finished.", stopped: "Stopped.", failure: "Stopped at the first failure." };
 
 /** The collection runner: choose requests and options, run, and watch the results fill in. */
-export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew, onClose }: Props) {
+export function RunnerPanel({ root, visible, label, envName, run, onStart, onStop, onNew, onClose }: Props) {
   const [names, setNames] = useState<string[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -42,15 +44,20 @@ export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew,
   const steps = mine?.steps ?? [];
   const endedBy = mine?.endedBy ?? null;
 
+  const known = useRef<string[] | null>(null);
   useEffect(() => {
+    if (!visible) return;
     host.listRequests(root).then(
       (list) => {
+        const before = known.current;
+        known.current = list;
         setNames(list);
-        setSelected(new Set(list));
+        setSelected((s) => keepSelection(before, s, list));
+        setLoadError("");
       },
       (err) => setLoadError(String(err)),
     );
-  }, [root]);
+  }, [root, visible]);
 
   const order = (names ?? []).filter((n) => selected.has(n));
   const rowCount = data?.rows.length ?? 0;

@@ -6,7 +6,7 @@ import { routeLabel, routesFromExamples, type MockRoute } from "./mock";
 const MAX_SHOWN = 300;
 
 /** A local mock server that answers from the examples saved in this collection. */
-export function MockPanel({ root, label, onClose }: { root: string; label: string; onClose: () => void }) {
+export function MockPanel({ root, visible, label, onClose }: { root: string; visible: boolean; label: string; onClose: () => void }) {
   const [routes, setRoutes] = useState<MockRoute[] | null>(null);
   const [requestCount, setRequestCount] = useState(0);
   const [loadError, setLoadError] = useState("");
@@ -20,7 +20,7 @@ export function MockPanel({ root, label, onClose }: { root: string; label: strin
   const [copyMsg, setCopyMsg] = useState("");
   const [attached, setAttached] = useState(false); // it was already running when this panel opened
 
-  // Read every saved request's examples. Done when the panel opens and again on Reload, never while serving.
+  // Read every saved request's examples. Done when the panel is shown and again on Reload, never while serving.
   const load = useCallback(async () => {
     setRoutes(null);
     setLoadError("");
@@ -45,7 +45,10 @@ export function MockPanel({ root, label, onClose }: { root: string; label: strin
   }, [root]);
 
   useEffect(() => {
-    load();
+    if (visible && !running) load();
+  }, [load, visible]);
+
+  useEffect(() => {
     // A mock may already be running (the page was reloaded, or it was started from another collection).
     host.mockLog(0).then((p) => {
       if (p.running) {

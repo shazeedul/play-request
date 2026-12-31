@@ -49,7 +49,7 @@ export function DesktopAgentPanel() {
       {link.running ? (
         <>
           <p className="hint" role="status">
-            On, listening on this computer at port {link.port}. In the web app open Local agent and paste this code:
+            On, listening on this computer at port {link.port}. In the web app open Settings, then Local agent, and paste this code:
           </p>
           <p>
             <code className="link" aria-label="Pairing code">

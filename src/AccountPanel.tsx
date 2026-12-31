@@ -43,6 +43,23 @@ export function AccountPanel({ expired, onManage, onLeave }: { expired: number; 
     was.current = who;
   }, [who]);
 
+  // The drop-down covers the page, so Escape and a press anywhere else close it. What was typed stays.
+  useEffect(() => {
+    const close = (e: Event) => {
+      const d = panel.current;
+      if (!d?.open) return;
+      if (e instanceof KeyboardEvent ? e.key !== "Escape" : d.contains(e.target as Node)) return;
+      if (e instanceof KeyboardEvent && d.contains(document.activeElement)) d.querySelector("summary")?.focus();
+      d.open = false;
+    };
+    document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", close);
+    return () => {
+      document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", close);
+    };
+  }, []);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     latest.current++;

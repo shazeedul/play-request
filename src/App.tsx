@@ -33,6 +33,7 @@ import { DEFAULT_RUN, useRun } from "./useRun";
 import * as T from "./openTabs";
 import { renameFolder } from "./renameFolder";
 import { SHORTCUTS, shortcutFor } from "./keys";
+import { shownView } from "./view";
 import "./App.css";
 
 const blankTab = (root: string | null, folder?: string): T.NewTab<Start> => {
@@ -93,11 +94,13 @@ function App() {
   const [closeAsk, setCloseAsk] = useState<number | null>(null);
   const asking = tabs.tabs.find((t) => t.id === closeAsk && t.dirty);
 
-  // The collection whose runner or mock server panel is open (one at a time); the editors are hidden while either is.
+  // The collection whose runner or mock server panel is open (one at a time); the editors are hidden while either shows.
   const [runnerRoot, setRunnerRoot] = useState<string | null>(null);
   const [mockRoot, setMockRoot] = useState<string | null>(null);
   // The git panel of a collection: shown in place of the editors, like the two above.
   const [gitRoot, setGitRoot] = useState<string | null>(null);
+  // Opening a request puts that panel behind the requests rather than closing it (view.ts).
+  const [panelBehind, setPanelBehind] = useState(false);
   // Which list the side column shows, and the page open instead of the working area (Live, Teams, Settings), if one is.
   const [side, setSide] = useState<Side>("collections");
   const [page, setPage] = useState<Page | null>(null);
@@ -109,7 +112,10 @@ function App() {
   const [teamsOpened, setTeamsOpened] = useState(false);
   // Counts the times a page found the session over, so that Account shows the sign-in form.
   const [expired, setExpired] = useState(0);
-  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setPage(null));
+  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setPanelBehind(false), setPage(null));
+  /** Brings the requests to the front: no page over them, and an open panel behind them. */
+  const showRequests = () => (setPage(null), setPanelBehind(true));
+  const view = shownView(page, runnerRoot !== null || mockRoot !== null || gitRoot !== null, panelBehind);
   const openPage = (p: Page) => {
     if (p === "live") setLiveOpened(true);
     if (p === "teams") setTeamsOpened(true);
@@ -128,15 +134,16 @@ function App() {
     try {
       startRun(root, await host.listRequests(root), vars, globals, DEFAULT_RUN);
     } catch (err) {
-      setPage(null); // the message is shown with the requests
+      showRequests(); // the message is shown with the requests
       setOpenMsg(`Could not read "${folderName(root)}": ${err}`);
     }
   }
 
   const showRunner = (root: string) => (closeViews(), setRunnerRoot(root));
   const showMock = (root: string) => (closeViews(), setMockRoot(root));
-  /** An empty request in a new tab, in front of whichever page was open. */
-  const newRequest = (root: string | null, folder?: string) => (setPage(null), setTabs((s) => T.open(s, blankTab(root, folder))));
+  const showGit = (root: string) => (closeViews(), setGitRoot(root));
+  /** An empty request in a new tab, in front of whatever was open. */
+  const newRequest = (root: string | null, folder?: string) => (showRequests(), setSideOpen(false), setTabs((s) => T.open(s, blankTab(root, folder))));
 
   // The command bar (Ctrl K): requests of every collection, and what else can be done from the keyboard.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -154,7 +161,7 @@ function App() {
         const at = tabs.tabs.findIndex((t) => t.id === tabs.active);
         const to = s.do === "tab" ? s.n - 1 : (at + s.by + tabs.tabs.length) % tabs.tabs.length;
         const tab = tabs.tabs[to];
-        if (tab) (setPage(null), setCloseAsk(null), setTabs((t) => T.select(t, tab.id)));
+        if (tab) (showRequests(), setCloseAsk(null), setTabs((t) => T.select(t, tab.id)));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -175,12 +182,12 @@ function App() {
         ...roots.flatMap((root) => (listed[root] ?? []).map((n) => ({ id: `open:${root}:${n}`, label: n, hint: folderName(root), run: () => openRequest(root, n) }))),
         { id: "new", label: "New request", hint: `Alt+N${saveRoot ? ` · ${folderName(saveRoot)}` : ""}`, run: () => newRequest(saveRoot) },
         { id: "close", label: "Close this tab", hint: "Alt+W", run: () => closeTab(shown.id) },
-        { id: "keys", label: "Keyboard shortcuts", run: () => (setPage(null), setInfo(`Keyboard shortcuts: ${SHORTCUTS.map(([k, what]) => `${k} ${what.toLowerCase()}`).join("; ")}.`)) },
+        { id: "keys", label: "Keyboard shortcuts", run: () => (showRequests(), setInfo(`Keyboard shortcuts: ${SHORTCUTS.map(([k, what]) => `${k} ${what.toLowerCase()}`).join("; ")}.`)) },
         ...roots.flatMap((root) => [
           { id: `run:${root}`, label: `Run ${folderName(root)}`, hint: "all requests", run: () => runAll(root) },
           { id: `runner:${root}`, label: `Runner options for ${folderName(root)}`, run: () => showRunner(root) },
           ...(host.platform.engine && isFolderPath(root) ? [{ id: `mock:${root}`, label: `Mock server for ${folderName(root)}`, run: () => showMock(root) }] : []),
-          ...(host.platform.engine && isFolderPath(root) ? [{ id: `git:${root}`, label: `Git for ${folderName(root)}`, run: () => (closeViews(), setGitRoot(root)) }] : []),
+          ...(host.platform.engine && isFolderPath(root) ? [{ id: `git:${root}`, label: `Git for ${folderName(root)}`, run: () => showGit(root) }] : []),
         ]),
         ...envState.envs.map((env, i) => ({
           id: `env:${i}`,
@@ -249,7 +256,8 @@ function App() {
   }
 
   async function openRequest(root: string, n: string) {
-    setPage(null);
+    showRequests();
+    setSideOpen(false); // a narrow window: the side column would be over what was opened
     const have = tabs.tabs.find((t) => t.root === root && t.saved === n);
     if (have) return setTabs(T.select(tabs, have.id));
     try {
@@ -263,7 +271,8 @@ function App() {
 
   /** A request from the history, in a new tab: not tied to a file, so saving it makes a new request (or asks for a new name). */
   function openFromHistory(e: HistoryEntry) {
-    setPage(null);
+    showRequests();
+    setSideOpen(false);
     const r = e.request;
     const draft = { ...EMPTY, method: r.method, url: r.url, headers: r.headers, bodyType: r.bodyType, body: r.body, auth: r.auth as Draft["auth"], settings: cleanSettings(r.settings), ...(r.pathVars ? { pathVars: r.pathVars } : {}) };
     const root = e.root !== null && roots.includes(e.root) ? e.root : (roots[0] ?? null);
@@ -274,7 +283,7 @@ function App() {
   function closeTab(id: number) {
     const t = tabs.tabs.find((x) => x.id === id);
     if (t?.dirty) {
-      setPage(null); // the question is asked with the requests
+      showRequests(); // the question is asked with the requests
       setTabs(T.select(tabs, id));
       return setCloseAsk(id);
     }
@@ -338,7 +347,7 @@ function App() {
             onRename={renameInTree}
             onRun={showRunner}
             onMock={showMock}
-            onGit={(root) => (closeViews(), setGitRoot(root))}
+            onGit={showGit}
             extra={
               <ImportButton
                 root={saveRoot}
@@ -379,11 +388,12 @@ function App() {
           />
           <AccountPanel expired={expired} onManage={() => openPage("teams")} onLeave={leaveTeams} />
         </header>
-        {/* The runner, mock server and git panels belong to a collection: a page only hides them. */}
+        {/* The runner, mock server and git panels belong to a collection: a page or an opened request only hides them. */}
         {runnerRoot !== null && (
-          <main hidden={page !== null}>
+          <main hidden={view !== "panel"}>
             <RunnerPanel
               key={runnerRoot}
+              visible={view === "panel"}
               root={runnerRoot}
               label={folderName(runnerRoot)}
               envName={envName}
@@ -396,13 +406,13 @@ function App() {
           </main>
         )}
         {mockRoot !== null && (
-          <main hidden={page !== null}>
-            <MockPanel key={mockRoot} root={mockRoot} label={folderName(mockRoot)} onClose={() => setMockRoot(null)} />
+          <main hidden={view !== "panel"}>
+            <MockPanel key={mockRoot} visible={view === "panel"} root={mockRoot} label={folderName(mockRoot)} onClose={() => setMockRoot(null)} />
           </main>
         )}
         {gitRoot !== null && (
-          <main hidden={page !== null}>
-            <GitPanel key={gitRoot} root={gitRoot} label={folderName(gitRoot)} onClose={() => setGitRoot(null)} />
+          <main hidden={view !== "panel"}>
+            <GitPanel key={gitRoot} visible={view === "panel"} root={gitRoot} label={folderName(gitRoot)} onClose={() => setGitRoot(null)} />
           </main>
         )}
         {teamsOpened && (
@@ -424,7 +434,7 @@ function App() {
           </SettingsPanel>
         </main>
         {/* The editors stay mounted (just hidden) while another panel is open, so nothing in them is lost. */}
-        <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || page !== null}>
+        <main hidden={view !== "requests"}>
           <TabStrip
             tabs={tabs.tabs}
             active={tabs.active}
@@ -463,6 +473,7 @@ function App() {
               key={t.id}
               tab={t}
               active={t.id === tabs.active}
+              visible={view === "requests"}
               roots={roots}
               vars={vars}
               globals={globals}

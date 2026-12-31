@@ -16,7 +16,7 @@ async function secretsOf(root: string): Promise<string[]> {
 }
 
 /** `git status` of a collection folder, and a commit of its changes. Secrets typed into its files are pointed out first. */
-export function GitPanel({ root, label, onClose }: { root: string; label: string; onClose: () => void }) {
+export function GitPanel({ root, visible, label, onClose }: { root: string; visible: boolean; label: string; onClose: () => void }) {
   const [status, setStatus] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -25,15 +25,21 @@ export function GitPanel({ root, label, onClose }: { root: string; label: string
 
   const refresh = useCallback(async () => {
     try {
-      setStatus(await host.gitStatus(root));
+      const next = await host.gitStatus(root);
       setSecrets(await secretsOf(root));
+      setStatus(next); // after the secrets, so Commit is never offered without their warning
       setAnyway(false);
     } catch (err) {
       setStatus(null);
       setNote({ text: String(err), bad: true });
     }
   }, [root]);
-  useEffect(() => void refresh(), [refresh]);
+  // Read again each time the panel is shown: requests may have been saved while it was behind them. The commit message stays.
+  useEffect(() => {
+    if (!visible) return;
+    setStatus(null);
+    void refresh();
+  }, [visible, refresh]);
 
   const [branch = "", ...changes] = (status ?? "").split("\n").filter(Boolean);
 

@@ -73,6 +73,11 @@ export function iterationTotal(wanted: number | undefined, rows: number): number
   return rows ? Math.min(n, rows) : n;
 }
 
+/** What stays selected when the list of requests is read again (`known`: the list before, null on the first reading). */
+export function keepSelection(known: string[] | null, selected: Set<string>, list: string[]): Set<string> {
+  return new Set(list.filter((n) => selected.has(n) || !known?.includes(n)));
+}
+
 /** The position of the request `setNextRequest` names: its full name, else the one whose last part matches. */
 export function findRequest(names: string[], wanted: string): number {
   const exact = names.indexOf(wanted);

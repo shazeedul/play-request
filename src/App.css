@@ -575,6 +575,7 @@ main[hidden],
 .palette li small {
   flex: 0 1 auto;
   max-width: 50%;
+  overflow-wrap: anywhere;
   text-align: right;
   color: var(--dim);
   font: 12px var(--mono);
@@ -1758,7 +1759,7 @@ select.snippets {
   border-radius: 8px;
 }
 
-/* A narrow window: the rail along the top, the side column under it, and the team under the list. */
+/* A narrow window: the rail along the top, the side column (folded until asked for) under it, and the Teams page's field groups in one column. */
 @media (max-width: 640px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
