@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-31, after an end-to-end test on web, desktop and command line. P1-R is left open for signing.
+**Last updated:** 2026-12-31, team workspaces merged into master after the owner’s check (not pushed). P1-R is left open for signing.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -157,6 +157,11 @@ Cancel, imports, runner, scripts, variables) is the same code on both.
 - Low: an invalid SSE header line is reported as a CORS problem.
 - Low: the set-password page has no heading, email or length rule.
 - Low: the web sidebar has a 5px horizontal scrollbar.
+
+## Team workspaces (merged 2026-12-31)
+
+Built: teams, workspaces only invited people see, Manage teams and People screens (web and desktop, one code). Collections inside a workspace are not synced yet.
+Not checked by hand: the desktop app, reset link, enable/disable, leave, remove member, rename and delete team, offline, Copy, and the screen fixes made after review. Server tests ran on MariaDB only, not MySQL 8.
 
 ## Next
 
