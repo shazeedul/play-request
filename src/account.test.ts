@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSession, keepSession, linkFrom, Offline, serverUrl, signIn, SignedOut, signOut, startServer, useLink, whoAmI } from "./account.ts";
+import { call, checkSession, keepSession, linkFrom, Offline, serverUrl, signIn, SignedOut, signOut, startServer, useLink, whoAmI } from "./account.ts";
 
 const server = "https://api.example.com";
 
@@ -59,6 +59,7 @@ test("whoAmI gives the user and teams, asking with the token", async () => {
   const { fake, asked } = answers(200, me);
   assert.deepEqual(await whoAmI(server, "t1", fake), me);
   assert.equal(asked[0].url, `${server}/api/me`);
+  assert.equal(asked[0].init.method, "GET");
   assert.equal(new Headers(asked[0].init.headers).get("authorization"), "Bearer t1");
 });
 
@@ -273,4 +274,11 @@ test("signing in stores the address before the token, and never an older token b
   store.saveSessionToken = async (token) => (await saveSessionToken(token), note());
   await keepSession(storage, store, other, "new");
   assert.deepEqual(seen, [[server, null], [other, null], [other, "new"]]);
+});
+
+test("a call sends the method it is given, and POST when given none", async () => {
+  const { fake, asked } = answers(204);
+  await call(fake, server, "teams/1", "t1", undefined, "DELETE");
+  await call(fake, server, "teams", "t1", { name: "Core" });
+  assert.deepEqual(asked.map((a) => a.init.method), ["DELETE", "POST"]);
 });

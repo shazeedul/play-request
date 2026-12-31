@@ -1,0 +1,134 @@
+// Teams, workspaces and accounts on the company server. The server checks every permission itself.
+
+import { browserFetch, call, json, refusal, SignedOut } from "./account.ts";
+
+export type TeamRole = "owner" | "member";
+export type WorkspaceRole = "editor" | "viewer";
+
+type Member<Role> = { userId: number; email: string; role: Role };
+
+/** A team as the caller may see it: an owner gets all of it, a member only their own workspaces and the people in them. */
+export type TeamDetail = {
+  id: number;
+  name: string;
+  role: TeamRole;
+  members: Member<TeamRole>[];
+  workspaces: { id: number; name: string; role: WorkspaceRole; members: Member<WorkspaceRole>[] }[];
+};
+
+/** An account, as an admin sees it. `invited` has no password yet. */
+export type Person = { id: number; email: string; isAdmin: boolean; disabled: boolean; invited: boolean };
+
+/** A 404: it was deleted, or the caller may no longer see it. The message is the server's, as it can say more. */
+export class Gone extends Error {
+  name = "Gone";
+}
+
+const NOT_OURS = "That address did not answer like a Play Request server.";
+
+async function ask(send: typeof fetch, server: string, token: string, method: string, path: string, body?: object): Promise<Response> {
+  const res = await call(send, server, path, token, body, method);
+  if (res.status === 401) throw new SignedOut("You are signed out.");
+  if (res.status === 404) throw new Gone(await refusal(res));
+  return res;
+}
+
+/** A change that answers with nothing. */
+async function change(send: typeof fetch, server: string, token: string, method: string, path: string, body?: object): Promise<void> {
+  const res = await ask(send, server, token, method, path, body);
+  if (res.status !== 204) throw new Error(res.ok ? NOT_OURS : await refusal(res));
+}
+
+/** An answer's JSON, refused when it is not what this route gives. */
+async function answer(
+  send: typeof fetch,
+  server: string,
+  token: string,
+  method: string,
+  path: string,
+  ours: (body: any) => boolean,
+  body?: object,
+): Promise<any> {
+  const got = await json(await ask(send, server, token, method, path, body));
+  if (!ours(got)) throw new Error(NOT_OURS);
+  return got;
+}
+
+const hasId = (body: any) => typeof body?.id === "number";
+const hasLink = (body: any) => typeof body?.link === "string";
+
+/** Gives the new team's number. */
+export async function createTeam(server: string, token: string, name: string, fetch = browserFetch): Promise<number> {
+  return (await answer(fetch, server, token, "POST", "teams", hasId, { name })).id;
+}
+
+export function getTeam(server: string, token: string, team: number, fetch = browserFetch): Promise<TeamDetail> {
+  const ours = (body: any) => Array.isArray(body?.members) && Array.isArray(body.workspaces);
+  return answer(fetch, server, token, "GET", `teams/${team}`, ours);
+}
+
+export function renameTeam(server: string, token: string, team: number, name: string, fetch = browserFetch): Promise<void> {
+  return change(fetch, server, token, "PATCH", `teams/${team}`, { name });
+}
+
+export function deleteTeam(server: string, token: string, team: number, fetch = browserFetch): Promise<void> {
+  return change(fetch, server, token, "DELETE", `teams/${team}`);
+}
+
+/** Adds a member, or changes the role of one. */
+export function setTeamMember(server: string, token: string, team: number, email: string, role: TeamRole, fetch = browserFetch): Promise<void> {
+  return change(fetch, server, token, "PUT", `teams/${team}/members`, { email, role });
+}
+
+/** Removes a member; with the caller's own number, leaves the team. */
+export function removeTeamMember(server: string, token: string, team: number, userId: number, fetch = browserFetch): Promise<void> {
+  return change(fetch, server, token, "DELETE", `teams/${team}/members/${userId}`);
+}
+
+/** Gives the new workspace's number. */
+export async function createWorkspace(server: string, token: string, team: number, name: string, fetch = browserFetch): Promise<number> {
+  return (await answer(fetch, server, token, "POST", `teams/${team}/workspaces`, hasId, { name })).id;
+}
+
+export function renameWorkspace(server: string, token: string, workspace: number, name: string, fetch = browserFetch): Promise<void> {
+  return change(fetch, server, token, "PATCH", `workspaces/${workspace}`, { name });
+}
+
+export function deleteWorkspace(server: string, token: string, workspace: number, fetch = browserFetch): Promise<void> {
+  return change(fetch, server, token, "DELETE", `workspaces/${workspace}`);
+}
+
+/** Adds a person to a workspace, or changes what they may do in it. */
+export function setWorkspaceMember(
+  server: string,
+  token: string,
+  workspace: number,
+  email: string,
+  role: WorkspaceRole,
+  fetch = browserFetch,
+): Promise<void> {
+  return change(fetch, server, token, "PUT", `workspaces/${workspace}/members`, { email, role });
+}
+
+export function removeWorkspaceMember(server: string, token: string, workspace: number, userId: number, fetch = browserFetch): Promise<void> {
+  return change(fetch, server, token, "DELETE", `workspaces/${workspace}/members/${userId}`);
+}
+
+/** Every account. For admins, as are the three calls below. */
+export function listPeople(server: string, token: string, fetch = browserFetch): Promise<Person[]> {
+  return answer(fetch, server, token, "GET", "admin/users", Array.isArray);
+}
+
+/** Creates an account, and gives the link that sets its first password. */
+export async function invitePerson(server: string, token: string, email: string, fetch = browserFetch): Promise<string> {
+  return (await answer(fetch, server, token, "POST", "admin/users", hasLink, { email })).link;
+}
+
+/** Gives a link that sets a new password. */
+export async function resetPerson(server: string, token: string, userId: number, fetch = browserFetch): Promise<string> {
+  return (await answer(fetch, server, token, "POST", `admin/users/${userId}/reset`, hasLink)).link;
+}
+
+export function setPersonDisabled(server: string, token: string, userId: number, disabled: boolean, fetch = browserFetch): Promise<void> {
+  return change(fetch, server, token, "PATCH", `admin/users/${userId}`, { disabled });
+}
