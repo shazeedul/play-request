@@ -3,7 +3,7 @@ import { invitePerson, listPeople, resetPerson, setPersonDisabled, type Person }
 import { ConfirmButton, NameForm, type Run } from "./TeamsPanel";
 
 /** Every account on the server, for admins. */
-export function PeoplePanel({ run }: { run: Run }) {
+export function PeoplePanel({ run, reads }: { run: Run; reads: number }) {
   const [people, setPeople] = useState<Person[] | null>(null);
   // The last invite or reset link. The server gives it once and keeps only its fingerprint.
   const [link, setLink] = useState<{ email: string; url: string } | null>(null);
@@ -13,7 +13,7 @@ export function PeoplePanel({ run }: { run: Run }) {
 
   useEffect(() => {
     void run(load);
-  }, []);
+  }, [reads]);
 
   const show = (email: string, url: string) => (setLink({ email, url }), setCopied(null));
 

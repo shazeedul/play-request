@@ -401,7 +401,7 @@ function App() {
         )}
         {teamsOpened && (
           <main hidden={page !== "teams"}>
-            <TeamsPanel onClose={() => setPage(null)} onSignedOut={() => (leaveTeams(), setExpired((n) => n + 1))} />
+            <TeamsPanel visible={page === "teams"} onClose={() => setPage(null)} onSignedOut={() => (leaveTeams(), setExpired((n) => n + 1))} />
           </main>
         )}
         {liveOpened && (

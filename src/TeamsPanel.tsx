@@ -108,7 +108,7 @@ export function ConfirmButton({ text, again, of, onConfirm }: { text: string; ag
 }
 
 /** Your teams on the company server, their members and workspaces, and (for admins) the accounts. */
-export function TeamsPanel({ onClose, onSignedOut }: { onClose: () => void; onSignedOut: () => void }) {
+export function TeamsPanel({ visible, onClose, onSignedOut }: { visible: boolean; onClose: () => void; onSignedOut: () => void }) {
   const [me, setMe] = useState<Me | null>(null);
   const [shown, setShown] = useState<number | "people" | null>(null);
   const [team, setTeam] = useState<TeamDetail | null>(null);
@@ -172,9 +172,12 @@ export function TeamsPanel({ onClose, onSignedOut }: { onClose: () => void; onSi
       }
     };
 
+  // The page stays mounted while another is shown, so it reads again each time it comes back: others may have changed
+  // things. The list of people reads after this has finished, as only one call runs at a time.
+  const [reads, setReads] = useState(0);
   useEffect(() => {
-    void run(load());
-  }, []);
+    if (visible) void run(load()).then(() => setReads((n) => n + 1));
+  }, [visible]);
 
   const change = (action: Action) => run(action, load());
 
@@ -246,7 +249,7 @@ export function TeamsPanel({ onClose, onSignedOut }: { onClose: () => void; onSi
         </div>
         <div className="teams-detail">
           {shown === "people" ? (
-            <PeoplePanel run={run} />
+            <PeoplePanel run={run} reads={reads} />
           ) : team && me ? (
             <Team key={team.id} team={team} me={me.user.id} change={change} />
           ) : (

@@ -90,7 +90,7 @@ export function AccountPanel({ expired, onManage, onLeave }: { expired: number; 
         const d = e.currentTarget;
         if (!d.open) return;
         // The drop-down starts under its button, and no lower than leaves room to use it (App.css).
-        d.style.setProperty("--top", `${Math.min(d.getBoundingClientRect().bottom + 4, innerHeight - 200)}px`);
+        d.style.setProperty("--top", `${Math.max(8, Math.min(d.getBoundingClientRect().bottom + 4, innerHeight - 200))}px`);
         if (!busy) void check();
       }}
     >
