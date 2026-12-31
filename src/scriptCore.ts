@@ -25,6 +25,8 @@ export type ScriptContext = {
   /** Variables set earlier for this one send (by the pre-request script). */
   local: Record<string, string>;
   response?: ScriptResponseData;
+  /** The stored cookies for the request's address, by name. */
+  cookies?: Record<string, string>;
   /** This iteration's row of a data file in a collection run (column name -> value). */
   data?: Record<string, string>;
   /** Which iteration of how many a collection run is on; 0 of 1 for a single Send. */
@@ -185,6 +187,49 @@ const STATUS_RULES: [string, (s: number) => boolean, string][] = [
   ["error", (s) => s >= 400 && s < 600, "an error (4xx or 5xx) response"],
 ];
 
+/** `pm.response.to.have.<name>`, and with `negated` the `.not` form of each. */
+function haveRules(res: ScriptResponseData, headers: PairList, negated: boolean) {
+  const check = (ok: boolean, what: string, got = "") => ok !== negated || fail(`expected response ${negated ? "not " : ""}to ${what}${negated ? "" : got}`);
+  // undefined when the body isn't JSON (JSON itself has no undefined)
+  const parsed = (): unknown => {
+    try {
+      return JSON.parse(res.body);
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    status: (expected: number | string) =>
+      typeof expected === "number"
+        ? check(res.status === expected, `have status code ${expected}`, ` but got ${res.status}`)
+        : check(res.statusText === expected, `have status reason ${expected}`, ` but got ${res.statusText}`),
+    header: (name: string, value?: string) =>
+      value === undefined || !headers.has(name)
+        ? check(headers.has(name), `have header ${name}`)
+        : headers.get(name) === value !== negated || fail(`expected response header ${name} ${negated ? "not " : ""}to be ${value}${negated ? "" : ` but got ${headers.get(name)}`}`),
+    body: (expected?: string | RegExp) =>
+      expected === undefined
+        ? check(res.body.length > 0, "have a body")
+        : check(typeof expected === "string" ? res.body === expected : expected.test(res.body), `have a body matching ${expected}`, ` but got ${res.body.slice(0, 200)}`),
+    // As in Postman: nothing (the body is JSON), an object (it equals the body), or a path and optionally its value.
+    jsonBody: (...args: unknown[]) => {
+      const json = parsed();
+      const [path, value] = args;
+      if (!args.length) return check(json !== undefined, "have a JSON body");
+      if (typeof path === "object" && path !== null && !Array.isArray(path)) return check(_.isEqual(json, path), `have a JSON body equal to ${show(path)}`, ` but got ${res.body.slice(0, 200)}`);
+      const at = path as string;
+      if (args.length === 1) return check(_.has(json, at), `have "${at}" in its JSON body`);
+      return check(_.has(json, at) && _.isEqual(_.get(json, at), value), `have ${show(value)} at "${at}" in its JSON body`, ` but got ${show(_.get(json, at))}`);
+    },
+    // A body that isn't JSON or a schema that isn't one throws, so `.not` can't turn either into a pass.
+    jsonSchema: (schema: object, options?: object) => {
+      const ajv = new Ajv({ allErrors: true, strict: false, logger: false, ...options }); // unknown formats and keywords are ignored
+      const ok = ajv.validate(schema, JSON.parse(res.body));
+      return check(ok, "match the JSON schema", `: ${ajv.errorsText()}`);
+    },
+  };
+}
+
 function makeResponse(res: ScriptResponseData) {
   const be: Record<string, unknown> = {};
   for (const [name, ok, what] of STATUS_RULES) {
@@ -214,18 +259,8 @@ function makeResponse(res: ScriptResponseData) {
     text: () => res.body,
     to: {
       be,
-      have: {
-        status: (expected: number | string) =>
-          typeof expected === "number"
-            ? res.status === expected || fail(`expected response to have status code ${expected} but got ${res.status}`)
-            : res.statusText === expected || fail(`expected response to have status reason ${expected} but got ${res.statusText}`),
-        header: (name: string, value?: string) =>
-          !headers.has(name)
-            ? fail(`expected response to have header ${name}`)
-            : value === undefined || headers.get(name) === value || fail(`expected response header ${name} to be ${value} but got ${headers.get(name)}`),
-        body: (expected: string | RegExp) =>
-          (typeof expected === "string" ? res.body === expected : expected.test(res.body)) || fail(`expected response body to match ${expected} but got ${res.body.slice(0, 200)}`),
-      },
+      have: { ...haveRules(res, headers, false), not: haveRules(res, headers, true) },
+      not: { have: haveRules(res, headers, true) },
     },
   };
 }
@@ -333,6 +368,14 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
   };
   // pm.iterationData: the current row of the data file, read-only. Empty outside a data-driven run.
   const iterationData = { get: (k: unknown) => (hasData(k) ? data[String(k)] : undefined), has: hasData, toObject: () => ({ ...data }) };
+  // pm.cookies: what this request's address is sent. Read-only; an empty jar where the platform keeps cookies itself.
+  const jar = new Map(Object.entries(ctx.cookies ?? {}));
+  const cookiesApi = {
+    get: (name: unknown) => jar.get(String(name)),
+    has: (name: unknown) => jar.has(String(name)),
+    toObject: () => Object.fromEntries(jar),
+    jar: () => fail("pm.cookies.jar is not supported yet"),
+  };
   let next: string | null | undefined;
   const setNextRequest = (name: unknown) => {
     next = typeof name === "string" && name ? name : null;
@@ -436,6 +479,7 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
     response: ctx.kind === "test" && ctx.response ? makeResponse(ctx.response) : undefined,
     info: { eventName: ctx.kind, requestName: ctx.requestName, iteration: ctx.iteration ?? 0, iterationCount: ctx.iterationCount ?? 1 },
     iterationData,
+    cookies: cookiesApi,
     execution: { setNextRequest, runRequest },
     test,
     expect: chai.expect,
@@ -465,19 +509,31 @@ export async function execute(source: string, ctx: ScriptContext, host: Host): P
     throw new Error(`Cannot find module '${name}'. Available here: ${Object.keys(modules).join(", ")}`);
   };
 
+  // ---- names older scripts use ----
+  const legacyTests: Record<string, unknown> = {}; // tests["name"] = true or false
+  const responseBody = ctx.kind === "test" ? ctx.response?.body : undefined;
+  // The options Postman gives xml2js, so a parsed document has the same shape.
+  const xml2Json = (xml: unknown) => {
+    let out: unknown;
+    xml2js.parseString(String(xml), { explicitArray: false, async: false, trim: true, mergeAttrs: false }, (_err: unknown, result: unknown) => (out = result));
+    return out;
+  };
+  const legacy = { tests: legacyTests, responseBody, data: { ...data }, xml2Json };
+
   // ---- run ----
   let error = "";
   try {
     // The block lets a script declare `const _ = require("lodash")` over the names it is already given.
     // No "use strict": Postman scripts are sloppy-mode and often assign to undeclared variables.
-    const fn = new AsyncFunction("pm", "postman", "console", "require", "_", "CryptoJS", ...HIDDEN_GLOBALS, `{\n${source}\n}`);
-    await fn(pm, postman, consoleApi, requireModule, _, CryptoJS, ...HIDDEN_GLOBALS.map(() => undefined));
+    const fn = new AsyncFunction("pm", "postman", "console", "require", "_", "CryptoJS", ...Object.keys(legacy), ...HIDDEN_GLOBALS, `{\n${source}\n}`);
+    await fn(pm, postman, consoleApi, requireModule, _, CryptoJS, ...Object.values(legacy), ...HIDDEN_GLOBALS.map(() => undefined));
   } catch (e) {
     error = msg(e);
   }
   // Tests and requests started by the script (and by their callbacks) must finish before the result is read.
   while (pending.length) await Promise.all(pending.splice(0));
   if (!error && errors.length) error = errors[0];
+  for (const [name, passed] of Object.entries(legacyTests)) tests.push({ name, passed: !!passed });
 
   const body = String(request.body?.raw ?? "");
   return {

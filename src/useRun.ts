@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { host } from "./host";
 import { authForSend } from "./oauthFlow";
-import { runCollection, type RunOptions, type Step } from "./runner";
+import { iterationTotal, runCollection, type RunOptions, type Step } from "./runner";
 import { runInWorker, scriptSend } from "./scripting";
 import type { ScopeChanges } from "./scopes";
 import { loggedSend, scriptLines, type ConsoleLine } from "./consoleLog";
@@ -27,7 +27,7 @@ export type RunState = {
 // A run can be long; keep what is shown for each request bounded.
 const KEEP_BODY = 64 * 1024;
 
-export const DEFAULT_RUN: RunOptions = { iterations: 1, delayMs: 0, stopOnFailure: false, data: [] };
+export const DEFAULT_RUN: RunOptions = { delayMs: 0, stopOnFailure: false, data: [] };
 
 /**
  * The one run the app has at a time. It lives here, above the runner panel and the run bar, so the bar keeps showing
@@ -44,8 +44,7 @@ export function useRun(commitVars: (root: string, changes: ScopeChanges) => void
     stopping.current = false;
     const t0 = Date.now();
     const rows = options.data.length;
-    const wanted = Math.max(1, options.iterations || 1);
-    setRun({ root, names, steps: [], running: true, endedBy: null, took: 0, iterations: rows ? Math.min(wanted, rows) : wanted, rows, error: "" });
+    setRun({ root, names, steps: [], running: true, endedBy: null, took: 0, iterations: iterationTotal(options.iterations, rows), rows, error: "" });
     try {
       const result = await runCollection({
         names,

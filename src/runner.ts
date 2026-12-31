@@ -41,8 +41,8 @@ export function normalizeRequest(file: unknown): RunRequest {
 }
 
 export type RunOptions = {
-  /** How many times to run the whole list. With a data file it is at most the number of rows (one row per iteration). */
-  iterations: number;
+  /** How many times to run the whole list; left out, see `iterationTotal`. */
+  iterations?: number;
   delayMs: number;
   stopOnFailure: boolean;
   data: DataRow[];
@@ -63,6 +63,15 @@ export type Step = {
 };
 
 export const MAX_JUMPS = 1000;
+
+/**
+ * How many times a run goes through the list. Not set: once per data row, or once without a data file. With a data file
+ * it is at most the number of rows (one row per iteration).
+ */
+export function iterationTotal(wanted: number | undefined, rows: number): number {
+  const n = Math.max(1, wanted ?? rows);
+  return rows ? Math.min(n, rows) : n;
+}
 
 /** The position of the request `setNextRequest` names: its full name, else the one whose last part matches. */
 export function findRequest(names: string[], wanted: string): number {
@@ -105,7 +114,7 @@ export async function runCollection(a: {
   const { names, options } = a;
   const now = a.now ?? Date.now;
   const rows = options.data;
-  const total = rows.length ? Math.min(Math.max(1, options.iterations), rows.length) : Math.max(1, options.iterations);
+  const total = iterationTotal(options.iterations, rows.length);
   const maxJumps = a.maxJumps ?? MAX_JUMPS;
   const folders = cachedLoader(a.loadFolder ?? (async () => "")); // each folder is read once for the whole run
   const failed = (iteration: number, name: string, error: string): Step => ({ iteration, name, ok: false, res: null, error, out: { tests: [], logs: [], error: "" }, ms: 0 });

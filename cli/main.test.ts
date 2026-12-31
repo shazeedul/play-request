@@ -567,3 +567,13 @@ test("NTLM answers the challenge on the connection it came on", async () => {
     server.close();
   }
 });
+
+test("request fills dynamic variables in the URL, headers, body and environment values, as run does", async () => {
+  hits.length = 0;
+  const r = await cli(["request", `${base}/echo?q={{$guid}}`, "-H", "Authorization: {{id}}", "--env-var", "id={{$guid}}", "--body", '{"n":{{$randomInt}}}']);
+  assert.equal(r.code, 0, r.err);
+  assert.match(hits[0].url, /^\/echo\?q=[0-9a-f-]{36}$/);
+  assert.match(hits[0].auth ?? "", /^[0-9a-f-]{36}$/);
+  assert.match(hits[0].body, /^\{"n":\d+\}$/);
+  assert.equal(hits[0].type, "application/json");
+});

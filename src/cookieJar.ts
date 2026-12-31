@@ -67,14 +67,19 @@ export function store(url: string, vars: string, headers: [string, string][], no
   setCookies(list);
 }
 
-/** The `Cookie` header for a request to `url`, or `""`. */
-export function cookieHeader(url: string, vars: string, now = Date.now()): string {
+/** The stored cookies a request to `url` gets, the most specific path first. */
+export function cookiesFor(url: string, vars: string, now = Date.now()): Stored[] {
   const to = urlOf(url, vars);
-  if (!to) return "";
+  if (!to) return [];
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(to.hostname);
   return cookies(now)
     .filter((c) => (c.hostOnly ? to.hostname === c.domain : within(to.hostname, c.domain)) && pathWithin(to.pathname, c.path) && (!c.secure || to.protocol === "https:" || local))
-    .sort((a, b) => b.path.length - a.path.length)
+    .sort((a, b) => b.path.length - a.path.length);
+}
+
+/** The `Cookie` header for a request to `url`, or `""`. */
+export function cookieHeader(url: string, vars: string, now = Date.now()): string {
+  return cookiesFor(url, vars, now)
     .map((c) => (c.name ? `${c.name}=${c.value}` : c.value))
     .join("; ");
 }

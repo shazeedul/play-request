@@ -4,6 +4,7 @@ import { sendNtlm } from "./ntlm.ts";
 import type { RunSaved } from "./runSaved.ts";
 import type { HostRequest } from "./scriptCore.ts";
 import { sendFollowing } from "./redirects.ts";
+import { cookiesFor } from "./cookieJar.ts";
 import { fillAll } from "./dynamic.ts";
 import { fillPath } from "./url.ts";
 import { describeFolder, type FolderScript } from "./inherit.ts";
@@ -59,7 +60,10 @@ export async function sendWithScripts(a: {
       vars = res.vars; // kept even if this script fails afterwards
       return res;
     };
-    const r = await a.run(source, { kind, requestName: a.name, request: fields, vars, local, response, data, iteration: a.iteration, iterationCount: a.iterationCount }, saved);
+    // What `pm.cookies` sees: only what this address would be sent. The first of a name wins (the most specific path).
+    const jar = cookiesFor(fillPath(fields.url, pathVars), withLocals(vars, { ...data, ...local }));
+    const cookies = Object.fromEntries(jar.reverse().map((c) => [c.name, c.value]));
+    const r = await a.run(source, { kind, requestName: a.name, request: fields, vars, local, response, cookies, data, iteration: a.iteration, iterationCount: a.iterationCount }, saved);
     out.tests.push(...r.tests);
     out.logs.push(...r.logs);
     vars = applyScopeChanges(vars, r); // each scope's changes to its own; kept even if the script failed afterwards

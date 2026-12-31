@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sendWithScripts } from "./pipeline.ts";
+import { setCookies } from "./cookieJar.ts";
 import { joinScopes, splitScopes } from "./scopes.ts";
 import { execute, type ScriptContext, type ScriptResponseData } from "./scriptCore.ts";
 import { cleanHostRequest, cleanResult } from "./scriptMessages.ts";
@@ -213,4 +214,18 @@ test("collection and folder scripts run before the request's own, in that order"
   });
   assert.deepEqual(ran, ["col-pre", "req-pre", "col-test", "dir-test", "req-test"]);
   assert.equal(out.out.error, "Test script of the collection: boom");
+});
+
+test("pm.cookies has the jar's cookies for the request's address, including what the response just set, and no other site's", async () => {
+  setCookies([{ name: "other", value: "no", domain: "elsewhere.test", hostOnly: true, path: "/", secure: false, expires: 0 }]);
+  const { call } = setup({
+    vars: "base: https://x.io",
+    request: { ...base, url: "{{base}}/a" },
+    preScript: `console.log(JSON.stringify(pm.cookies.toObject()))`,
+    testScript: `console.log(JSON.stringify(pm.cookies.toObject()))`,
+    send: async () => ({ ...reply, headers: [["set-cookie", "sid=abc; Path=/"]] }),
+  });
+  const r = await call();
+  setCookies([]);
+  assert.deepEqual(r.out.logs.map((l) => l.text), ["{}", '{"sid":"abc"}']);
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execute } from "./scriptCore.ts";
 import { resolveVars } from "./vars.ts";
-import { findRequest, normalizeRequest, resultsJson, runCollection, summarize, type RunOptions, type Step } from "./runner.ts";
+import { findRequest, iterationTotal, normalizeRequest, resultsJson, runCollection, summarize, type RunOptions, type Step } from "./runner.ts";
 import type { ScriptResponseData } from "./scriptCore.ts";
 
 const noNet = { sendRequest: async () => { throw new Error("no network"); } };
@@ -287,4 +287,12 @@ test("a run sees each request's folder and collection variables and the globals,
   ]);
   assert.deepEqual([result.vars, result.globals], ["env: x", "g: set by top"]);
   assert.equal(asked.length, new Set(asked).size, "each folder is read once");
+});
+
+test("an iteration count nobody set is one per data row (else one); a set one is kept, up to the rows", async () => {
+  const rows = [{ n: "1" }, { n: "2" }, { n: "3" }];
+  assert.deepEqual([iterationTotal(undefined, 3), iterationTotal(undefined, 0), iterationTotal(1, 3), iterationTotal(9, 3), iterationTotal(4, 0)], [3, 1, 1, 3, 4]);
+  const h = harness({ a: req("x") }, { options: { iterations: undefined, data: rows } });
+  await h.go();
+  assert.deepEqual(h.steps.map((s) => s.iteration), [1, 2, 3]);
 });

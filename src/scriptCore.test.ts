@@ -242,7 +242,6 @@ test("script errors are reported, with what ran before them kept", async () => {
   assert.deepEqual([thrown.logs.length, thrown.tests.length], [1, 1]);
   assert.match((await run(`this is not javascript`)).error, /Unexpected|Invalid|SyntaxError/i);
   assert.equal((await run(`undefinedFunction()`)).error, "undefinedFunction is not defined");
-  assert.equal((await run(`pm.cookies.get("x")`)).error, "pm.cookies is not supported yet");
   assert.equal((await run(`pm.visualizer.set("x")`)).error, "pm.visualizer is not supported yet");
 });
 
@@ -344,4 +343,61 @@ test("a flood of console output is capped", async () => {
   const r = await run(`for (let i = 0; i < 5000; i++) console.log("x".repeat(20000));`);
   assert.equal(r.logs.length, 1000);
   assert.equal(r.logs[0].text.length, 10000);
+});
+
+const passes = (r: Awaited<ReturnType<typeof run>>) => r.tests.map((t) => `${t.name}:${t.passed}`);
+/** One pm.test per expression, named by its position. */
+const each = (...calls: string[]) => calls.map((c, i) => `pm.test("${i}", () => ${c});`).join("\n");
+const results = (...passed: boolean[]) => passed.map((p, i) => `${i}:${p}`);
+
+test("pm.response.to.have.jsonBody and body, and their .not forms", async () => {
+  const have = "pm.response.to.have";
+  const not = "pm.response.to.not.have";
+  const r = await asTest(each(
+    `${have}.jsonBody()`, `${have}.jsonBody("tags[1]")`, `${have}.jsonBody("name", "Ann")`, `${have}.jsonBody("name", "Bo")`,
+    `${have}.jsonBody({ id: 7, name: "Ann", tags: ["a", "b"] })`, `${have}.jsonBody("missing")`,
+    `${not}.jsonBody("missing")`, `${not}.jsonBody("name")`, `pm.response.to.have.not.jsonBody()`,
+    `${have}.body()`, `${have}.body(/Ann/)`, `${have}.body("nope")`, `${not}.body("nope")`, `${not}.body()`,
+    `${not}.status(500)`, `${not}.header("X-Id")`,
+  ));
+  assert.equal(r.error, "");
+  assert.deepEqual(passes(r), results(true, true, true, false, true, false, true, false, false, true, true, false, true, false, true, false));
+  const empty = await asTest(each(`${have}.body()`, `${not}.body()`, `${have}.jsonBody()`, `${not}.jsonBody()`), { ...response, body: "" });
+  assert.deepEqual(passes(empty), results(false, true, false, true));
+});
+
+test("pm.response.to.have.jsonSchema validates the JSON body, and .not inverts it", async () => {
+  const good = `{ type: "object", required: ["id"], properties: { id: { type: "integer" }, name: { type: "string", format: "unheard-of" } } }`;
+  const bad = `{ type: "object", properties: { id: { type: "string" } } }`;
+  const r = await asTest(each(
+    `pm.response.to.have.jsonSchema(${good})`, `pm.response.to.have.jsonSchema(${bad})`,
+    `pm.response.to.not.have.jsonSchema(${bad})`, `pm.response.to.not.have.jsonSchema(${good})`,
+    `pm.response.to.not.have.jsonSchema({ type: "strin" })`,
+  ));
+  assert.equal(r.error, "");
+  assert.deepEqual(passes(r), results(true, false, true, false, false));
+  assert.match(r.tests[1].error ?? "", /data\/id must be string/);
+});
+
+test("pm.cookies reads the cookies this request's address gets", async () => {
+  const r = await asTest(`console.log(pm.cookies.has("sid"), pm.cookies.get("sid"), pm.cookies.has("nope"), pm.cookies.get("nope"), JSON.stringify(pm.cookies.toObject()));`, response, { cookies: { sid: "abc" } });
+  assert.equal(r.error, "");
+  assert.equal(r.logs[0].text, 'true abc false undefined {"sid":"abc"}');
+});
+
+test("the legacy tests[] object, responseBody, data and xml2Json", async () => {
+  const r = await asTest(
+    `tests["status"] = true;
+     tests["body"] = responseBody.includes("Ann");
+     tests["no"] = false;
+     const x = xml2Json('<a id="1"><b> two </b><c>3</c><c>4</c></a>');
+     console.log(data.name, data.nope, JSON.stringify(x));`,
+    response,
+    { data: { name: "Ann" } },
+  );
+  assert.equal(r.error, "");
+  assert.deepEqual(passes(r), ["status:true", "body:true", "no:false"]);
+  assert.equal(r.logs[0].text, 'Ann undefined {"a":{"$":{"id":"1"},"b":"two","c":["3","4"]}}');
+  const own = await run(`const data = 1, tests = 2, responseBody = 3; console.log(data + tests + responseBody);`);
+  assert.equal(own.logs[0].text, "6");
 });

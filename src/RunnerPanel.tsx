@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { host } from "./host";
 import { parseDataFile, type DataRow } from "./data";
 import { ResponseView } from "./Response";
-import { errorsOf, resultsJson, summarize, type RunOptions } from "./runner";
+import { errorsOf, iterationTotal, resultsJson, summarize, type RunOptions } from "./runner";
 import { htmlReport } from "./htmlReport";
 import { fileSafe } from "./postman";
 import { ScriptResults } from "./Script";
@@ -30,7 +30,7 @@ export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew,
   const [names, setNames] = useState<string[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [iterations, setIterations] = useState("1");
+  const [iterations, setIterations] = useState<string | null>(null); // null until typed: it follows the data file
   const [delay, setDelay] = useState("0");
   const [stopOnFailure, setStopOnFailure] = useState(false);
   const [data, setData] = useState<{ file: string; rows: DataRow[] } | null>(null);
@@ -54,12 +54,13 @@ export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew,
 
   const order = (names ?? []).filter((n) => selected.has(n));
   const rowCount = data?.rows.length ?? 0;
-  const iterationCount = rowCount ? Math.min(Math.max(1, Number(iterations) || 1), rowCount) : Math.max(1, Number(iterations) || 1);
+  const wanted = Number(iterations) || undefined; // an emptied box counts as not set
+  const iterationCount = iterationTotal(wanted, rowCount);
 
   function start() {
     setOpen(new Set());
     setCopyMsg("");
-    onStart(order, { iterations: Number(iterations) || 1, delayMs: Math.max(0, Number(delay) || 0), stopOnFailure, data: data?.rows ?? [] });
+    onStart(order, { iterations: wanted, delayMs: Math.max(0, Number(delay) || 0), stopOnFailure, data: data?.rows ?? [] });
   }
 
   const summary = summarize(steps);
@@ -123,7 +124,7 @@ export function RunnerPanel({ root, label, envName, run, onStart, onStop, onNew,
           <div className="bar options">
             <label>
               Iterations
-              <input aria-label="Iterations" type="number" min={1} value={iterations} onChange={(e) => setIterations(e.target.value)} />
+              <input aria-label="Iterations" type="number" min={1} value={iterations ?? iterationCount} onChange={(e) => setIterations(e.target.value)} />
             </label>
             <label>
               Delay between requests (ms)

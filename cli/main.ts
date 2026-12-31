@@ -3,8 +3,10 @@ import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { htmlReport } from "../src/htmlReport.ts";
-import { runCollection, type Step } from "../src/runner.ts";
+import { iterationTotal, runCollection, type Step } from "../src/runner.ts";
 import { oneLine } from "../src/vars.ts";
+import { fillDynamic } from "../src/dynamic.ts";
+import { sendWithScripts } from "../src/pipeline.ts";
 import { makeAuthFor } from "./auth.ts";
 import { UsageError } from "./errors.ts";
 import { lint } from "./lint.ts";
@@ -89,18 +91,26 @@ type One = { method?: string; header?: string[]; body?: string; include?: boolea
 /** The `request` command. */
 async function sendOne(url: string, values: One, send: Send): Promise<number> {
   const vars = [...envVars(values["env-var"]), values.environment ? readEnvironment(values.environment) : "", values.globals ? readEnvironment(values.globals) : ""];
-  let res;
-  try {
-    res = await send({
+  // The same steps as `run`, with no scripts: {{$guid}} and the like, cookies and redirects behave alike.
+  const { res, error } = await sendWithScripts({
+    name: "request",
+    request: {
       method: (values.method ?? (values.body === undefined ? "GET" : "POST")).toUpperCase(),
       url,
       headers: (values.header ?? []).join("\n"),
-      bodyType: values.body === undefined ? "none" : isJson(values.body) ? "json" : "text",
+      // {{$randomInt}} without quotes is only JSON once filled in
+      bodyType: values.body === undefined ? "none" : isJson(fillDynamic(values.body)) ? "json" : "text",
       body: values.body ?? "",
-      vars: vars.filter(Boolean).join("\n"),
-    });
-  } catch (e) {
-    process.stderr.write(`play-request: ${e instanceof Error ? e.message : String(e)}\n`);
+      auth: { type: "none" },
+    },
+    preScript: "",
+    testScript: "",
+    vars: vars.filter(Boolean).join("\n"),
+    send,
+    run: makeRun(send),
+  });
+  if (!res) {
+    process.stderr.write(`play-request: ${error}\n`);
     return 1;
   }
   if (values.include) process.stdout.write([`${res.status} ${res.statusText}`, ...res.headers.map(([k, v]) => `${k}: ${v}`), "", ""].join("\n"));
@@ -175,7 +185,8 @@ async function main(argv: string[]): Promise<number> {
 
   const source = openCollection(target);
   const rows = values["iteration-data"] ? readData(values["iteration-data"]) : [];
-  const iterations = whole("--iteration-count", values["iteration-count"], Math.max(1, rows.length), 1);
+  const count = values["iteration-count"];
+  const iterations = count === undefined ? undefined : whole("--iteration-count", count, 1, 1);
   const overrides = envVars(values["env-var"]);
   // The first definition of a variable wins: --env-var, then the environment file, then the folders' and the collection's
   // own variables (read from the collection as each request runs), then the globals.
@@ -191,7 +202,7 @@ async function main(argv: string[]): Promise<number> {
   if (!names.length) throw new UsageError("This collection has no requests.");
 
   const color = !values["no-color"] && !process.env.NO_COLOR && process.stdout.isTTY === true;
-  const total = rows.length ? Math.min(iterations, rows.length) : iterations;
+  const total = iterationTotal(iterations, rows.length);
   const multi = total > 1;
   const show = reporters.includes("cli");
   const out = (s: string) => process.stdout.write(s + "\n");

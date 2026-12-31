@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-31, after merging team sync step 1 into master. P1-R is left open for signing.
+**Last updated:** 2026-12-31, after an end-to-end test on web, desktop and command line. P1-R is left open for signing.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -149,6 +149,14 @@ Still open: with the desktop app the agent is one switch (Web app link in its si
 started by hand (`pnpm agent`, needs Rust) or downloaded from the latest agent release (`agent-v0.2.2`); Installing the web
 app as a PWA has no desktop counterpart (the desktop app is installed already). Everything else (editor, tabs, run bar, command bar, settings,
 Cancel, imports, runner, scripts, variables) is the same code on both.
+
+## Open faults from the 2026-12-31 end-to-end test
+
+- Fixed 2026-12-31: the three medium faults (runner data rows, dynamic variables in `request`, missing Postman script calls). Runner fix seen in the web build, not on desktop.
+- Gaps that remain: `pm.cookies` is empty on web without the local agent (the browser hides cookies); `jsonSchema` rejects a draft-04, 2019 or 2020 `$schema`; `to.not.be.*`, `responseCode` and `pm.visualizer` are missing.
+- Low: an invalid SSE header line is reported as a CORS problem.
+- Low: the set-password page has no heading, email or length rule.
+- Low: the web sidebar has a 5px horizontal scrollbar.
 
 ## Next
 
