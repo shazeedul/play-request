@@ -300,17 +300,20 @@ async fn inviting_into_a_workspace_adds_the_member_to_the_team(db: MySqlPool) {
         .execute(&db)
         .await
         .unwrap();
-    let nobody = error(
-        StatusCode::NOT_FOUND,
-        "No account has that email. Ask an admin to invite them.",
-    );
-    for email in ["nobody@x.test", BOB] {
+    for (email, message) in [
+        (
+            "nobody@x.test",
+            "No account has that email. Ask an admin to invite them.",
+        ),
+        (BOB, "That account is disabled. Ask an admin to enable it."),
+    ] {
         for (path, role) in [
             (&members, "editor"),
             (&format!("/api/teams/{team}/members"), "member"),
         ] {
             let body = Some(json!({ "email": email, "role": role }));
-            assert_eq!(call(&db, &ann, "PUT", path, body).await, nobody);
+            let refused = error(StatusCode::NOT_FOUND, message);
+            assert_eq!(call(&db, &ann, "PUT", path, body).await, refused);
         }
     }
 

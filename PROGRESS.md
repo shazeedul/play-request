@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-31, team workspaces merged into master after the owner’s check (not pushed). P1-R is left open for signing.
+**Last updated:** 2026-12-31, team workspaces pushed; inviting a disabled account now says it is disabled. P1-R is left open for signing.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform

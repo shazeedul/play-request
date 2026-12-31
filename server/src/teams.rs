@@ -292,16 +292,17 @@ pub(crate) fn owner_only(role: Role) -> Result<(), ApiError> {
 
 /// The account to add to a team or a workspace.
 pub(crate) async fn invitee(tx: &mut Transaction<'_, MySql>, email: &str) -> Result<u64, ApiError> {
-    sqlx::query_scalar("SELECT id FROM users WHERE email = ? AND NOT disabled")
-        .bind(normalize_email(email)?)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::NOT_FOUND,
-                "No account has that email. Ask an admin to invite them.",
-            )
-        })
+    let account: Option<(u64, bool)> =
+        sqlx::query_as("SELECT id, disabled FROM users WHERE email = ?")
+            .bind(normalize_email(email)?)
+            .fetch_optional(&mut **tx)
+            .await?;
+    let refused = |message| Err(ApiError::new(StatusCode::NOT_FOUND, message));
+    match account {
+        Some((id, false)) => Ok(id),
+        Some((_, true)) => refused("That account is disabled. Ask an admin to enable it."),
+        None => refused("No account has that email. Ask an admin to invite them."),
+    }
 }
 
 pub(crate) fn not_found() -> ApiError {
