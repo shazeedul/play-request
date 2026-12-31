@@ -2,7 +2,7 @@
 
 export type Me = {
   user: { id: number; email: string; isAdmin: boolean };
-  teams: { id: number; name: string; role: "owner" | "editor" | "viewer"; personal: boolean }[];
+  teams: { id: number; name: string; role: "owner" | "member"; personal: boolean }[];
 };
 
 /** The session is over: the token no longer signs anyone in. */
@@ -41,9 +41,9 @@ export function serverUrl(typed: string): string {
   return url.origin;
 }
 
-const browserFetch: typeof fetch = (input, init) => fetch(input, init);
+export const browserFetch: typeof fetch = (input, init) => fetch(input, init);
 
-async function call(send: typeof fetch, server: string, path: string, token?: string, body?: object): Promise<Response> {
+export async function call(send: typeof fetch, server: string, path: string, token?: string, body?: object, method = "POST"): Promise<Response> {
   const url = `${serverUrl(server)}/api/${path}`;
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -51,7 +51,7 @@ async function call(send: typeof fetch, server: string, path: string, token?: st
   let res: Response;
   try {
     res = await send(url, {
-      method: path === "me" ? "GET" : "POST",
+      method,
       headers,
       body: body && JSON.stringify(body),
       // A redirect to http:// would send the password or token again, readable on the way.
@@ -76,12 +76,12 @@ async function read(res: Response): Promise<any> {
 }
 
 /** The server's own words for a refusal. */
-async function refusal(res: Response): Promise<string> {
+export async function refusal(res: Response): Promise<string> {
   const body = await read(res);
   return typeof body?.error === "string" ? body.error : `The server answered ${res.status}.`;
 }
 
-async function json(res: Response): Promise<any> {
+export async function json(res: Response): Promise<any> {
   if (!res.ok) throw new Error(await refusal(res));
   const body = await read(res);
   if (body === undefined) throw new Error(NOT_OURS);
@@ -110,7 +110,7 @@ export async function signOut(server: string, token: string, fetch = browserFetc
 }
 
 export async function whoAmI(server: string, token: string, fetch = browserFetch): Promise<Me> {
-  const res = await call(fetch, server, "me", token);
+  const res = await call(fetch, server, "me", token, undefined, "GET");
   if (res.status === 401) throw new SignedOut("You are signed out.");
   const me = await json(res);
   if (!me?.user || !Array.isArray(me.teams)) throw new Error(NOT_OURS);

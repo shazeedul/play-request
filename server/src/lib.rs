@@ -2,15 +2,17 @@ pub mod accounts;
 pub mod admin;
 pub mod config;
 pub mod error;
+pub mod people;
 pub mod sessions;
 pub mod teams;
 pub mod tokens;
+pub mod workspaces;
 
 use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, Method, StatusCode, header};
-use axum::routing::{any, get, post};
+use axum::routing::{any, delete, get, patch, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use sqlx::MySqlPool;
@@ -45,6 +47,34 @@ pub fn app(state: AppState) -> Router {
         .route("/api/login", post(sessions::login))
         .route("/api/logout", post(sessions::logout))
         .route("/api/me", get(sessions::me))
+        .route("/api/teams", post(teams::create_team))
+        .route(
+            "/api/teams/{id}",
+            get(teams::read_team)
+                .patch(teams::rename_team)
+                .delete(teams::delete_team),
+        )
+        .route("/api/teams/{id}/members", put(teams::put_team_member))
+        .route(
+            "/api/teams/{id}/members/{user}",
+            delete(teams::remove_team_member),
+        )
+        .route("/api/teams/{id}/workspaces", post(workspaces::create))
+        .route(
+            "/api/workspaces/{id}",
+            patch(workspaces::rename).delete(workspaces::delete),
+        )
+        .route(
+            "/api/workspaces/{id}/members",
+            put(workspaces::put_workspace_member),
+        )
+        .route(
+            "/api/workspaces/{id}/members/{user}",
+            delete(workspaces::remove_workspace_member),
+        )
+        .route("/api/admin/users", get(people::list).post(people::invite))
+        .route("/api/admin/users/{id}", patch(people::change))
+        .route("/api/admin/users/{id}/reset", post(people::reset))
         // Or the web app's page would answer for an API path that does not exist.
         .route("/api", any(unknown))
         .route("/api/", any(unknown))
@@ -71,7 +101,13 @@ fn cors(allowed: &[String]) -> CorsLayer {
         .filter_map(|origin| HeaderValue::from_str(origin).ok());
     CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
-        .allow_methods([Method::GET, Method::POST])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PATCH,
+            Method::PUT,
+            Method::DELETE,
+        ])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
 }
 

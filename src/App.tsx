@@ -16,6 +16,7 @@ import { MockPanel } from "./MockPanel";
 import { GitPanel } from "./GitPanel";
 import { RealtimePanel } from "./RealtimePanel";
 import { NetworkPanel } from "./NetworkPanel";
+import { TeamsPanel } from "./TeamsPanel";
 import { CommandBar } from "./CommandBar";
 import type { Command } from "./commands";
 import { cleanExamples } from "./examples";
@@ -97,7 +98,10 @@ function App() {
   const [gitRoot, setGitRoot] = useState<string | null>(null);
   const [realtime, setRealtime] = useState(false);
   const [network, setNetwork] = useState(false);
-  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setRealtime(false), setNetwork(false));
+  const [teams, setTeams] = useState(false);
+  // Counts the times a page found the session over, so that Account shows the sign-in form.
+  const [expired, setExpired] = useState(0);
+  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setRealtime(false), setNetwork(false), setTeams(false));
 
   const saveRoot = shown.root ?? roots[0] ?? null;
 
@@ -323,7 +327,7 @@ function App() {
             <button type="button" onClick={() => (closeViews(), setNetwork(true))}>
               Proxy &amp; certificates
             </button>
-            <AccountPanel />
+            <AccountPanel expired={expired} onManage={() => (closeViews(), setTeams(true))} onLeave={() => setTeams(false)} />
             {agent && <AgentPanel agent={agent} />}
             {!host.platform.web && <DesktopAgentPanel />}
           </>
@@ -360,13 +364,18 @@ function App() {
           <NetworkPanel onClose={() => setNetwork(false)} />
         </main>
       )}
+      {teams && (
+        <main>
+          <TeamsPanel onClose={() => setTeams(false)} onSignedOut={() => (setTeams(false), setExpired((n) => n + 1))} />
+        </main>
+      )}
       {realtime && (
         <main>
           <RealtimePanel vars={vars} onClose={() => setRealtime(false)} />
         </main>
       )}
       {/* The editors stay mounted (just hidden) while another panel is open, so nothing in them is lost. */}
-      <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || realtime || network}>
+      <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || realtime || network || teams}>
         <EnvironmentBar
           state={envState}
           setState={setEnvState}

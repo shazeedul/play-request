@@ -74,7 +74,8 @@ pub async fn reset(db: &MySqlPool, email: &str) -> Result<String, ApiError> {
     Ok(token)
 }
 
-/// Disabling an account also ends its sessions, so enabling it brings none back.
+/// Disabling an account also ends its sessions and spends its unused links, so enabling it brings
+/// none back.
 pub async fn set_disabled(db: &MySqlPool, email: &str, disabled: bool) -> Result<(), ApiError> {
     let user = user_id(db, email).await?;
     let mut tx = db.begin().await?;
@@ -84,6 +85,7 @@ pub async fn set_disabled(db: &MySqlPool, email: &str, disabled: bool) -> Result
         .execute(&mut *tx)
         .await?;
     if disabled {
+        spend_links(&mut tx, user).await?;
         end_sessions(&mut tx, user).await?;
     }
     tx.commit().await?;
@@ -114,6 +116,14 @@ async fn add_link(
     .execute(&mut **tx)
     .await?;
     Ok(token)
+}
+
+async fn spend_links(tx: &mut Transaction<'_, MySql>, user: u64) -> Result<(), ApiError> {
+    sqlx::query("UPDATE links SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL")
+        .bind(user)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
 }
 
 async fn end_sessions(tx: &mut Transaction<'_, MySql>, user: u64) -> Result<(), ApiError> {
@@ -184,10 +194,7 @@ pub(crate) async fn use_link(
     .execute(&mut *tx)
     .await?;
     // A new password leaves nothing from before it: no other link, no open session.
-    sqlx::query("UPDATE links SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL")
-        .bind(user)
-        .execute(&mut *tx)
-        .await?;
+    spend_links(&mut tx, user).await?;
     end_sessions(&mut tx, user).await?;
     tx.commit().await?;
 

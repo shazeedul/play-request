@@ -78,28 +78,28 @@ async fn me_shows_each_team_with_its_role(db: MySqlPool) {
     let bob = account(&db, BOB).await;
     let web = create(&db, "Web", "  Ann@X.Test ").await.unwrap();
     let api = create(&db, "Api", BOB).await.unwrap();
-    set_member(&db, api, " ANN@x.test", Role::Viewer)
+    set_member(&db, api, " ANN@x.test", Role::Member)
         .await
         .unwrap();
-    set_member(&db, web, BOB, Role::Editor).await.unwrap();
+    set_member(&db, web, BOB, Role::Member).await.unwrap();
 
     let personal = personal_team(&db, ann).await;
     assert_eq!(
         teams_of(&db, ann).await,
         json!([
             { "id": personal, "name": "Personal", "role": "owner", "personal": true },
-            { "id": api, "name": "Api", "role": "viewer", "personal": false },
+            { "id": api, "name": "Api", "role": "member", "personal": false },
             { "id": web, "name": "Web", "role": "owner", "personal": false },
         ])
     );
-    assert_eq!(role_of(&db, web, bob).await.unwrap(), Some(Role::Editor));
+    assert_eq!(role_of(&db, web, bob).await.unwrap(), Some(Role::Member));
     assert_eq!(role_of(&db, api, bob).await.unwrap(), Some(Role::Owner));
-    assert_eq!(role_of(&db, api, ann).await.unwrap(), Some(Role::Viewer));
+    assert_eq!(role_of(&db, api, ann).await.unwrap(), Some(Role::Member));
     assert_eq!(role_of(&db, personal, bob).await.unwrap(), None);
 
     // Adding a member again changes the role.
-    set_member(&db, api, ANN, Role::Editor).await.unwrap();
-    assert_eq!(role_of(&db, api, ann).await.unwrap(), Some(Role::Editor));
+    set_member(&db, api, ANN, Role::Owner).await.unwrap();
+    assert_eq!(role_of(&db, api, ann).await.unwrap(), Some(Role::Owner));
 }
 
 #[sqlx::test]
@@ -107,21 +107,19 @@ async fn the_last_owner_cannot_be_removed_or_demoted(db: MySqlPool) {
     let ann = account(&db, ANN).await;
     account(&db, BOB).await;
     let team = create(&db, "Web", ANN).await.unwrap();
-    set_member(&db, team, BOB, Role::Editor).await.unwrap();
+    set_member(&db, team, BOB, Role::Member).await.unwrap();
 
     assert_eq!(refusal(remove_member(&db, team, ANN).await), needs_owner());
-    for role in [Role::Editor, Role::Viewer] {
-        assert_eq!(
-            refusal(set_member(&db, team, ANN, role).await),
-            needs_owner()
-        );
-    }
+    assert_eq!(
+        refusal(set_member(&db, team, ANN, Role::Member).await),
+        needs_owner()
+    );
     assert_eq!(role_of(&db, team, ann).await.unwrap(), Some(Role::Owner));
     set_member(&db, team, ANN, Role::Owner).await.unwrap();
 
     // With a second owner, the first may go.
     set_member(&db, team, BOB, Role::Owner).await.unwrap();
-    set_member(&db, team, ANN, Role::Viewer).await.unwrap();
+    set_member(&db, team, ANN, Role::Member).await.unwrap();
     remove_member(&db, team, ANN).await.unwrap();
     assert_eq!(role_of(&db, team, ann).await.unwrap(), None);
 }
@@ -140,7 +138,7 @@ async fn two_owners_leaving_at_once_leave_one(db: MySqlPool) {
             if round % 2 == 0 {
                 remove_member(&db, team, BOB).await
             } else {
-                set_member(&db, team, BOB, Role::Viewer).await
+                set_member(&db, team, BOB, Role::Member).await
             }
         };
         let (first, second) = tokio::join!(remove_member(&db, team, ANN), other);
@@ -159,7 +157,7 @@ async fn a_personal_team_takes_no_other_members(db: MySqlPool) {
     let bob = account(&db, BOB).await;
     let personal = personal_team(&db, ann).await;
 
-    for role in [Role::Owner, Role::Editor, Role::Viewer] {
+    for role in [Role::Owner, Role::Member] {
         assert_eq!(
             refusal(set_member(&db, personal, BOB, role).await),
             (
@@ -171,7 +169,7 @@ async fn a_personal_team_takes_no_other_members(db: MySqlPool) {
     assert_eq!(role_of(&db, personal, bob).await.unwrap(), None);
     // Its owner stays its owner.
     assert_eq!(
-        refusal(set_member(&db, personal, ANN, Role::Viewer).await),
+        refusal(set_member(&db, personal, ANN, Role::Member).await),
         needs_owner()
     );
     assert_eq!(
@@ -185,7 +183,7 @@ async fn a_removed_member_no_longer_sees_the_team(db: MySqlPool) {
     account(&db, ANN).await;
     let bob = account(&db, BOB).await;
     let team = create(&db, "Web", ANN).await.unwrap();
-    set_member(&db, team, BOB, Role::Editor).await.unwrap();
+    set_member(&db, team, BOB, Role::Member).await.unwrap();
     assert_eq!(teams_of(&db, bob).await.as_array().unwrap().len(), 2);
 
     remove_member(&db, team, "Bob@x.test").await.unwrap();
@@ -211,11 +209,11 @@ async fn what_does_not_exist_is_refused_by_name(db: MySqlPool) {
         not_found("No account has this email.")
     );
     assert_eq!(
-        refusal(set_member(&db, team, nobody, Role::Viewer).await),
+        refusal(set_member(&db, team, nobody, Role::Member).await),
         not_found("No account has this email.")
     );
     assert_eq!(
-        refusal(set_member(&db, 999, ANN, Role::Viewer).await),
+        refusal(set_member(&db, 999, ANN, Role::Member).await),
         not_found("No team has this number.")
     );
     assert_eq!(
@@ -252,10 +250,10 @@ async fn the_commands_make_change_and_list_teams(db: MySqlPool) {
     let id = command(&db, &["create", " Web team ", ANN]).await.unwrap();
     let team: u64 = id.parse().unwrap();
     assert_eq!(
-        command(&db, &["add", &id, BOB, "editor"]).await.unwrap(),
+        command(&db, &["add", &id, BOB, "member"]).await.unwrap(),
         ""
     );
-    assert_eq!(role_of(&db, team, bob).await.unwrap(), Some(Role::Editor));
+    assert_eq!(role_of(&db, team, bob).await.unwrap(), Some(Role::Member));
     command(&db, &["add", &id, BOB, "owner"]).await.unwrap();
     assert_eq!(role_of(&db, team, bob).await.unwrap(), Some(Role::Owner));
     assert_eq!(command(&db, &["remove", &id, BOB]).await.unwrap(), "");
@@ -281,7 +279,7 @@ fn a_command_that_cannot_be_read_says_why() {
     }
     assert_eq!(
         parse(&["add", "1", ANN, "admin"]).unwrap(),
-        "A role is owner, editor or viewer."
+        "A role is owner or member."
     );
     assert_eq!(
         parse(&["remove", "one", ANN]).unwrap(),
@@ -301,7 +299,7 @@ fn a_failed_command_prints_why_and_exits_non_zero() {
     assert!(!output.status.success());
     assert_eq!(
         String::from_utf8_lossy(&output.stderr).trim(),
-        "A role is owner, editor or viewer."
+        "A role is owner or member."
     );
     assert!(output.stdout.is_empty());
 }

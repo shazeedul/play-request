@@ -1434,3 +1434,150 @@ select.snippets {
   gap: 4px;
   margin: 10px 0;
 }
+
+/* Manage teams: your teams to the left of the one shown. */
+.teams h2,
+.teams h3,
+.teams h4,
+.teams h5 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.teams h2 {
+  flex: 1;
+  font-size: 16px;
+}
+
+.teams h3 {
+  font-size: 15px;
+}
+
+.teams h4 {
+  margin-top: 18px;
+  font-size: 14px;
+}
+
+.teams h5 {
+  font-size: 14px;
+}
+
+.teams .row,
+.teams .title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* stays in view, so what went wrong is seen also from the end of a long team */
+.teams-notice {
+  position: sticky;
+  top: -12px;
+  z-index: 5;
+  min-height: 21px;
+  background: var(--main);
+}
+
+.teams-notice p {
+  margin: 0;
+}
+
+.teams fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 640px);
+  align-items: start;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.teams ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teams-list li button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: left;
+}
+
+.teams-list button[aria-current="true"] {
+  background: var(--raised);
+  box-shadow: inset 3px 0 var(--accent);
+  font-weight: 600;
+}
+
+.teams .who {
+  flex: 1 1 14ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.teams .role {
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.teams .people li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.name-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.name-form label {
+  display: grid;
+  flex: 1 1 14ch;
+  gap: 4px;
+}
+
+.name-form label:has(select) {
+  flex: 0 0 auto;
+}
+
+.name-form input {
+  min-width: 0;
+}
+
+.workspace {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* A narrow window: the sidebar above the page, and the team under the list. */
+@media (max-width: 640px) {
+  .app:has(.teams) {
+    flex-direction: column;
+  }
+
+  .app:has(.teams) aside {
+    width: auto;
+    max-height: 35vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .teams fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

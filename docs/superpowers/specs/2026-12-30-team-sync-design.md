@@ -64,10 +64,17 @@ services for a small job.
 
 ### Teams and workspaces
 
-- A team is a named list of members, each an owner, editor or viewer. An admin creates teams; owners manage members.
-- A workspace belongs to one team, and the team's roles apply to it. Every user also has a personal workspace.
-- Owners create, rename and delete workspaces and collections; editors change what is inside; viewers only read.
-- The server checks the role on every request. The app's greyed-out buttons are not the protection.
+Changed 2026-12-31 by the owner: access is given per workspace, not per team.
+
+- A team is a named list of members, each an **owner** or a **member**. Anyone signed in creates a team and becomes
+  its owner, as in Postman. A team always has an owner.
+- A workspace belongs to one team and has its own **editors** and **viewers**. Being a team member opens no workspace.
+- Team owners create, rename and delete workspaces, add and remove people, and see every workspace of their team.
+- A member sees only the workspaces they were added to, not even the names of the others, and may leave the team.
+- Owners add people who already have an account. Only an admin creates accounts (invite link), makes reset links, and
+  disables or enables an account, in the app or on the server's command line.
+- Every user also has a personal workspace (comes with sync).
+- The server checks all of this on every request. The app's greyed-out buttons are not the protection.
 
 ### What is synced
 
@@ -133,8 +140,9 @@ makes a new version.
 Each step gets its own plan and works on its own.
 
 1. Server with accounts, teams and roles; sign in and out from web and desktop.
-2. Workspaces and collection sync, with offline, conflicts, history and restore.
-3. Environment sync with the secrets rules, and the member management screens that remain.
+2. Workspaces and who can open them, with the screens for teams, members and accounts.
+3. Collection sync into those workspaces, with offline, conflicts, history and restore.
+4. Environment sync with the secrets rules.
 
 ## Done when
 

@@ -39,7 +39,8 @@ GRANT ALL PRIVILEGES ON `play-request`.* TO 'play'@'localhost';
 Set these in the environment. **The program does not read `server/.env`** or any other file, so `DATABASE_URL` has to be
 in the environment of every command below (a service's settings, or your shell). `PUBLIC_URL` has to be there too for
 `serve` and for every `admin` command: without it, the invite and reset links they print start with
-`http://localhost:8787`, and a warning says so.
+`http://localhost:8787`, and a warning says so. The links that admins make in the app start with the server's
+`PUBLIC_URL` too: without it they point at `localhost`, and the app shows no warning.
 
 | Variable | Default | What it is |
 |---|---|---|
@@ -67,6 +68,24 @@ permission. An entry is an origin such as `https://other.example.com`; `*` is ig
 Invite and reset links open a page of the web app, which sends the new password to the address it was loaded from. So
 they work only where this server (with `WEB_DIR` set) serves that page.
 
+## Upgrading
+
+Stop the server, [back up the database](#backups), replace the program, run `play-request-server migrate`, then
+`serve`. The workspaces upgrade turns the old `editor` and `viewer` team roles into `member`.
+
+**If `migrate` fails part-way**, the changes it had made stay: MariaDB and MySQL cannot undo a change to a table. The
+next `migrate` then stops with `migration 2 is partially applied` (2 is the workspaces upgrade). Do not only remove
+that row from `_sqlx_migrations`: the upgrade would start over on tables it has already changed. Put the database back
+from the backup instead. It has to be empty first, or the tables the upgrade made stay behind. **This deletes everything
+in it, so check that you have the backup.** As the database's administrator:
+
+```sql
+DROP DATABASE `play-request`;
+CREATE DATABASE `play-request` CHARACTER SET utf8mb4;
+```
+
+Restore the backup, fix what made `migrate` fail, and run it again.
+
 ## First start
 
 ```sh
@@ -87,23 +106,25 @@ once and expires after 7 days. If an invite runs out unused, send a `reset` link
 ```sh
 play-request-server admin invite someone@example.com     # a new account: prints the invite link
 play-request-server admin reset someone@example.com      # prints a link that sets a new password
-play-request-server admin disable someone@example.com    # ends their sessions at once
+play-request-server admin disable someone@example.com    # ends their sessions at once, and spends unused links
 play-request-server admin enable someone@example.com
 ```
 
 **If an account is stolen, disable it first.** A reset alone leaves its open sessions working until the link is used.
-Disable it, and when the person is ready, enable it and send a `reset` link.
+Disable it, and when the person is ready, enable it and send a `reset` link: the links made before no longer work.
 
 A session ends after 30 days without use. Five wrong passwords lock an account for 15 minutes; a reset link lifts the
 lock.
 
 ## Teams
 
-Everyone has a personal team of their own. Other teams are made here:
+Everyone has a personal team of their own. Anyone signed in can make another team, in the web or desktop app under
+**Manage teams** or over the API, and its owners manage its members and workspaces. Being in a team opens no workspace:
+an owner adds people to each one, as editor or viewer. Teams can also be made here:
 
 ```sh
 play-request-server team create "Payments" owner@example.com   # prints the team's number
-play-request-server team add 7 someone@example.com editor      # owner, editor or viewer; also changes a role
+play-request-server team add 7 someone@example.com member      # owner or member; also changes a role
 play-request-server team remove 7 someone@example.com
 play-request-server team list                                  # number and name
 ```

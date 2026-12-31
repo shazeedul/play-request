@@ -7,7 +7,8 @@ const SERVER = "server";
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Signing in to the company server. Optional: nothing else in the app depends on it. */
-export function AccountPanel() {
+export function AccountPanel({ expired, onManage, onLeave }: { expired: number; onManage: () => void; onLeave: () => void }) {
+  const panel = useRef<HTMLDetailsElement>(null);
   const [server, setServer] = useState(() => startServer(localStorage.getItem(SERVER), host.platform.web, location.origin));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,6 +26,13 @@ export function AccountPanel() {
   useEffect(() => {
     void check();
   }, []);
+
+  // Another page found the session over: open here and ask again, which drops the token and shows the sign-in form.
+  useEffect(() => {
+    if (!expired) return;
+    if (panel.current) panel.current.open = true;
+    void check();
+  }, [expired]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -47,6 +55,7 @@ export function AccountPanel() {
 
   async function leave() {
     latest.current++;
+    onLeave();
     setBusy(true);
     setError("");
     let told = true;
@@ -68,7 +77,7 @@ export function AccountPanel() {
   }
 
   return (
-    <details className="agent" onToggle={(e) => e.currentTarget.open && !busy && void check()}>
+    <details ref={panel} className="agent" onToggle={(e) => e.currentTarget.open && !busy && void check()}>
       <summary>Account</summary>
       {!session && (
         <p className="hint" role="status">
@@ -106,6 +115,9 @@ export function AccountPanel() {
               </li>
             ))}
           </ul>
+          <button type="button" onClick={onManage}>
+            Manage teams
+          </button>{" "}
         </>
       )}
       {session?.kind === "offline" && (
