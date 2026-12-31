@@ -4,8 +4,8 @@ The company server: accounts, teams and roles, and sign in and out for the web a
 app too, so one address does both. Syncing collections and environments is not built yet (see
 [the design](../docs/superpowers/specs/2026-12-30-team-sync-design.md)).
 
-**Databases:** it is developed and tested on MariaDB 12.3. MySQL 8 is meant to work, but it is only tested by the
-[Server workflow](../.github/workflows/server.yml), which has not run yet. Treat MySQL 8 as untried until it has passed.
+**Databases:** it is developed on MariaDB 12.3. The server tests also pass on MySQL 8, where the
+[Server workflow](../.github/workflows/server.yml) runs them.
 
 ## Build
 
