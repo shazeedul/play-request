@@ -126,7 +126,7 @@ type NtlmAuth = { type?: string; username?: string; password?: string; domain?: 
 export async function sendNtlm<P extends Payload & { connection?: string }, R extends Reply>(send: (p: P) => Promise<R>, payload: P, hidden = false): Promise<R> {
   const auth = payload.auth as NtlmAuth | null | undefined;
   if (auth?.type !== "ntlm" || handWritten(payload.headers)) return send(payload);
-  if (hidden) throw new Error("NTLM needs both sends on one connection, which a web page can't arrange. Connect the local agent (Local agent, in the sidebar) or use the desktop app.");
+  if (hidden) throw new Error("NTLM needs both sends on one connection, which a web page can't arrange. Connect the local agent (Local agent, under Settings) or use the desktop app.");
 
   const connection = hex(8);
   const withAuth = (value: string): P => ({ ...payload, auth: NONE, connection, headers: `${payload.headers}${payload.headers && !payload.headers.endsWith("\n") ? "\n" : ""}Authorization: NTLM ${value}` });

@@ -107,7 +107,7 @@ export async function sendDigest<P extends Payload, R extends Reply>(send: (p: P
   if (!challenge) {
     if (hidden && !headerValues(first.headers, "www-authenticate").length) {
       throw new Error(
-        "The server answered 401, but a browser doesn't let a web page read its Digest challenge (the WWW-Authenticate header) unless the server exposes it. Connect the local agent (Local agent, in the sidebar) or use the desktop app.",
+        "The server answered 401, but a browser doesn't let a web page read its Digest challenge (the WWW-Authenticate header) unless the server exposes it. Connect the local agent (Local agent, under Settings) or use the desktop app.",
       );
     }
     return first; // not Digest (or no usable challenge): the 401 itself is the answer to show

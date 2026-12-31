@@ -77,69 +77,77 @@ export function AccountPanel({ expired, onManage, onLeave }: { expired: number; 
   }
 
   return (
-    <details ref={panel} className="agent" onToggle={(e) => e.currentTarget.open && !busy && void check()}>
+    <details ref={panel} className="agent account" onToggle={(e) => e.currentTarget.open && !busy && void check()}>
       <summary>Account</summary>
-      {!session && (
-        <p className="hint" role="status">
-          Checking…
-        </p>
-      )}
-      {session?.kind === "out" && (
-        <form onSubmit={submit}>
-          <label>
-            Server
-            <input value={server} spellCheck={false} autoCapitalize="off" onChange={(e) => setServer(e.target.value)} />
-          </label>
-          <label>
-            Email
-            <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <label>
-            Password
-            <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>
-            Sign in
-          </button>
-        </form>
-      )}
-      {session?.kind === "in" && (
-        <>
+      <div className="account-box">
+        {!session && (
           <p className="hint" role="status">
-            {session.me.user.email}
+            Checking…
           </p>
-          <ul>
-            {session.me.teams.map((t) => (
-              <li key={t.id}>
-                {t.name}: {t.role}
-              </li>
-            ))}
-          </ul>
-          <button type="button" onClick={onManage}>
-            Manage teams
-          </button>{" "}
-        </>
-      )}
-      {session?.kind === "offline" && (
-        <p className="warn" role="status">
-          Offline. You are still signed in.
-        </p>
-      )}
-      {session?.kind === "error" && (
-        <p className="error" role="alert">
-          {session.message}
-        </p>
-      )}
-      {session && session.kind !== "out" && (
-        <button type="button" disabled={busy} onClick={leave}>
-          Sign out
-        </button>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+        )}
+        {session?.kind === "out" && (
+          <form onSubmit={submit}>
+            <label>
+              Server
+              <input value={server} spellCheck={false} autoCapitalize="off" onChange={(e) => setServer(e.target.value)} />
+            </label>
+            <label>
+              Email
+              <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label>
+              Password
+              <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <button type="submit" disabled={busy}>
+              Sign in
+            </button>
+          </form>
+        )}
+        {session?.kind === "in" && (
+          <>
+            <p className="hint" role="status">
+              {session.me.user.email}
+            </p>
+            <ul>
+              {session.me.teams.map((t) => (
+                <li key={t.id}>
+                  {t.name}: {t.role}
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => {
+                panel.current!.open = false; // or the drop-down would cover the page it opens
+                onManage();
+              }}
+            >
+              Manage teams
+            </button>{" "}
+          </>
+        )}
+        {session?.kind === "offline" && (
+          <p className="warn" role="status">
+            Offline. You are still signed in.
+          </p>
+        )}
+        {session?.kind === "error" && (
+          <p className="error" role="alert">
+            {session.message}
+          </p>
+        )}
+        {session && session.kind !== "out" && (
+          <button type="button" disabled={busy} onClick={leave}>
+            Sign out
+          </button>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
     </details>
   );
 }

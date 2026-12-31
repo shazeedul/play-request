@@ -48,19 +48,163 @@ body {
   opacity: 1;
 }
 
+/* The shell: the rail, the side column and the working area, with the console and the run bar along the bottom. */
 .app {
-  display: flex;
+  display: grid;
+  grid-template-columns: 64px 260px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100vh;
+}
+
+.rail {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 4px 0;
+  overflow: auto;
+  background: var(--side);
+  border-bottom: 0;
+  border-right: 1px solid var(--line);
+}
+
+.rail button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+  font-size: 11px;
+}
+
+.rail button:hover {
+  background: var(--raised);
+}
+
+.rail button[aria-current="true"] {
+  background: var(--raised);
+  box-shadow: inset 3px 0 var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rail button:focus-visible {
+  outline-offset: -2px;
+}
+
+.rail .settings {
+  margin-top: auto;
 }
 
 aside {
   box-sizing: border-box;
-  width: 260px;
-  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
   overflow: auto;
   padding: 12px;
   background: var(--side);
   border-right: 1px solid var(--line);
+}
+
+.work {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.link-panel:not(:empty) {
+  padding: 12px 12px 0;
+}
+
+/* Search, the environment and the account on one line; what the environment's buttons open goes on lines below. */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  max-height: 55vh;
+  overflow: auto;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar .search kbd {
+  margin-left: 8px;
+  color: var(--faint);
+  font: 11px var(--mono);
+}
+
+.topbar > section {
+  display: contents;
+}
+
+.topbar > section > * {
+  order: 2;
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.topbar > section > .bar:first-child,
+.topbar > section > details.dynamic:not([open]) {
+  order: 0;
+  flex-basis: auto;
+}
+
+/* The environment's buttons take the room that is left and wrap inside it, so the account stays at the right end. */
+.topbar > section > .bar:first-child {
+  flex: 1 1 0;
+  min-width: min(240px, 100%);
+}
+
+.topbar .bar {
+  flex-wrap: wrap;
+}
+
+.topbar .bar > select {
+  min-width: 0;
+  max-width: 220px;
+}
+
+/* The account: a drop-down over the page. Fixed with no top, it opens under its button and nothing clips it.
+   Two classes, to win over the .agent rules below. */
+.agent.account {
+  order: 1;
+  width: auto;
+  margin-left: auto;
+  padding: 6px 10px;
+}
+
+.account-box {
+  position: fixed;
+  right: 8px;
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(280px, calc(100vw - 16px));
+  max-height: 60vh;
+  overflow: auto;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--main);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  overflow-wrap: anywhere;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-height: 50vh;
+  overflow: auto;
+  background: var(--side);
+  border-top: 1px solid var(--line);
 }
 
 .actions {
@@ -124,32 +268,26 @@ aside .notes ul {
   color: var(--dim);
 }
 
-/* Past sends, under the collections: by day, each a method, the URL as typed, its status and the time. */
-details.history {
-  margin-top: 18px;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
+/* Past sends, the side column's other list: by day, each a method, the URL as typed, its status and the time. */
+.history h2 {
+  margin: 0;
+  font-size: 14px;
 }
 
-details.history summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-details.history input[type="search"] {
+.history input[type="search"] {
   width: 100%;
   box-sizing: border-box;
   margin: 8px 0 4px;
 }
 
-details.history h3 {
+.history h3 {
   margin: 10px 0 2px;
   font-size: 12px;
   font-weight: 600;
   color: var(--faint);
 }
 
-details.history li button {
+.history li button {
   display: block;
   font-family: var(--mono);
   font-size: 12px;
@@ -290,18 +428,14 @@ main[hidden],
   color: var(--dim);
 }
 
-/* The run bar: along the bottom of the editor, one tick per request of the collection */
+/* The run bar: along the bottom of the window, one tick per request of the collection */
 .run-bar {
-  position: sticky;
-  bottom: -12px; /* the padding of <main>, so it sits at the very bottom */
-  z-index: 5;
   display: flex;
+  flex: 3 1 420px;
+  min-width: 0;
   align-items: center;
   gap: 16px;
-  margin: 0 -12px -12px;
   padding: 10px 14px;
-  background: var(--side);
-  border-top: 1px solid var(--line);
 }
 
 .run-bar > button {
@@ -890,11 +1024,6 @@ textarea.script {
   margin: 0 0 8px;
 }
 
-.console {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
 .code pre {
   max-height: 30vh;
   margin-top: 6px;
@@ -947,8 +1076,9 @@ code {
   font-size: 12.5px;
 }
 
-/* The web app's link to the local agent, in the sidebar */
+/* The web app's link to the local agent, on the Settings page (the account drop-down shares these rules) */
 .agent {
+  box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--line);
@@ -1206,11 +1336,15 @@ th {
   font-size: 13px;
 }
 
-/* The console, under the editors: each send as it really went out (open one for its headers and bodies), and script output. */
+/* The console, along the bottom: each send as it really went out (open one for its headers and bodies), and script output. */
 details.console {
-  margin-top: 12px;
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 8px 14px;
+}
+
+details.console[open] {
+  flex-basis: 100%;
 }
 
 details.console > summary {
@@ -1421,8 +1555,34 @@ aside li .folder-actions button {
 aside li.folder > form input {
   width: 100%;
 }
-aside select.theme {
-  margin-top: 12px;
+/* The Settings page: one column of its parts. */
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 16px;
+  max-width: 640px;
+}
+
+.settings-page .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-page h2 {
+  margin: 0;
+}
+
+.settings-page .network,
+.settings-page .agent {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.settings-page select,
+.settings-page table {
+  align-self: flex-start;
 }
 
 select.snippets {
@@ -1564,15 +1724,35 @@ select.snippets {
   border-radius: 8px;
 }
 
-/* A narrow window: the sidebar above the page, and the team under the list. */
+/* A narrow window: the rail along the top, the side column under it, and the team under the list. */
 @media (max-width: 640px) {
-  .app:has(.teams) {
-    flex-direction: column;
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
   }
 
-  .app:has(.teams) aside {
-    width: auto;
-    max-height: 35vh;
+  .rail {
+    flex-direction: row;
+    padding: 0 4px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rail button {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .rail button[aria-current="true"] {
+    box-shadow: inset 0 -3px var(--accent);
+  }
+
+  .rail .settings {
+    margin-top: 0;
+  }
+
+  aside {
+    max-height: 25vh;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }

@@ -8,7 +8,6 @@ import { fileSafe } from "./postman";
 import { toPostman } from "./postmanExport";
 import { CollectionTree } from "./CollectionTree";
 import { folderTree } from "./tree";
-import { savedTheme, setTheme, type Theme } from "./theme";
 
 const KEY = "collections";
 
@@ -45,14 +44,9 @@ type Props = {
   onGit: (root: string) => void;
   /** Extra controls shown under the "Open collection folder" button. */
   extra?: ReactNode;
-  /** Shown first in the sidebar, which no other panel hides. */
-  top?: ReactNode;
-  /** Shown under the collections (the history). */
-  footer?: ReactNode;
 };
 
-export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRename, onRun, onMock, onGit, top, extra, footer }: Props) {
-  const [theme, chooseTheme] = useState(savedTheme);
+export function Collections({ roots, setRoots, version, current, onOpen, onNew, onRename, onRun, onMock, onGit, extra }: Props) {
   // Request names per folder, or the error text if the folder can't be read.
   const [lists, setLists] = useState<Record<string, string[] | string>>({});
   const [note, setNote] = useState("");
@@ -128,8 +122,7 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
   }
 
   return (
-    <aside>
-      {top}
+    <>
       <div className="actions">
         <button type="button" onClick={add}>
           {engine ? "Open collection folder" : "Add collection"}
@@ -237,20 +230,6 @@ export function Collections({ roots, setRoots, version, current, onOpen, onNew, 
           </section>
         );
       })}
-      {footer}
-      <select
-        className="theme"
-        aria-label="Theme"
-        value={theme}
-        onChange={(e) => {
-          setTheme(e.target.value as Theme);
-          chooseTheme(e.target.value as Theme);
-        }}
-      >
-        <option value="system">Theme: system</option>
-        <option value="light">Theme: light</option>
-        <option value="dark">Theme: dark</option>
-      </select>
-    </aside>
+    </>
   );
 }

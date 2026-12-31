@@ -50,7 +50,7 @@ export function describeFailure(e: unknown, url: string, pageProtocol: string, t
     // keep the text as typed
   }
   const mixed = pageProtocol === "https:" && url.startsWith("http:") ? "This page is https, and a browser won't call an http address from it. " : "";
-  return `The browser couldn't complete this request to ${origin}. ${mixed}Either the server isn't reachable, or it doesn't allow requests from this web app (CORS), which a browser can't get around. Connect the local agent (Local agent, in the sidebar) and this request goes through, or use the desktop app.`;
+  return `The browser couldn't complete this request to ${origin}. ${mixed}Either the server isn't reachable, or it doesn't allow requests from this web app (CORS), which a browser can't get around. Connect the local agent (Local agent, under Settings) and this request goes through, or use the desktop app.`;
 }
 
 /** The authorization code grant: the provider sends the browser back to a page of this app, which hands the address on. */

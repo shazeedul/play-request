@@ -31,8 +31,8 @@ export function HistoryPanel({ entries, onOpen, onClear }: { entries: HistoryEnt
   const groups = groupByDay(filterHistory(entries, query));
 
   return (
-    <details className="history">
-      <summary>History{entries.length ? ` (${entries.length})` : ""}</summary>
+    <section className="history">
+      <h2>History</h2>
       {entries.length === 0 ? (
         <p className="hint">Requests you send appear here, newest first. Click one to open it again.</p>
       ) : (
@@ -74,6 +74,6 @@ export function HistoryPanel({ entries, onOpen, onClear }: { entries: HistoryEnt
           </button>
         </>
       )}
-    </details>
+    </section>
   );
 }

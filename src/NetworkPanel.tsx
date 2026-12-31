@@ -11,16 +11,11 @@ const FIELDS: { key: keyof Network; label: string; placeholder: string }[] = [
 ];
 
 /** The proxy and certificates of this computer, used by every send that goes through the engine. */
-export function NetworkPanel({ onClose }: { onClose: () => void }) {
+export function NetworkPanel() {
   const [network, setNetwork] = useState(loadNetwork);
   return (
     <section className="runner network" aria-label="Proxy and certificates">
-      <div className="row">
-        <h2>Proxy and certificates</h2>
-        <button type="button" onClick={onClose}>
-          Close
-        </button>
-      </div>
+      <h2>Proxy and certificates</h2>
       {host.platform.engine ? (
         <>
           <p>Used by every request, on this computer only. Nothing here is saved in a collection. Leave a field empty to not use it.</p>

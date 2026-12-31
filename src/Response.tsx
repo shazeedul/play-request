@@ -201,7 +201,7 @@ export function ResponseView({
           {cookies.length === 0 ? (
             <p className="hint">
               {host.platform.web && !host.platform.engine
-                ? "A browser doesn't let a web page see the cookies a response sets. Connect the local agent (Local agent, in the sidebar) or use the desktop app to see them."
+                ? "A browser doesn't let a web page see the cookies a response sets. Connect the local agent (Local agent, under Settings) or use the desktop app to see them."
                 : "This response set no cookies."}
             </p>
           ) : (

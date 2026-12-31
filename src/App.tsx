@@ -14,6 +14,8 @@ import { RunnerPanel } from "./RunnerPanel";
 import { RunBar } from "./RunBar";
 import { MockPanel } from "./MockPanel";
 import { GitPanel } from "./GitPanel";
+import { Rail, type Page, type Side } from "./Rail";
+import { SettingsPanel } from "./SettingsPanel";
 import { RealtimePanel } from "./RealtimePanel";
 import { NetworkPanel } from "./NetworkPanel";
 import { TeamsPanel } from "./TeamsPanel";
@@ -94,14 +96,17 @@ function App() {
   // The collection whose runner or mock server panel is open (one at a time); the editors are hidden while either is.
   const [runnerRoot, setRunnerRoot] = useState<string | null>(null);
   const [mockRoot, setMockRoot] = useState<string | null>(null);
-  // The git panel of a collection, and the WebSocket/SSE panel: shown in place of the editors, like the two above.
+  // The git panel of a collection: shown in place of the editors, like the two above.
   const [gitRoot, setGitRoot] = useState<string | null>(null);
-  const [realtime, setRealtime] = useState(false);
-  const [network, setNetwork] = useState(false);
-  const [teams, setTeams] = useState(false);
+  // Which list the side column shows, and the page open instead of the working area (Live, Teams, Settings), if one is.
+  const [side, setSide] = useState<Side>("collections");
+  const [page, setPage] = useState<Page | null>(null);
+  // Once opened, the WebSocket/SSE panel stays mounted, so a connection survives going elsewhere.
+  const [liveOpened, setLiveOpened] = useState(false);
   // Counts the times a page found the session over, so that Account shows the sign-in form.
   const [expired, setExpired] = useState(0);
-  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setRealtime(false), setNetwork(false), setTeams(false));
+  const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setPage(null));
+  const leaveTeams = () => setPage((p) => (p === "teams" ? null : p));
 
   const saveRoot = shown.root ?? roots[0] ?? null;
 
@@ -113,12 +118,15 @@ function App() {
     try {
       startRun(root, await host.listRequests(root), vars, globals, DEFAULT_RUN);
     } catch (err) {
+      setPage(null); // the message is shown with the requests
       setOpenMsg(`Could not read "${folderName(root)}": ${err}`);
     }
   }
 
   const showRunner = (root: string) => (closeViews(), setRunnerRoot(root));
   const showMock = (root: string) => (closeViews(), setMockRoot(root));
+  /** An empty request in a new tab, in front of whichever page was open. */
+  const newRequest = (root: string | null, folder?: string) => (setPage(null), setTabs((s) => T.open(s, blankTab(root, folder))));
 
   // The command bar (Ctrl K): requests of every collection, and what else can be done from the keyboard.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -130,13 +138,13 @@ function App() {
       if (!s || s.do === "save" || s.do === "send") return;
       e.preventDefault();
       if (s.do === "palette") setPaletteOpen((o) => !o);
-      else if (s.do === "newTab") setTabs((t) => T.open(t, blankTab(shown.root ?? roots[0] ?? null)));
+      else if (s.do === "newTab") newRequest(shown.root ?? roots[0] ?? null);
       else if (s.do === "closeTab") closeTab(shown.id);
       else {
         const at = tabs.tabs.findIndex((t) => t.id === tabs.active);
         const to = s.do === "tab" ? s.n - 1 : (at + s.by + tabs.tabs.length) % tabs.tabs.length;
         const tab = tabs.tabs[to];
-        if (tab) (setCloseAsk(null), setTabs((t) => T.select(t, tab.id)));
+        if (tab) (setPage(null), setCloseAsk(null), setTabs((t) => T.select(t, tab.id)));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -155,9 +163,9 @@ function App() {
     ? []
     : [
         ...roots.flatMap((root) => (listed[root] ?? []).map((n) => ({ id: `open:${root}:${n}`, label: n, hint: folderName(root), run: () => openRequest(root, n) }))),
-        { id: "new", label: "New request", hint: `Alt+N${saveRoot ? ` · ${folderName(saveRoot)}` : ""}`, run: () => setTabs((s) => T.open(s, blankTab(saveRoot))) },
+        { id: "new", label: "New request", hint: `Alt+N${saveRoot ? ` · ${folderName(saveRoot)}` : ""}`, run: () => newRequest(saveRoot) },
         { id: "close", label: "Close this tab", hint: "Alt+W", run: () => closeTab(shown.id) },
-        { id: "keys", label: "Keyboard shortcuts", run: () => setInfo(`Keyboard shortcuts: ${SHORTCUTS.map(([k, what]) => `${k} ${what.toLowerCase()}`).join("; ")}.`) },
+        { id: "keys", label: "Keyboard shortcuts", run: () => (setPage(null), setInfo(`Keyboard shortcuts: ${SHORTCUTS.map(([k, what]) => `${k} ${what.toLowerCase()}`).join("; ")}.`)) },
         ...roots.flatMap((root) => [
           { id: `run:${root}`, label: `Run ${folderName(root)}`, hint: "all requests", run: () => runAll(root) },
           { id: `runner:${root}`, label: `Runner options for ${folderName(root)}`, run: () => showRunner(root) },
@@ -231,6 +239,7 @@ function App() {
   }
 
   async function openRequest(root: string, n: string) {
+    setPage(null);
     const have = tabs.tabs.find((t) => t.root === root && t.saved === n);
     if (have) return setTabs(T.select(tabs, have.id));
     try {
@@ -244,6 +253,7 @@ function App() {
 
   /** A request from the history, in a new tab: not tied to a file, so saving it makes a new request (or asks for a new name). */
   function openFromHistory(e: HistoryEntry) {
+    setPage(null);
     const r = e.request;
     const draft = { ...EMPTY, method: r.method, url: r.url, headers: r.headers, bodyType: r.bodyType, body: r.body, auth: r.auth as Draft["auth"], settings: cleanSettings(r.settings), ...(r.pathVars ? { pathVars: r.pathVars } : {}) };
     const root = e.root !== null && roots.includes(e.root) ? e.root : (roots[0] ?? null);
@@ -254,6 +264,7 @@ function App() {
   function closeTab(id: number) {
     const t = tabs.tabs.find((x) => x.id === id);
     if (t?.dirty) {
+      setPage(null); // the question is asked with the requests
       setTabs(T.select(tabs, id));
       return setCloseAsk(id);
     }
@@ -294,147 +305,168 @@ function App() {
 
   return (
     <div className="app">
-      <Collections
-        roots={roots}
-        setRoots={setRoots}
-        version={listKey}
-        current={{ root: shown.root, saved: shown.saved }}
-        onOpen={openRequest}
-        onNew={(root, folder) => setTabs((s) => T.open(s, blankTab(root, folder)))}
-        onRename={renameInTree}
-        onRun={showRunner}
-        onMock={showMock}
-        onGit={(root) => (closeViews(), setGitRoot(root))}
-        top={host.platform.web && <LinkPanel />}
-        footer={<HistoryPanel entries={history} onOpen={openFromHistory} onClear={() => setHistory([])} />}
-        extra={
-          <>
-            <ImportButton
-              root={saveRoot}
-              rootLabel={saveRoot ? folderName(saveRoot) : ""}
-              // Switch to an imported environment only if none was selected, so a working setup isn't changed under you.
-              addEnvs={(added) =>
-                setEnvState((s) => ({ envs: [...s.envs, ...added], active: s.active === -1 ? s.envs.length : s.active }))
-              }
-              onImported={() => setListVersion((v) => v + 1)}
+      <Rail
+        side={side}
+        page={page}
+        onSide={(s) => (setSide(s), setPage(null))}
+        onPage={(p) => {
+          if (p === "live") setLiveOpened(true);
+          setPage(p);
+        }}
+      />
+      {/* Both lists stay mounted, so what is folded or searched in one is still so after looking at the other. */}
+      <aside>
+        <div hidden={side !== "collections"}>
+          <Collections
+            roots={roots}
+            setRoots={setRoots}
+            version={listKey}
+            current={{ root: shown.root, saved: shown.saved }}
+            onOpen={openRequest}
+            onNew={newRequest}
+            onRename={renameInTree}
+            onRun={showRunner}
+            onMock={showMock}
+            onGit={(root) => (closeViews(), setGitRoot(root))}
+            extra={
+              <ImportButton
+                root={saveRoot}
+                rootLabel={saveRoot ? folderName(saveRoot) : ""}
+                // Switch to an imported environment only if none was selected, so a working setup isn't changed under you.
+                addEnvs={(added) =>
+                  setEnvState((s) => ({ envs: [...s.envs, ...added], active: s.active === -1 ? s.envs.length : s.active }))
+                }
+                onImported={() => setListVersion((v) => v + 1)}
+              />
+            }
+          />
+        </div>
+        <div hidden={side !== "history"}>
+          <HistoryPanel entries={history} onOpen={openFromHistory} onClear={() => setHistory([])} />
+        </div>
+      </aside>
+      {paletteOpen && <CommandBar commands={commands} onClose={() => setPaletteOpen(false)} />}
+      <div className="work">
+        {/* Outside every page, so the link's form shows whatever is open. */}
+        {host.platform.web && (
+          <div className="link-panel">
+            <LinkPanel />
+          </div>
+        )}
+        <header className="topbar">
+          <button type="button" className="search" title="Ctrl+K" onClick={() => setPaletteOpen(true)}>
+            Search or run a command <kbd>Ctrl+K</kbd>
+          </button>
+          <EnvironmentBar
+            state={envState}
+            setState={setEnvState}
+            globals={globals}
+            setGlobals={setGlobals}
+            scope={saveRoot === null ? null : { root: saveRoot, name: shown.saved ?? "" }}
+            folderVersion={folderVersion}
+            onFolderSaved={() => setFolderVersion((v) => v + 1)}
+          />
+          <AccountPanel expired={expired} onManage={() => setPage("teams")} onLeave={leaveTeams} />
+        </header>
+        {/* The runner, mock server and git panels belong to a collection: a page only hides them. */}
+        {runnerRoot !== null && (
+          <main hidden={page !== null}>
+            <RunnerPanel
+              key={runnerRoot}
+              root={runnerRoot}
+              label={folderName(runnerRoot)}
+              envName={envName}
+              run={run}
+              onStart={(names, options) => startRun(runnerRoot, names, vars, globals, options)}
+              onStop={stopRun}
+              onNew={clearRun}
+              onClose={() => setRunnerRoot(null)}
             />
-            <button type="button" title="Ctrl+K" onClick={() => setPaletteOpen(true)}>
-              Search or run a command
-            </button>
-            <button type="button" onClick={() => (closeViews(), setRealtime(true))}>
-              WebSocket / SSE
-            </button>
-            <button type="button" onClick={() => (closeViews(), setNetwork(true))}>
-              Proxy &amp; certificates
-            </button>
-            <AccountPanel expired={expired} onManage={() => (closeViews(), setTeams(true))} onLeave={() => setTeams(false)} />
+          </main>
+        )}
+        {mockRoot !== null && (
+          <main hidden={page !== null}>
+            <MockPanel key={mockRoot} root={mockRoot} label={folderName(mockRoot)} onClose={() => setMockRoot(null)} />
+          </main>
+        )}
+        {gitRoot !== null && (
+          <main hidden={page !== null}>
+            <GitPanel key={gitRoot} root={gitRoot} label={folderName(gitRoot)} onClose={() => setGitRoot(null)} />
+          </main>
+        )}
+        {page === "teams" && (
+          <main>
+            <TeamsPanel onClose={() => setPage(null)} onSignedOut={() => (leaveTeams(), setExpired((n) => n + 1))} />
+          </main>
+        )}
+        {liveOpened && (
+          <main hidden={page !== "live"}>
+            <RealtimePanel vars={vars} onClose={() => setPage(null)} />
+          </main>
+        )}
+        {/* Always mounted: the desktop's local agent comes back on from here when the app starts. */}
+        <main hidden={page !== "settings"}>
+          <SettingsPanel onClose={() => setPage(null)}>
+            <NetworkPanel />
             {agent && <AgentPanel agent={agent} />}
             {!host.platform.web && <DesktopAgentPanel />}
-          </>
-        }
-      />
-      {paletteOpen && <CommandBar commands={commands} onClose={() => setPaletteOpen(false)} />}
-      {runnerRoot !== null && (
-        <main>
-          <RunnerPanel
-            key={runnerRoot}
-            root={runnerRoot}
-            label={folderName(runnerRoot)}
-            envName={envName}
-            run={run}
-            onStart={(names, options) => startRun(runnerRoot, names, vars, globals, options)}
-            onStop={stopRun}
-            onNew={clearRun}
-            onClose={() => setRunnerRoot(null)}
+          </SettingsPanel>
+        </main>
+        {/* The editors stay mounted (just hidden) while another panel is open, so nothing in them is lost. */}
+        <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || page !== null}>
+          <TabStrip
+            tabs={tabs.tabs}
+            active={tabs.active}
+            onSelect={(id) => (setCloseAsk(null), setTabs((s) => T.select(s, id)))}
+            onClose={closeTab}
+            onNew={() => newRequest(shown.root ?? roots[0] ?? null)}
           />
+          {openMsg && <p className="error">{openMsg}</p>}
+          {info && (
+            <p className="hint" role="status">
+              {info}{" "}
+              <button type="button" onClick={() => setInfo("")}>
+                OK
+              </button>
+            </p>
+          )}
+          {asking && (
+            <p className="warn" role="alert">
+              Unsaved changes to "{asking.label}".{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  setCloseAsk(null);
+                  setTabs((s) => T.close(s, asking.id, () => blankTab(asking.root)));
+                }}
+              >
+                Discard
+              </button>{" "}
+              <button type="button" onClick={() => setCloseAsk(null)}>
+                Keep editing
+              </button>
+            </p>
+          )}
+          {tabs.tabs.map((t) => (
+            <Editor
+              key={t.id}
+              tab={t}
+              active={t.id === tabs.active}
+              roots={roots}
+              vars={vars}
+              globals={globals}
+              folderVersion={folderVersion}
+              envName={envName}
+              commitScopes={commitScopes}
+              onSent={(entry) => setHistory((h) => addEntry(h, entry))}
+              onLog={log}
+              onMeta={(p) => setTabs((s) => T.patch(s, t.id, p))}
+              onSaved={() => setListVersion((v) => v + 1)}
+            />
+          ))}
         </main>
-      )}
-      {mockRoot !== null && (
-        <main>
-          <MockPanel key={mockRoot} root={mockRoot} label={folderName(mockRoot)} onClose={() => setMockRoot(null)} />
-        </main>
-      )}
-      {gitRoot !== null && (
-        <main>
-          <GitPanel key={gitRoot} root={gitRoot} label={folderName(gitRoot)} onClose={() => setGitRoot(null)} />
-        </main>
-      )}
-      {network && (
-        <main>
-          <NetworkPanel onClose={() => setNetwork(false)} />
-        </main>
-      )}
-      {teams && (
-        <main>
-          <TeamsPanel onClose={() => setTeams(false)} onSignedOut={() => (setTeams(false), setExpired((n) => n + 1))} />
-        </main>
-      )}
-      {realtime && (
-        <main>
-          <RealtimePanel vars={vars} onClose={() => setRealtime(false)} />
-        </main>
-      )}
-      {/* The editors stay mounted (just hidden) while another panel is open, so nothing in them is lost. */}
-      <main hidden={runnerRoot !== null || mockRoot !== null || gitRoot !== null || realtime || network || teams}>
-        <EnvironmentBar
-          state={envState}
-          setState={setEnvState}
-          globals={globals}
-          setGlobals={setGlobals}
-          scope={saveRoot === null ? null : { root: saveRoot, name: shown.saved ?? "" }}
-          folderVersion={folderVersion}
-          onFolderSaved={() => setFolderVersion((v) => v + 1)}
-        />
-        <TabStrip
-          tabs={tabs.tabs}
-          active={tabs.active}
-          onSelect={(id) => (setCloseAsk(null), setTabs((s) => T.select(s, id)))}
-          onClose={closeTab}
-          onNew={() => setTabs((s) => T.open(s, blankTab(shown.root ?? roots[0] ?? null)))}
-        />
-        {openMsg && <p className="error">{openMsg}</p>}
-        {info && (
-          <p className="hint" role="status">
-            {info}{" "}
-            <button type="button" onClick={() => setInfo("")}>
-              OK
-            </button>
-          </p>
-        )}
-        {asking && (
-          <p className="warn" role="alert">
-            Unsaved changes to "{asking.label}".{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setCloseAsk(null);
-                setTabs((s) => T.close(s, asking.id, () => blankTab(asking.root)));
-              }}
-            >
-              Discard
-            </button>{" "}
-            <button type="button" onClick={() => setCloseAsk(null)}>
-              Keep editing
-            </button>
-          </p>
-        )}
-        {tabs.tabs.map((t) => (
-          <Editor
-            key={t.id}
-            tab={t}
-            active={t.id === tabs.active}
-            roots={roots}
-            vars={vars}
-            globals={globals}
-            folderVersion={folderVersion}
-            envName={envName}
-            commitScopes={commitScopes}
-            onSent={(entry) => setHistory((h) => addEntry(h, entry))}
-            onLog={log}
-            onMeta={(p) => setTabs((s) => T.patch(s, t.id, p))}
-            onSaved={() => setListVersion((v) => v + 1)}
-          />
-        ))}
+      </div>
+      <footer className="foot">
         <ConsolePanel lines={consoleLines} onClear={() => setConsoleLines([])} />
         {barRoot !== null && roots.includes(barRoot) && (
           <RunBar
@@ -447,7 +479,7 @@ function App() {
             onPanel={() => showRunner(barRoot)}
           />
         )}
-      </main>
+      </footer>
     </div>
   );
 }
