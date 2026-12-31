@@ -67,6 +67,11 @@ permission. An entry is an origin such as `https://other.example.com`; `*` is ig
 Invite and reset links open a page of the web app, which sends the new password to the address it was loaded from. So
 they work only where this server (with `WEB_DIR` set) serves that page.
 
+## Upgrading
+
+After replacing the program, run `play-request-server migrate` before `serve`. The workspaces upgrade turns the old
+`editor` and `viewer` team roles into `member`.
+
 ## First start
 
 ```sh
@@ -99,11 +104,13 @@ lock.
 
 ## Teams
 
-Everyone has a personal team of their own. Other teams are made here:
+Everyone has a personal team of their own. Anyone signed in can make another team over the API, and its owners manage
+its members and workspaces. Being in a team opens no workspace: an owner adds people to each one, as editor or viewer.
+Teams can also be made here:
 
 ```sh
 play-request-server team create "Payments" owner@example.com   # prints the team's number
-play-request-server team add 7 someone@example.com editor      # owner, editor or viewer; also changes a role
+play-request-server team add 7 someone@example.com member      # owner or member; also changes a role
 play-request-server team remove 7 someone@example.com
 play-request-server team list                                  # number and name
 ```
