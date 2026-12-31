@@ -10,6 +10,7 @@ import {
   Gone,
   invitePerson,
   listPeople,
+  problem,
   removeTeamMember,
   removeWorkspaceMember,
   renameTeam,
@@ -18,6 +19,7 @@ import {
   setPersonDisabled,
   setTeamMember,
   setWorkspaceMember,
+  shownRole,
 } from "./teams.ts";
 
 const server = "https://api.example.com";
@@ -105,4 +107,23 @@ test("a 404 keeps the server's words", async () => {
     name: "Gone",
     message: "No account has that email. Ask an admin to invite them.",
   });
+});
+
+test("a problem is said in the words the page shows", () => {
+  assert.deepEqual(problem(new SignedOut("You are signed out.")), { signedOut: true });
+  assert.deepEqual(problem(new Offline("The server is not working right now (500).")), { message: "The server cannot be reached.", gone: false });
+  assert.deepEqual(problem(new Gone("Not found.")), { message: "It is no longer there.", gone: true });
+  const noAccount = "No account has that email. Ask an admin to invite them.";
+  assert.deepEqual(problem(new Gone(noAccount)), { message: noAccount, gone: false });
+  assert.deepEqual(problem(new Error("A team needs an owner.")), { message: "A team needs an owner.", gone: false });
+});
+
+test("a team's owner is shown as Owner in a workspace, whatever their role there", () => {
+  const members = [
+    { userId: 1, email: "a@b.c", role: "owner" as const },
+    { userId: 2, email: "d@e.f", role: "member" as const },
+  ];
+  assert.equal(shownRole({ userId: 1, role: "viewer" }, members), "Owner");
+  assert.equal(shownRole({ userId: 2, role: "viewer" }, members), "Viewer");
+  assert.equal(shownRole({ userId: 2, role: "editor" }, members), "Editor");
 });

@@ -1,6 +1,6 @@
 // Teams, workspaces and accounts on the company server. The server checks every permission itself.
 
-import { browserFetch, call, json, refusal, SignedOut } from "./account.ts";
+import { browserFetch, call, json, Offline, refusal, SignedOut } from "./account.ts";
 
 export type TeamRole = "owner" | "member";
 export type WorkspaceRole = "editor" | "viewer";
@@ -131,4 +131,19 @@ export async function resetPerson(server: string, token: string, userId: number,
 
 export function setPersonDisabled(server: string, token: string, userId: number, disabled: boolean, fetch = browserFetch): Promise<void> {
   return change(fetch, server, token, "PATCH", `admin/users/${userId}`, { disabled });
+}
+
+/** What a page shows for a failed call. `gone`: what it was showing may no longer exist, so its list is read again. */
+export function problem(e: unknown): { signedOut: true } | { signedOut?: false; message: string; gone: boolean } {
+  if (e instanceof SignedOut) return { signedOut: true };
+  if (e instanceof Offline) return { message: "The server cannot be reached.", gone: false };
+  // Other 404s say what is missing (such as no account with that email), and nothing on the page is gone.
+  if (e instanceof Gone && e.message === "Not found.") return { message: "It is no longer there.", gone: true };
+  return { message: e instanceof Error ? e.message : String(e), gone: false };
+}
+
+/** A workspace person's role as shown. A team owner always has full access, whatever their role in the workspace says. */
+export function shownRole(person: { userId: number; role: WorkspaceRole }, team: TeamDetail["members"]): "Owner" | "Editor" | "Viewer" {
+  if (team.some((m) => m.userId === person.userId && m.role === "owner")) return "Owner";
+  return person.role === "editor" ? "Editor" : "Viewer";
 }
