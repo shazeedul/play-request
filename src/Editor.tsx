@@ -36,6 +36,7 @@ import { SettingsTab } from "./SettingsTab";
 import { ParamsTab } from "./ParamsTab";
 import { fillPath, pathVarNames, queryRows } from "./url";
 import { DEFAULT_SETTINGS, type RequestSettings } from "./settings";
+import { Divider, useSplit } from "./Divider";
 
 /** A request as saved in a `.req.json` file (the file name is its name). */
 export type Draft = {
@@ -171,6 +172,7 @@ export function Editor({
     [draft.url, draft.pathVars, draft.headers, draft.bodyType, draft.body, effectiveAuth, defs],
   );
   const [codeOpen, setCodeOpen] = useState(false);
+  const [split, setSplit] = useSplit();
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
 
   const dirty = fileText(draft) !== savedText || name !== (tab.saved ?? NEW_NAME);
@@ -341,7 +343,8 @@ export function Editor({
   }
 
   return (
-    <div className="editor" hidden={!active}>
+    // The request above, its response below; each scrolls by itself (the smallest pane is in App.css too).
+    <div className="editor" hidden={!active} style={{ gridTemplateRows: `minmax(160px, ${split}fr) auto minmax(160px, ${100 - split}fr)` }}>
       <div className="request">
         <section>
           <div className="bar">
@@ -561,7 +564,10 @@ export function Editor({
         </section>
       </div>
 
+      <Divider value={split} onChange={setSplit} />
+
       <section className="response" aria-live="polite">
+        {!res && !error && !scriptOut && <p className="hint">Send a request to see the response here.</p>}
         {error && <p className="error">{error}</p>}
         {/* With no response (a failed pre-request script, or a send error) the script output is shown on its own. */}
         {!res && scriptOut && <ScriptResults out={scriptOut} />}
