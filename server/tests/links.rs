@@ -246,6 +246,26 @@ async fn disabling_ends_open_sessions(db: MySqlPool) {
 }
 
 #[sqlx::test]
+async fn disabling_spends_unused_links_for_good(db: MySqlPool) {
+    let invited = invite(&db, "a@x.test", false).await.unwrap();
+    let asked = reset(&db, "a@x.test").await.unwrap();
+    let other = invite(&db, "b@x.test", false).await.unwrap();
+
+    set_disabled(&db, "a@x.test", true).await.unwrap();
+    set_disabled(&db, "a@x.test", false).await.unwrap();
+
+    for old in [invited, asked] {
+        let answer = use_link(&db, &old, PASSWORD).await;
+        assert_eq!(answer, (StatusCode::GONE, error(SPENT)));
+    }
+    assert_eq!(password_hash(&db, "a@x.test").await, None);
+    let new = reset(&db, "a@x.test").await.unwrap();
+    assert_eq!(use_link(&db, &new, PASSWORD).await.0, StatusCode::NO_CONTENT);
+    // Another account's link is not touched.
+    assert_eq!(use_link(&db, &other, PASSWORD).await.0, StatusCode::NO_CONTENT);
+}
+
+#[sqlx::test]
 async fn admin_commands_print_links_the_app_can_open(db: MySqlPool) {
     let run = |command, email| admin::run(&db, PUBLIC_URL, command, email);
 
