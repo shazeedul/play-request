@@ -100,7 +100,8 @@ function useCompletion(value: string, onChange: (v: string) => void, defs: Defs,
       // cover the field's own border), or of the caret's line in a tall field.
       const single = f instanceof HTMLInputElement;
       const { top, bottom } = single ? w.getBoundingClientRect() : r;
-      if (!inView(single ? w.parentElement : f, /* a tall field scrolls its own lines */ (top + bottom) / 2)) return setPos(null);
+      // a tall field scrolls its own lines, so it counts among what can clip the caret
+      if (!inView(single ? w.parentElement : f, (top + bottom) / 2)) return setPos(null);
       setPos(
         placeMenu(
           { x: r.left, top, bottom },
