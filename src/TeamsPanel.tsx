@@ -3,6 +3,8 @@ import { keptSession, startServer, whoAmI, type Me } from "./account";
 import { host } from "./host";
 import { PeoplePanel } from "./PeoplePanel";
 import {
+  changeThenRead,
+  confirmClick,
   createTeam,
   createWorkspace,
   deleteTeam,
@@ -26,7 +28,7 @@ type Action = (server: string, token: string) => Promise<unknown>;
 
 /**
  * Runs a call with the kept session, then reads again what is shown (also after a refusal: it may have changed elsewhere).
- * False when the call failed. One runs at a time.
+ * False when the call failed, not when only the reading did. One runs at a time.
  */
 export type Run = (action: Action, reload?: Action) => Promise<boolean>;
 
@@ -74,17 +76,30 @@ export function NameForm(props: {
   );
 }
 
-/** Asks again in the button itself: window.confirm is a silent "yes" in Tauri's webview. */
-function ConfirmButton({ text, again, of, onConfirm }: { text: string; again: string; of: string; onConfirm: () => void }) {
+/**
+ * Asks again in the button itself: window.confirm is a silent "yes" in Tauri's webview. A double click or a held Enter
+ * does not answer. It stops asking after a while too, as WebKit does not focus a clicked button, so none blurs.
+ */
+export function ConfirmButton({ text, again, of, onConfirm }: { text: string; again: string; of: string; onConfirm: () => void }) {
   const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(() => setArmed(false), 5000);
+    return () => clearTimeout(timer);
+  }, [armed]);
   return (
     <button
       type="button"
       aria-label={`${armed ? again : text}: ${of}`}
       onBlur={() => setArmed(false)}
-      onClick={() => {
-        setArmed(!armed);
-        if (armed) onConfirm();
+      // A finger "leaves" as it lifts, before its click: only the mouse counts.
+      onPointerLeave={(e) => e.pointerType === "mouse" && setArmed(false)}
+      onKeyDown={(e) => e.repeat && e.preventDefault()}
+      onClick={(e) => {
+        const step = confirmClick(armed, e.detail);
+        if (step === "ignore") return;
+        setArmed(step === "arm");
+        if (step === "confirm") onConfirm();
       }}
     >
       {armed ? again : text}
@@ -106,10 +121,9 @@ export function TeamsPanel({ onClose, onSignedOut }: { onClose: () => void; onSi
     running.current = true;
     setBusy(true);
     setError("");
-    let ok = true;
+    let ok = false;
     // Says what went wrong, and gives false when the page has to close.
     const failed = (e: unknown) => {
-      ok = false;
       const p = problem(e);
       if (p.signedOut) onSignedOut();
       else setError((said) => said || p.message);
@@ -119,17 +133,14 @@ export function TeamsPanel({ onClose, onSignedOut }: { onClose: () => void; onSi
       const kept = await keptSession(startServer(localStorage.getItem("server"), host.platform.web, location.origin), localStorage, host);
       if (!kept) onSignedOut();
       else {
-        let after = reload;
-        let stay = true;
-        try {
-          await action(kept.server, kept.token);
-        } catch (e) {
-          stay = failed(e);
-          const p = problem(e);
-          // Gone: the teams are read again, which drops what is no longer there.
-          if (!p.signedOut && p.gone) after ??= load();
-        }
-        if (stay && after) await after(kept.server, kept.token).catch(failed);
+        const { server, token } = kept;
+        ok = await changeThenRead(
+          () => action(server, token),
+          reload && (() => reload(server, token)),
+          // Gone: the teams are read again with none chosen, so no other team is shown under the message.
+          () => load(null)(server, token),
+          failed,
+        );
       }
     } catch (e) {
       failed(e);
@@ -141,7 +152,7 @@ export function TeamsPanel({ onClose, onSignedOut }: { onClose: () => void; onSi
 
   /** Reads your teams, and the one to show when you are still in it. False when you are not. */
   const load =
-    (want = typeof shown === "number" ? shown : null) =>
+    (want: number | null = typeof shown === "number" ? shown : null) =>
     async (server: string, token: string): Promise<boolean> => {
       const next = await whoAmI(server, token);
       setMe(next);
@@ -221,6 +232,7 @@ export function TeamsPanel({ onClose, onSignedOut }: { onClose: () => void; onSi
                 async (server, token) => {
                   made = await createTeam(server, token, name);
                   setShown(made);
+                  setTeam(null);
                 },
                 (server, token) => load(made ?? undefined)(server, token),
               );
@@ -314,7 +326,8 @@ function Team({ team, me, change }: { team: TeamDetail; me: number; change: (act
         <NameForm
           label="Email"
           type="email"
-          submit="Add member"
+          // The list shows roles but cannot change them: this form does, also for someone already in it.
+          submit="Add or change role"
           onSubmit={(email) => change((server, token) => setTeamMember(server, token, team.id, email, memberRole))}
         >
           <label>

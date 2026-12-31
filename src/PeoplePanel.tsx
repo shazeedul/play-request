@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { invitePerson, listPeople, resetPerson, setPersonDisabled, type Person } from "./teams";
-import { NameForm, type Run } from "./TeamsPanel";
+import { ConfirmButton, NameForm, type Run } from "./TeamsPanel";
 
 /** Every account on the server, for admins. */
 export function PeoplePanel({ run }: { run: Run }) {
   const [people, setPeople] = useState<Person[] | null>(null);
   // The last invite or reset link. The server gives it once and keeps only its fingerprint.
   const [link, setLink] = useState<{ email: string; url: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
 
   const load = async (server: string, token: string) => setPeople(await listPeople(server, token));
 
@@ -15,14 +15,17 @@ export function PeoplePanel({ run }: { run: Run }) {
     void run(load);
   }, []);
 
-  const show = (email: string, url: string) => (setLink({ email, url }), setCopied(false));
+  const show = (email: string, url: string) => (setLink({ email, url }), setCopied(null));
+
+  const setDisabled = (id: number, disabled: boolean) => run((server, token) => setPersonDisabled(server, token, id, disabled), load);
 
   async function copy(url: string) {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {
-      // The link stays on the page, selected by a click, to copy by hand.
+      // Also where there is no clipboard, as on a page over plain http. The link stays on the page.
+      setCopied(false);
     }
   }
 
@@ -43,6 +46,11 @@ export function PeoplePanel({ run }: { run: Run }) {
               {copied ? "Copied" : "Copy"}
             </button>
           </p>
+          {copied === false && (
+            <p className="error" role="alert">
+              Could not copy. Select the link and copy it by hand.
+            </p>
+          )}
           <p className="hint">Send this link yourself. It works once, for 7 days.</p>
         </div>
       )}
@@ -58,13 +66,13 @@ export function PeoplePanel({ run }: { run: Run }) {
             >
               Reset password
             </button>
-            <button
-              type="button"
-              aria-label={`${p.disabled ? "Enable" : "Disable"} ${p.email}`}
-              onClick={() => void run((server, token) => setPersonDisabled(server, token, p.id, !p.disabled), load)}
-            >
-              {p.disabled ? "Enable" : "Disable"}
-            </button>
+            {p.disabled ? (
+              <button type="button" aria-label={`Enable ${p.email}`} onClick={() => void setDisabled(p.id, false)}>
+                Enable
+              </button>
+            ) : (
+              <ConfirmButton text="Disable" again="Click again to disable" of={p.email} onConfirm={() => void setDisabled(p.id, true)} />
+            )}
           </li>
         ))}
       </ul>

@@ -142,6 +142,36 @@ export function problem(e: unknown): { signedOut: true } | { signedOut?: false; 
   return { message: e instanceof Error ? e.message : String(e), gone: false };
 }
 
+/**
+ * Makes a change, then reads again what is shown, also after a refusal: it may have changed elsewhere. With no `read`,
+ * only something gone is read again, by `readIfGone`. False when the change failed: a failed read leaves it made.
+ * `failed` says what went wrong, and gives false when the page has to close.
+ */
+export async function changeThenRead(
+  change: () => Promise<unknown>,
+  read: (() => Promise<unknown>) | undefined,
+  readIfGone: () => Promise<unknown>,
+  failed: (e: unknown) => boolean,
+): Promise<boolean> {
+  let ok = true;
+  try {
+    await change();
+  } catch (e) {
+    ok = false;
+    if (!failed(e)) return ok;
+    const p = problem(e);
+    if (!p.signedOut && p.gone) read ??= readIfGone;
+  }
+  await read?.().catch(failed);
+  return ok;
+}
+
+/** What a click does on a button that asks again. `detail` counts clicks in a row: a double click is one answer, not two. */
+export function confirmClick(armed: boolean, detail: number): "ignore" | "arm" | "confirm" {
+  if (detail > 1) return "ignore";
+  return armed ? "confirm" : "arm";
+}
+
 /** A workspace person's role as shown. A team owner always has full access, whatever their role in the workspace says. */
 export function shownRole(person: { userId: number; role: WorkspaceRole }, team: TeamDetail["members"]): "Owner" | "Editor" | "Viewer" {
   if (team.some((m) => m.userId === person.userId && m.role === "owner")) return "Owner";

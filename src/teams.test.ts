@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Offline, SignedOut } from "./account.ts";
 import {
+  changeThenRead,
+  confirmClick,
   createTeam,
   createWorkspace,
   deleteTeam,
@@ -126,4 +128,53 @@ test("a team's owner is shown as Owner in a workspace, whatever their role there
   assert.equal(shownRole({ userId: 1, role: "viewer" }, members), "Owner");
   assert.equal(shownRole({ userId: 2, role: "viewer" }, members), "Viewer");
   assert.equal(shownRole({ userId: 2, role: "editor" }, members), "Editor");
+});
+
+/** Runs `changeThenRead` with steps that fail on demand, and keeps what happened. */
+async function steps(fails: { change?: Error; read?: Error }, stay = true) {
+  const done: string[] = [];
+  const step = (name: string, error?: Error) => async () => {
+    done.push(name);
+    if (error) throw error;
+  };
+  const said: unknown[] = [];
+  const ok = await changeThenRead(step("change", fails.change), step("read", fails.read), step("read if gone"), (e) => (said.push(e), stay));
+  return { ok, done, said };
+}
+
+test("a failed read does not make a change that was made look failed", async () => {
+  const read = new Error("read");
+  assert.deepEqual(await steps({ read }), { ok: true, done: ["change", "read"], said: [read] });
+});
+
+test("a refused change is read again, and says it failed", async () => {
+  const change = new Error("A team needs an owner.");
+  assert.deepEqual(await steps({ change }), { ok: false, done: ["change", "read"], said: [change] });
+});
+
+test("when the page has to close, nothing is read", async () => {
+  const change = new SignedOut("You are signed out.");
+  assert.deepEqual(await steps({ change }, false), { ok: false, done: ["change"], said: [change] });
+});
+
+test("without a read of its own, only what is gone is read again", async () => {
+  const done: string[] = [];
+  const gone = async () => void done.push("read if gone");
+  const fail = (error: Error) => async () => {
+    throw error;
+  };
+  await changeThenRead(fail(new Error("no")), undefined, gone, () => true);
+  assert.deepEqual(done, []);
+  await changeThenRead(fail(new Gone("Not found.")), undefined, gone, () => true);
+  assert.deepEqual(done, ["read if gone"]);
+});
+
+test("a button that asks again is not answered by a double click", () => {
+  // `detail` counts the clicks in a row; a click from the keyboard has 0.
+  assert.equal(confirmClick(false, 1), "arm");
+  assert.equal(confirmClick(true, 2), "ignore");
+  assert.equal(confirmClick(false, 2), "ignore");
+  assert.equal(confirmClick(true, 1), "confirm");
+  assert.equal(confirmClick(false, 0), "arm");
+  assert.equal(confirmClick(true, 0), "confirm");
 });
