@@ -37,3 +37,25 @@ export function applyCompletion(text: string, ctx: Context, name: string): { val
   const token = `{{${name}}}`;
   return { value: text.slice(0, ctx.start) + token + text.slice(ctx.end), caret: ctx.start + token.length };
 }
+
+/**
+ * Where the list goes in the window: under the anchor (the caret's line, or a one-line field), above it when there is
+ * no room below, and never past an edge. `maxHeight` cuts it to the room there is.
+ */
+export function placeMenu(
+  anchor: { x: number; top: number; bottom: number },
+  size: { width: number; height: number },
+  view: { width: number; height: number },
+): { left: number; top: number; maxHeight: number } {
+  const gap = 2;
+  const edge = 8;
+  const below = view.height - anchor.bottom - gap - edge;
+  const above = anchor.top - gap - edge;
+  const under = size.height <= below || below >= above;
+  const maxHeight = Math.max(0, Math.min(size.height, under ? below : above));
+  return {
+    left: Math.max(edge, Math.min(anchor.x, view.width - size.width - edge)),
+    top: under ? anchor.bottom + gap : anchor.top - gap - maxHeight,
+    maxHeight,
+  };
+}

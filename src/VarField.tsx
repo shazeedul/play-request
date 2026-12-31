@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ClipboardEventHandler, KeyboardEvent, RefObject, SyntheticEvent } from "react";
-import { applyCompletion, candidates, completionContext, type Context } from "./complete";
+import { applyCompletion, candidates, completionContext, placeMenu, type Context } from "./complete";
 import { kindOf, splitVars, type Defs, type Kind } from "./highlight";
 
 // A text field can't style part of its own text, so each one here is a transparent field laid over a copy of its text
@@ -41,6 +41,16 @@ function caretRect(back: HTMLElement, offset: number): DOMRect | null {
   return null;
 }
 
+/** Whether a point is inside everything that clips it (the field itself, the pane it scrolls in, the window). */
+function inView(from: Element | null, y: number): boolean {
+  for (let el = from; el && el !== document.documentElement; el = el.parentElement) {
+    if (getComputedStyle(el).overflowY === "visible") continue;
+    const r = el.getBoundingClientRect();
+    if (y < r.top || y > r.bottom) return false;
+  }
+  return y >= 0 && y <= window.innerHeight;
+}
+
 const KIND_LABEL: Record<Kind, string> = { env: "environment", dynamic: "dynamic", script: "script", unknown: "" };
 
 /**
@@ -52,11 +62,14 @@ function useCompletion(value: string, onChange: (v: string) => void, defs: Defs,
   const [ctx, setCtx] = useState<Context | null>(null);
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null); // the `{{` that Esc closed the list for
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<ReturnType<typeof placeMenu> | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   const caretAfter = useRef<number | null>(null);
 
   const items = useMemo(() => (ctx ? candidates(ctx.query, defs) : []), [ctx?.query, defs]);
-  const open = ctx !== null && ctx.start !== dismissed && items.length > 0;
+  const wanted = ctx !== null && ctx.start !== dismissed && items.length > 0;
+  // Only a list that can be seen is open: keys must not pick from one that is scrolled away.
+  const open = wanted && pos !== null;
 
   function refresh(t: Field) {
     const caret = t.selectionStart;
@@ -66,27 +79,45 @@ function useCompletion(value: string, onChange: (v: string) => void, defs: Defs,
     setDismissed((d) => (next && next.start === d ? d : null));
   }
 
-  // Put the list just under the caret, before the browser paints.
+  // Put the list by the caret, before the browser paints. It is fixed in the window, so that a scrolling pane can't cut
+  // it off, and follows when anything scrolls or the window changes size.
   useLayoutEffect(() => {
-    const f = el.current;
-    const b = back.current;
-    const w = wrap.current;
-    if (!open || !f || !b || !w) {
+    if (!wanted) {
       setPos(null);
       return;
     }
-    b.scrollLeft = f.scrollLeft; // the copy can be a frame behind the field
-    b.scrollTop = f.scrollTop;
-    const r = caretRect(b, f.selectionStart ?? 0);
-    if (!r) return setPos(null);
-    const box = w.getBoundingClientRect();
-    // Sideways it follows the caret. Down: under the whole field when it is one line (the caret's line would cover the
-    // field's own border), or just under the caret's line in a tall field.
-    setPos({
-      left: Math.max(0, Math.min(r.left - box.left, box.width - 240)),
-      top: (f instanceof HTMLInputElement ? box.height : r.bottom - box.top) + 2,
-    });
-  }, [open, ctx?.start, ctx?.query, value]);
+    function place() {
+      const f = el.current;
+      const b = back.current;
+      const w = wrap.current;
+      const menu = list.current;
+      if (!f || !b || !w || !menu) return;
+      b.scrollLeft = f.scrollLeft; // the copy can be a frame behind the field
+      b.scrollTop = f.scrollTop;
+      const r = caretRect(b, f.selectionStart ?? 0);
+      if (!r) return setPos(null);
+      // Sideways it follows the caret. Up and down: clear of the whole field when it is one line (the caret's line would
+      // cover the field's own border), or of the caret's line in a tall field.
+      const single = f instanceof HTMLInputElement;
+      const { top, bottom } = single ? w.getBoundingClientRect() : r;
+      if (!inView(single ? w.parentElement : f, /* a tall field scrolls its own lines */ (top + bottom) / 2)) return setPos(null);
+      setPos(
+        placeMenu(
+          { x: r.left, top, bottom },
+          { width: menu.offsetWidth, height: Math.min(220, menu.scrollHeight + 2) }, // 220 and the border, as in App.css
+          { width: document.documentElement.clientWidth, height: window.innerHeight },
+        ),
+      );
+    }
+    place();
+    const moved = (e: Event) => e.target !== list.current && place();
+    window.addEventListener("scroll", moved, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", moved, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [wanted, ctx?.start, ctx?.query, value]);
 
   useEffect(() => {
     if (open) document.getElementById(`${id}-${index}`)?.scrollIntoView({ block: "nearest" });
@@ -126,8 +157,9 @@ function useCompletion(value: string, onChange: (v: string) => void, defs: Defs,
   }
 
   const menu =
-    open && pos ? (
-      <ul className="suggest" role="listbox" id={id} style={{ left: pos.left, top: pos.top }}>
+    wanted ? (
+      // Drawn unseen first, to be measured.
+      <ul className="suggest" role="listbox" id={id} ref={list} style={pos ?? { left: 0, top: 0, visibility: "hidden" }}>
         {items.map((c, i) => (
           <li
             key={c.name}

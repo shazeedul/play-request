@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyCompletion, candidates, completionContext } from "./complete.ts";
+import { applyCompletion, candidates, completionContext, placeMenu } from "./complete.ts";
 import { definedVars } from "./highlight.ts";
 
 // "|" marks the caret in these examples.
@@ -63,4 +63,15 @@ test("applyCompletion puts the whole token in and the caret after it", () => {
   assert.equal(apply("A: {{u|\nB: 1", "uid"), "A: {{uid}}|\nB: 1");
   assert.equal(apply("{{$rand|", "$randomInt"), "{{$randomInt}}|");
   assert.equal(apply("{{a}} {{b|", "c"), "{{a}} {{c}}|");
+});
+
+test("the list goes under the caret, flips above, and stays in the window", () => {
+  const view = { width: 1000, height: 600 };
+  const size = { width: 240, height: 220 };
+  assert.deepEqual(placeMenu({ x: 100, top: 80, bottom: 100 }, size, view), { left: 100, top: 102, maxHeight: 220 });
+  assert.deepEqual(placeMenu({ x: 100, top: 500, bottom: 520 }, size, view), { left: 100, top: 278, maxHeight: 220 });
+  assert.equal(placeMenu({ x: 990, top: 80, bottom: 100 }, size, view).left, 752);
+  assert.equal(placeMenu({ x: -50, top: 80, bottom: 100 }, size, view).left, 8);
+  // room on neither side: the larger one, cut to fit
+  assert.deepEqual(placeMenu({ x: 0, top: 90, bottom: 110 }, size, { width: 1000, height: 250 }), { left: 8, top: 112, maxHeight: 130 });
 });

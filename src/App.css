@@ -909,13 +909,14 @@ table.routes tr.bad td {
   scrollbar-gutter: stable;
 }
 
-/* the {{ suggestion list, placed under the caret by VarField.tsx */
+/* the {{ suggestion list, placed by the caret by VarField.tsx */
 .suggest {
-  position: absolute;
+  position: fixed;
   z-index: 20;
   box-sizing: border-box;
+  width: max-content;
   min-width: 220px;
-  max-width: 100%;
+  max-width: calc(100vw - 16px);
   max-height: 220px;
   margin: 0;
   padding: 4px;
@@ -1180,6 +1181,7 @@ nav button[aria-pressed="true"] {
 }
 
 .meta {
+  position: relative; /* holds the timing box, which then stays inside the pane */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1409,10 +1411,6 @@ details.console pre {
 }
 
 /* Where a send's time went: opened from the time next to the status, over what is below it. */
-details.timing {
-  position: relative;
-}
-
 details.timing summary {
   cursor: pointer;
   list-style: none;
@@ -1425,10 +1423,11 @@ details.timing summary::-webkit-details-marker {
 
 .timing-box {
   position: absolute;
-  top: 1.8em;
+  box-sizing: border-box;
+  top: 100%;
   left: 0;
   z-index: 5;
-  width: 320px;
+  width: min(338px, 100%);
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
