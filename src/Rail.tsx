@@ -33,7 +33,7 @@ export function Rail({ side, page, onSide, onPage }: { side: Side; page: Page | 
         </button>
       ))}
       {PAGES.map(([id, label, svg]) => (
-        <button key={id} type="button" className={id} aria-current={page === id ? "true" : undefined} onClick={() => onPage(id)}>
+        <button key={id} type="button" className={id === "settings" ? "rail-end" : undefined} aria-current={page === id ? "true" : undefined} onClick={() => onPage(id)}>
           {svg}
           {label}
         </button>

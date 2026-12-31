@@ -34,6 +34,15 @@ export function AccountPanel({ expired, onManage, onLeave }: { expired: number; 
     void check();
   }, [expired]);
 
+  // Signed out, or another account than before (signed in from another tab): pages kept from the old session must go.
+  const who = session?.kind === "in" ? session.me.user.email : session?.kind === "out" ? "" : null; // null: not known
+  const was = useRef<string | null>(null);
+  useEffect(() => {
+    if (who === null) return;
+    if (who === "" || (was.current !== null && was.current !== who)) onLeave();
+    was.current = who;
+  }, [who]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     latest.current++;
@@ -77,7 +86,14 @@ export function AccountPanel({ expired, onManage, onLeave }: { expired: number; 
   }
 
   return (
-    <details ref={panel} className="agent account" onToggle={(e) => e.currentTarget.open && !busy && void check()}>
+    <details ref={panel} className="agent account" onToggle={(e) => {
+        const d = e.currentTarget;
+        if (!d.open) return;
+        // The drop-down starts under its button, and no lower than leaves room to use it (App.css).
+        d.style.setProperty("--top", `${Math.min(d.getBoundingClientRect().bottom + 4, innerHeight - 200)}px`);
+        if (!busy) void check();
+      }}
+    >
       <summary>Account</summary>
       <div className="account-box">
         {!session && (

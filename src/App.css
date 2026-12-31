@@ -93,7 +93,7 @@ body {
   outline-offset: -2px;
 }
 
-.rail .settings {
+.rail .rail-end {
   margin-top: auto;
 }
 
@@ -122,7 +122,9 @@ aside {
 .topbar {
   display: flex;
   flex-wrap: wrap;
-  flex-shrink: 0;
+  flex: 0 1 auto; /* gives way to the page under it, and scrolls */
+  min-height: 48px;
+  align-content: flex-start;
   align-items: center;
   gap: 8px;
   max-height: 55vh;
@@ -169,7 +171,12 @@ aside {
   max-width: 220px;
 }
 
-/* The account: a drop-down over the page. Fixed with no top, it opens under its button and nothing clips it.
+/* What the working area always keeps, however much is open above it and below it. */
+.work > main {
+  min-height: min(220px, 35vh);
+}
+
+/* The account: a drop-down over the page. Fixed, so nothing clips it; AccountPanel.tsx says where its button ends.
    Two classes, to win over the .agent rules below. */
 .agent.account {
   order: 1;
@@ -184,9 +191,9 @@ aside {
   z-index: 30;
   box-sizing: border-box;
   width: min(280px, calc(100vw - 16px));
-  max-height: 60vh;
+  top: var(--top, 56px);
+  max-height: calc(100vh - var(--top, 56px) - 8px);
   overflow: auto;
-  margin-top: 4px;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -195,13 +202,18 @@ aside {
   overflow-wrap: anywhere;
 }
 
+.agent .account-box ul {
+  padding: 0;
+  list-style: none;
+}
+
 .foot {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   grid-column: 1 / -1;
   min-width: 0;
-  max-height: 50vh;
+  max-height: 30vh;
   overflow: auto;
   background: var(--side);
   border-top: 1px solid var(--line);
@@ -1747,12 +1759,26 @@ select.snippets {
     box-shadow: inset 0 -3px var(--accent);
   }
 
-  .rail .settings {
+  .rail .rail-end {
     margin-top: 0;
   }
 
+  /* The account beside the search, so it is at the top of the bar however little of the bar shows. */
+  .topbar .search,
+  .agent.account {
+    order: -1;
+  }
+
+  .foot {
+    max-height: 22vh;
+  }
+
+  .work > main {
+    min-height: min(160px, 28vh);
+  }
+
   aside {
-    max-height: 25vh;
+    max-height: 20vh;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }

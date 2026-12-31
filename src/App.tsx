@@ -103,10 +103,18 @@ function App() {
   const [page, setPage] = useState<Page | null>(null);
   // Once opened, the WebSocket/SSE panel stays mounted, so a connection survives going elsewhere.
   const [liveOpened, setLiveOpened] = useState(false);
+  // Teams is kept the same way (a one-time link, half-typed names, the chosen team), until the session ends.
+  const [teamsOpened, setTeamsOpened] = useState(false);
   // Counts the times a page found the session over, so that Account shows the sign-in form.
   const [expired, setExpired] = useState(0);
   const closeViews = () => (setRunnerRoot(null), setMockRoot(null), setGitRoot(null), setPage(null));
-  const leaveTeams = () => setPage((p) => (p === "teams" ? null : p));
+  const openPage = (p: Page) => {
+    if (p === "live") setLiveOpened(true);
+    if (p === "teams") setTeamsOpened(true);
+    setPage(p);
+  };
+  // Signed out, or someone else signed in: what Teams showed must not be kept.
+  const leaveTeams = () => (setTeamsOpened(false), setPage((p) => (p === "teams" ? null : p)));
 
   const saveRoot = shown.root ?? roots[0] ?? null;
 
@@ -309,10 +317,7 @@ function App() {
         side={side}
         page={page}
         onSide={(s) => (setSide(s), setPage(null))}
-        onPage={(p) => {
-          if (p === "live") setLiveOpened(true);
-          setPage(p);
-        }}
+        onPage={openPage}
       />
       {/* Both lists stay mounted, so what is folded or searched in one is still so after looking at the other. */}
       <aside>
@@ -366,7 +371,7 @@ function App() {
             folderVersion={folderVersion}
             onFolderSaved={() => setFolderVersion((v) => v + 1)}
           />
-          <AccountPanel expired={expired} onManage={() => setPage("teams")} onLeave={leaveTeams} />
+          <AccountPanel expired={expired} onManage={() => openPage("teams")} onLeave={leaveTeams} />
         </header>
         {/* The runner, mock server and git panels belong to a collection: a page only hides them. */}
         {runnerRoot !== null && (
@@ -394,8 +399,8 @@ function App() {
             <GitPanel key={gitRoot} root={gitRoot} label={folderName(gitRoot)} onClose={() => setGitRoot(null)} />
           </main>
         )}
-        {page === "teams" && (
-          <main>
+        {teamsOpened && (
+          <main hidden={page !== "teams"}>
             <TeamsPanel onClose={() => setPage(null)} onSignedOut={() => (leaveTeams(), setExpired((n) => n + 1))} />
           </main>
         )}

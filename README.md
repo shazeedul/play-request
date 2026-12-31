@@ -37,7 +37,7 @@ brings it back. **The local agent removes every one of those limits.**
 Without the agent the web app can still do these:
 
 - **Real folders** (Chrome and Edge): **Open folder** works on a folder of this app's request files, the same files the
-  desktop app uses. The browser asks for access again after a restart (**Allow access**). A folder renamed in the sidebar
+  desktop app uses. The browser asks for access again after a restart (**Allow access**). A folder renamed in the collection tree
   leaves its empty directory behind.
 - **OAuth 2.0 authorization code:** register the callback address the Auth tab shows (`…/oauth-callback.html`) with the
   provider. The token call still needs the provider to allow browser calls (CORS).
@@ -48,7 +48,7 @@ Without the agent the web app can still do these:
 
 The agent is the desktop app's own engine (the Rust code that sends requests, reads files and folders, runs the mock
 server and listens for the OAuth redirect) as a small program on your computer. Start it, paste the pairing code it
-prints into **Local agent** in the web app, and the web app does everything the desktop app does:
+prints into **Local agent** (under **Settings** in the web app), and the web app does everything the desktop app does:
 
 ```sh
 pnpm agent                 # prints a pairing code and listens on 127.0.0.1:47831
@@ -60,7 +60,7 @@ Without Rust, download it instead: the **Agent release** workflow (`.github/work
 Windows, macOS and Linux when a tag like `agent-v0.1.0` is pushed, and publishes the three files as a GitHub release. The
 same options work on the downloaded file (`play-request-agent --port 5000`).
 
-If you already run the desktop app you don't need the second program: open **Web app link** in its sidebar, press Turn on,
+If you already run the desktop app you don't need the second program: open **Settings** on the rail, then **Web app link**, press Turn on,
 and paste the code it shows into the web app. It is off until you turn it on, and it comes back on when the app starts if
 you left it on. The standalone agent and the desktop app share one pairing code, so you pair once whichever you use (only
 one of them can listen on the port at a time).
@@ -133,7 +133,7 @@ request is sent. AWS signing can't cover a file or multipart body except for S3.
 **Cookies** a response sets are stored and sent back to the same site (desktop app, local agent and command line; a
 browser on its own keeps cookies itself). The response's Cookies tab lists and removes them.
 
-**WebSocket / SSE** in the sidebar connects to `ws://`/`wss://` addresses or reads an event stream. An event stream's server has to allow the app (CORS).
+**Live** on the rail (WebSocket / SSE) connects to `ws://`/`wss://` addresses or reads an event stream. An event stream's server has to allow the app (CORS).
 
 **Git** next to a collection folder shows what changed in it and commits just those files, after pointing out anything
 that looks like a secret typed into them. It needs `git` installed (desktop app or local agent).
@@ -164,17 +164,17 @@ imported (GraphQL bodies, some auth types) is listed in the summary.
 
 ## Proxy and certificates
 
-**Proxy & certificates** in the sidebar sets a proxy (HTTP or SOCKS5), extra certificate authorities and a client
+**Proxy and certificates** under **Settings** sets a proxy (HTTP or SOCKS5), extra certificate authorities and a client
 certificate (PEM files, the key without a passphrase) for every request from the desktop app or the local agent. They stay
 on this computer and are never written into a collection. The web app without the agent uses the browser's and system's,
 and the command line has no option for them yet.
 
-## Sidebar
+## Side column
 
 Each collection is a tree: its folders (closed until you open them), then its requests. A request's folder is what comes
 before the `/` in its name (`users/Get user`). Click a collection's name to fold it away. Point at a folder for its
 **new request** and **rename** buttons. The requests you had open come back after a restart (unsaved edits don't), and
-**Theme** at the bottom of the sidebar picks light, dark or the system's.
+**Theme** under **Settings** picks light, dark or the system's.
 
 ## Folder scripts
 
@@ -198,7 +198,7 @@ kept as its bytes: a picture is shown as one, and **Save to file** saves any bod
 
 ## History
 
-Every Send is kept under **History** in the sidebar, newest first, by day, with its status; search it, and click one to
+Every Send is kept under **History** on the rail, newest first, by day, with its status; search it, and click one to
 open it again in a new tab. Ctrl+K finds them too: type part of a URL. It is kept in the app (not in your collections), the request as you typed it: the values of
 its `{{variables}}` are not kept. The last 300 sends are kept; Clear history empties it.
 
