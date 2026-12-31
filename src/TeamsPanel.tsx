@@ -94,7 +94,7 @@ export function ConfirmButton({ text, again, of, onConfirm }: { text: string; ag
       onBlur={() => setArmed(false)}
       // A finger "leaves" as it lifts, before its click: only the mouse counts.
       onPointerLeave={(e) => e.pointerType === "mouse" && setArmed(false)}
-      onKeyDown={(e) => e.repeat && e.preventDefault()}
+      onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
       onClick={(e) => {
         const step = confirmClick(armed, e.detail);
         if (step === "ignore") return;
