@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-30, after building team sync step 1 on branch team-sync. P1-R is left open for signing.
+**Last updated:** 2026-12-31, after merging team sync step 1 into master. P1-R is left open for signing.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -13,7 +13,7 @@ below, fix the "Last updated" line, and don't leave anything marked running that
 
 | Status | Task | Notes |
 |---|---|---|
-| In progress | Accounts, teams and sync | [Spec](docs/superpowers/specs/2026-12-30-team-sync-design.md), [plan](docs/superpowers/plans/2026-12-30-team-sync-step1-accounts.md). Step 1 (server, accounts, teams, sign in on web and desktop) is built and reviewed on branch `team-sync`, pushed, not merged. Sign-in checked by hand on web and desktop against MariaDB; the server tests pass on MySQL 8 in GitHub Actions (run 52892719019). Not checked: HTTPS through a proxy, reset links, the lockout, a release server build, and on desktop: offline, wrong password, disabled account. Steps 2 and 3 (sync) are not started. It changes SCOPE.md’s “no cloud account” line |
+| In progress | Accounts, teams and sync | [Spec](docs/superpowers/specs/2026-12-30-team-sync-design.md), [plan](docs/superpowers/plans/2026-12-30-team-sync-step1-accounts.md). Step 1 (server, accounts, teams, sign in on web and desktop) is built, reviewed and merged into master. Sign-in checked by hand on web and desktop against MariaDB; the server tests pass on MySQL 8 in GitHub Actions (run 52892719019). Not checked: HTTPS through a proxy, reset links, the lockout, a release server build, and on desktop: offline, wrong password, disabled account. Steps 2 and 3 (sync) are not started. It changes SCOPE.md’s “no cloud account” line |
 | Running | — | No dev app, build, test run or background job is running. (The preview server on port 4173 is the user's own.) |
 
 *In progress* = work started and not finished. *Running* = a process that is executing right now (dev app, long build,
