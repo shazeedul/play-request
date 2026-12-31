@@ -168,3 +168,25 @@ async fn only_listed_origins_get_cors_headers(db: MySqlPool) {
         }
     }
 }
+
+#[sqlx::test]
+async fn preflight_allows_the_new_methods(db: MySqlPool) {
+    for method in ["PUT", "PATCH", "DELETE"] {
+        let preflight = Request::builder()
+            .method(Method::OPTIONS)
+            .uri("/api/admin/users/1")
+            .header(header::ORIGIN, "http://tauri.localhost")
+            .header(header::ACCESS_CONTROL_REQUEST_METHOD, method)
+            .body(Body::empty())
+            .unwrap();
+        let (status, headers, _) = ask(&db, None, &[], preflight).await;
+        assert_eq!(status, StatusCode::OK, "{method}");
+        let allowed = headers[header::ACCESS_CONTROL_ALLOW_METHODS]
+            .to_str()
+            .unwrap();
+        assert!(
+            allowed.split(',').any(|one| one == method),
+            "{method}: {allowed}"
+        );
+    }
+}

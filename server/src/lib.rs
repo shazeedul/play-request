@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod admin;
 pub mod config;
 pub mod error;
+pub mod people;
 pub mod sessions;
 pub mod teams;
 pub mod tokens;
@@ -71,6 +72,9 @@ pub fn app(state: AppState) -> Router {
             "/api/workspaces/{id}/members/{user}",
             delete(workspaces::remove_workspace_member),
         )
+        .route("/api/admin/users", get(people::list).post(people::invite))
+        .route("/api/admin/users/{id}", patch(people::change))
+        .route("/api/admin/users/{id}/reset", post(people::reset))
         // Or the web app's page would answer for an API path that does not exist.
         .route("/api", any(unknown))
         .route("/api/", any(unknown))
