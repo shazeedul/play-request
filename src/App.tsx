@@ -101,6 +101,8 @@ function App() {
   // Which list the side column shows, and the page open instead of the working area (Live, Teams, Settings), if one is.
   const [side, setSide] = useState<Side>("collections");
   const [page, setPage] = useState<Page | null>(null);
+  // In a narrow window the side column is folded away until its rail item is pressed (App.css; a wide one always shows it).
+  const [sideOpen, setSideOpen] = useState(false);
   // Once opened, the WebSocket/SSE panel stays mounted, so a connection survives going elsewhere.
   const [liveOpened, setLiveOpened] = useState(false);
   // Teams is kept the same way (a one-time link, half-typed names, the chosen team), until the session ends.
@@ -316,11 +318,15 @@ function App() {
       <Rail
         side={side}
         page={page}
-        onSide={(s) => (setSide(s), setPage(null))}
+        onSide={(s) => {
+          setSideOpen((open) => (page === null && side === s ? !open : true));
+          setSide(s);
+          setPage(null);
+        }}
         onPage={openPage}
       />
       {/* Both lists stay mounted, so what is folded or searched in one is still so after looking at the other. */}
-      <aside>
+      <aside className={sideOpen && page === null ? "open" : undefined}>
         <div hidden={side !== "collections"}>
           <Collections
             roots={roots}

@@ -60,6 +60,7 @@ export function Divider({ value, onChange }: { value: number; onChange: (v: numb
         // the panes share what the divider leaves, and its middle stays under the pointer
         const own = e.currentTarget.offsetHeight;
         const at = splitBounds(height, own);
+        if (at.lo >= at.hi) return; // nowhere to go: a drag here must not replace the kept position
         onChange(clampSplit(((e.clientY - top - own / 2) / (height - own)) * 100, at.lo, at.hi));
       }}
       onKeyDown={(e) => {

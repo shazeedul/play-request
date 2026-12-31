@@ -566,8 +566,16 @@ main[hidden],
   box-shadow: inset 3px 0 var(--accent);
 }
 
+/* a long URL from the history wraps, so the list never scrolls sideways */
+.palette li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .palette li small {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 50%;
+  text-align: right;
   color: var(--dim);
   font: 12px var(--mono);
 }
@@ -784,6 +792,17 @@ table.routes tr.bad td {
   margin-top: 8px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+/* the data file's name and button go under its label when the panel is narrow */
+.runner .bar label:has(input[type="file"]) {
+  flex-wrap: wrap;
+  min-width: 0;
+  white-space: normal;
+}
+
+.runner input[type="file"] {
+  max-width: 100%;
 }
 
 .summary {
@@ -1780,10 +1799,23 @@ select.snippets {
     min-height: min(160px, 28vh);
   }
 
+  /* Folded away until its rail item is pressed. The rows are named, so folding it moves nothing else. */
   aside {
-    max-height: 20vh;
+    max-height: 40vh;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  aside:not(.open) {
+    display: none;
+  }
+
+  .work {
+    grid-row: 3;
+  }
+
+  .foot {
+    grid-row: 4;
   }
 
   .teams fieldset {
