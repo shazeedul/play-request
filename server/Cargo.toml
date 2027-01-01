@@ -1,6 +1,6 @@
 [package]
 name = "play-request-server"
-version = "0.2.2"
+version = "0.2.3"
 description = "The play-request company server: accounts and teams"
 edition = "2024"
 # The locked sqlx needs it.
