@@ -3,7 +3,7 @@
 Where the work stands against [SCOPE.md](SCOPE.md). Update it at the end of every task: move rows between the lists
 below, fix the "Last updated" line, and don't leave anything marked running that has stopped.
 
-**Last updated:** 2026-12-31, Postman-style layout merged into master and pushed (not released).
+**Last updated:** 2027-01-01, version 0.2.3 released: the agent is published, the desktop installers wait as a draft release.
 
 **Phase 0 is settled:** the Tauri shell, one `<name>.req.json` file per request, request building ported to TypeScript
 (`src/request.ts`, used by the command line and the web app) and a host interface between the UI and the platform
@@ -147,7 +147,7 @@ app does; on its own, a browser can't:
 | Open the same project files in Git | Yes | Yes, with a folder | With a folder (Chrome, Edge), else only through export |
 
 Still open: with the desktop app the agent is one switch (Web app link in its sidebar); without the desktop app it has to be
-started by hand (`pnpm agent`, needs Rust) or downloaded from the latest agent release (`agent-v0.2.2`); Installing the web
+started by hand (`pnpm agent`, needs Rust) or downloaded from the latest agent release (`agent-v0.2.3`); Installing the web
 app as a PWA has no desktop counterpart (the desktop app is installed already). Everything else (editor, tabs, run bar, command bar, settings,
 Cancel, imports, runner, scripts, variables) is the same code on both.
 
